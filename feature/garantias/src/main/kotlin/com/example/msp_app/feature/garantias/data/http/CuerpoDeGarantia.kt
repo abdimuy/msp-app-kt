@@ -118,6 +118,7 @@ object CuerpoDeGarantia {
         tipo: String,
         bytes: ByteArray
     ) {
+        salida.escribir("--$BOUNDARY")
         salida.escribir(
             "Content-Disposition: form-data; name=\"$nombre\"; filename=\"$archivo\""
         )

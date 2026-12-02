@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.application.AbrirFolioDeGarantia
 import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,13 +47,11 @@ class AbrirFolioViewModelTest {
     private fun viewModel(
         clientes: List<ClienteDeGarantia> = emptyList(),
         clientesFallan: Boolean = false,
-        cola: ColaFalsa = ColaFalsa()
+        aperturas: AperturasFalsas = AperturasFalsas()
     ): AbrirMundo {
-        val folios = FoliosFalsos()
         val vm = AbrirFolioViewModel(
             abrirFolio = AbrirFolioDeGarantia(
-                folios = folios,
-                cola = cola,
+                aperturas = aperturas,
                 cuerpos = CuerposFalsos(),
                 claves = ClavesFalsas(),
                 encolado = EncoladoFalso(),
@@ -61,7 +60,7 @@ class AbrirFolioViewModelTest {
             clientes = ClientesFalsos(clientes = clientes, falla = clientesFallan),
             io = testDispatcher
         )
-        return AbrirMundo(vm = vm, folios = folios, cola = cola)
+        return AbrirMundo(vm = vm, aperturas = aperturas)
     }
 
     private fun formularioListo(vm: AbrirFolioViewModel) {
@@ -113,28 +112,34 @@ class AbrirFolioViewModelTest {
         assertEquals(FalloDeCaptura.SIN_DESCRIPCION, estado.fallo)
         assertNull(estado.folioCreado)
         assertFalse(estado.guardando)
-        assertTrue(mundo.cola.encolados.isEmpty())
+        assertTrue(mundo.aperturas.guardadas.isEmpty())
     }
 
     @Test
-    fun `guardar encola el folio y su primer articulo`() = runTest(testDispatcher) {
-        val mundo = viewModel()
-        formularioListo(mundo.vm)
+    fun `guardar escribe el folio y sus dos comandos en una sola apertura`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel()
+            formularioListo(mundo.vm)
 
-        mundo.vm.guardar()
-        advanceUntilIdle()
+            mundo.vm.guardar()
+            advanceUntilIdle()
 
-        val estado = mundo.vm.state.value
-        assertNull(estado.fallo)
-        assertFalse(estado.guardando)
-        assertEquals("clave-1", estado.folioCreado)
-        assertEquals(2, mundo.cola.encolados.size)
-        assertEquals(1, mundo.folios.guardados.size)
-    }
+            val estado = mundo.vm.state.value
+            assertNull(estado.fallo)
+            assertFalse(estado.guardando)
+            assertEquals("clave-1", estado.folioCreado)
+
+            val apertura = mundo.aperturas.guardadas.single()
+            assertEquals("clave-1", apertura.folio.id)
+            assertEquals(OperacionDeGarantia.ABRIR_FOLIO, apertura.abrir.operacion)
+            assertEquals(OperacionDeGarantia.AGREGAR_ARTICULO, apertura.articulo.operacion)
+            assertEquals("clave-1", apertura.articulo.folioRef)
+            assertEquals("clave-2", apertura.articulo.articuloRef)
+        }
 
     @Test
     fun `una base que no abre deja fallo tecnico y no navega`() = runTest(testDispatcher) {
-        val mundo = viewModel(cola = ColaFalsa().apply { fallaAlEncolar = true })
+        val mundo = viewModel(aperturas = AperturasFalsas().apply { falla = true })
         formularioListo(mundo.vm)
 
         mundo.vm.guardar()
@@ -158,7 +163,6 @@ class AbrirFolioViewModelTest {
     /** El ViewModel y las piezas que la prueba necesita para afirmar sobre él. */
     private data class AbrirMundo(
         val vm: AbrirFolioViewModel,
-        val folios: FoliosFalsos,
-        val cola: ColaFalsa
+        val aperturas: AperturasFalsas
     )
 }

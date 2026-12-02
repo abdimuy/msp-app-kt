@@ -49,7 +49,7 @@ class RoomFoliosSeguidosAdapter @Inject constructor(
     override suspend fun pendientesDeEnvio(): Int = dao.pendientesDeEnvio()
 }
 
-private fun FolioSeguido.aEntidad(): GarantiaFolioSeguidoEntity = GarantiaFolioSeguidoEntity(
+internal fun FolioSeguido.aEntidad(): GarantiaFolioSeguidoEntity = GarantiaFolioSeguidoEntity(
     ID = id,
     FOLIO_ID = folioId,
     ORIGEN = origen.wireValue,

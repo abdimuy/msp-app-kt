@@ -73,7 +73,7 @@ class RoomColaDeComandosAdapter @Inject constructor(
     private fun ahoraTexto(): String = AppTime.toWireFormat(reloj.now())
 }
 
-private fun ComandoNuevo.aEntidad(ahora: String): GarantiaComandoPendienteEntity =
+internal fun ComandoNuevo.aEntidad(ahora: String): GarantiaComandoPendienteEntity =
     GarantiaComandoPendienteEntity(
         CLAVE = clave,
         OPERACION = operacion.wireValue,

@@ -6,6 +6,7 @@ import com.example.msp_app.core.database.dao.garantiav2.GarantiaCatalogoDao
 import com.example.msp_app.core.database.dao.garantiav2.GarantiaComandoDao
 import com.example.msp_app.core.database.dao.garantiav2.GarantiaFolioDao
 import com.example.msp_app.core.database.dao.garantiav2.GarantiaFotoDao
+import com.example.msp_app.feature.garantias.data.adapter.RoomAperturasDeFolioAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomColaDeComandosAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomEstadoDeLasFotosAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomFoliosSeguidosAdapter
@@ -21,6 +22,7 @@ import com.example.msp_app.feature.garantias.data.http.CuerposDeCapturaAdapter
 import com.example.msp_app.feature.garantias.data.http.GarantiasRemotasAdapter
 import com.example.msp_app.feature.garantias.data.queue.ProcesadorDeLaCola
 import com.example.msp_app.feature.garantias.data.ubicacion.UbicacionDeGarantiaAdapter
+import com.example.msp_app.feature.garantias.domain.port.AperturasDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CamaraDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
@@ -125,6 +127,9 @@ internal abstract class GarantiasBindingsModule {
 
     @Binds
     abstract fun colaDeComandos(impl: RoomColaDeComandosAdapter): ColaDeComandosPort
+
+    @Binds
+    abstract fun aperturasDeFolio(impl: RoomAperturasDeFolioAdapter): AperturasDeFolioPort
 
     @Binds
     abstract fun resolucionDeReferencias(

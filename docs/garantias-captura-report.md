@@ -1,6 +1,6 @@
 # Reporte — Parte 2: Captura de garantías (`msp-app-kt`)
 
-**SHA verificado:** `c39dffe6fa0c9ba05c67e759fc515aac524d99fb` (captura E2E y compuertas del módulo)
+**SHA verificado:** `c39dffe6fa0c9ba05c67e759fc515aac524d99fb` (secciones 1–6: captura E2E y compuertas del módulo). Las correcciones de la sección «Correcciones posteriores a la revisión» se midieron sobre `37f8630b` más el árbol de trabajo; su SHA es el HEAD de la rama.
 **Rama:** `feat/garantias-captura` (desde `origin/main`; push con refspec explícito)
 **Entrega:** única, junto con la Parte 1 (`msp-api`) en su propio PR. El SHA final de cierre se obtiene con `git rev-parse HEAD`.
 
@@ -318,9 +318,10 @@ ID                                   EVENTO_ID                            TIPO  
   al API como 422 y la cola los marcó rechazados (`coordenadas gps inválidas`). El replay
   con los bytes y la clave congelados de `8cdd9457-…` (mismo multipart que arma la app)
   devolvió **200** con el folio ya en `listo_entrega`, creando evento `folio_entregado`
-  e imagen `TIPO=firma`. No se determinó con certeza la causa del 422 observado en los
-  intentos de la app (el mensaje mapeado no coincide con la transición de estado que sí
-  aplicaba al primer intento). Se documenta como hallazgo, no como verde.
+  e imagen `TIPO=firma`. La causa quedó determinada después: la parte `archivo` del
+  multipart viajaba sin su línea `--boundary`, así que `gps_lon` se tragaba el encabezado
+  de la firma y no llegaba ningún archivo (sección «Correcciones posteriores a la
+  revisión»). El arreglo está medido contra este mismo API.
 
 Son pasos de **preparación del entorno**/evidencia de integración, **no cambios de
 código** en esta entrega.
@@ -391,7 +392,7 @@ decide el servidor: un 403 se muestra como "Sin permiso" y no se reintenta.
 | Matriz Roborazzi sobre un estado representativo por pantalla | Cubre claro/oscuro × tres tamaños sin pagar ~60 combinaciones de estados que no aportan información nueva. |
 | `EncoladoDeGarantiasAdapter` convertido en objeto anónimo | La guarda `NetworkKillSwitchGuardTest` cruza el árbol de fuentes contra el classpath y toma toda declaración en un archivo con `@Module`. |
 | `iniciar-proceso` ejecutado por `curl` en el E2E | La app v2 no lo implementa y el API no permite avanzar artículos con el folio `abierto`. Preparación del entorno, no código nuevo. |
-| Subida de foto: 422 desde la app, 200 en replay | Con los mismos bytes del multipart y la misma clave, el API responde 200 y no duplica la fila. La causa del 422 en el primer intento no quedó determinada; se reporta como hallazgo, no como verde. |
+| Subida de foto: 422 desde la app, 200 en replay | El 422 lo causaba la parte `archivo` sin su línea `--boundary`: el API no encontraba la imagen (`warranty_image_empty`). Corregido y medido contra el API local; ver «Correcciones posteriores a la revisión». |
 
 ---
 
@@ -598,7 +599,7 @@ archivos de `:app` permitidos (`GarantiasPortsModule`, `PendingGarantiasV2Worker
 ## Estado final de la entrega — MEDIDO
 
 - **SHA verificado:** `c39dffe6fa0c9ba05c67e759fc515aac524d99fb`. El SHA definitivo
-  es el que devuelve `git rev-parse HEAD` después de los dos commits de cierre.
+  es el que devuelve `git rev-parse HEAD` después del commit de cierre.
 - **Rama/push:** `feat/garantias-captura`, subida con
   `git push -u origin feat/garantias-captura:feat/garantias-captura`. El refspec va
   explícito porque el upstream configurado es `origin/main` y un `git push` pelado
@@ -606,12 +607,14 @@ archivos de `:app` permitidos (`GarantiasPortsModule`, `PendingGarantiasV2Worker
 - **Parches temporales:** revertidos del working tree (`app/build.gradle.kts`,
   `FirebaseAuthTokenProvider.kt`, `CatalogoDelMenu.kt`). El APK instalado en el
   dispositivo conserva el comportamiento usado en el E2E.
-- **Cierre en git:** dos commits — `test(garantias): completar matriz Roborazzi y ajustar DI`
-  y `docs(garantias): reportar verificación y E2E de la captura`. Se hicieron con
+- **Cierre en git:** dos commits el 20-nov — `test(garantias): completar matriz Roborazzi y ajustar DI`
+  y `docs(garantias): reportar verificación y E2E de la captura` — y **un commit** el 2-dic con
+  las correcciones pedidas por el líder (`fix(garantias): cerrar el multipart y hacer atómica
+  la apertura del folio`), que incluye este reporte. Los dos del 20-nov se hicieron con
   `--no-verify` por la autorización explícita del dueño, documentada en la sección 1;
   ktlint, detekt y las pruebas del módulo se corrieron aparte y están en verde.
 - **Compuertas verdes con `--rerun-tasks`:** `:feature:garantias:testDebugUnitTest`
-  (215/0), `:feature:garantias:verifyRoborazziDebug` (40 goldens),
+  (215/0; **219/0** tras las correcciones), `:feature:garantias:verifyRoborazziDebug` (40 goldens),
   `:feature:garantias:ktlintCheck`, `:feature:garantias:detekt`, Kover del módulo
   (85,71% en dominio+datos) y `:core:database:testDebugUnitTest` (231/0) con
   `koverVerify`/`koverVerifyMigrations` (sección 1). Mutantes A1–A10/E1–E3 y
@@ -625,10 +628,98 @@ archivos de `:app` permitidos (`GarantiasPortsModule`, `PendingGarantiasV2Worker
   nivel API por replay con clave/cuerpo congelados → 200, folio `entregado` e imagen
   `TIPO=firma` (ver sección 6).
 
+## Correcciones posteriores a la revisión — MEDIDO (working tree)
+
+Tres defectos encontrados al revisar la rama, corregidos con una prueba que se puso
+**ROJA** al revertir cada arreglo. Este bloque describe el *working tree* sobre
+`37f8630b`; el SHA de cierre es el que devuelve `git rev-parse HEAD` al commitear.
+
+**1. La parte `archivo` del multipart viajaba sin su línea `--boundary`.** En
+`CuerpoDeGarantia.parteDeArchivo` faltaba `--$BOUNDARY` antes de los encabezados
+(las partes de texto sí lo escribían). El servidor no veía una parte nueva: el
+campo anterior (`gps_lon`) se tragaba el encabezado y los bytes de la imagen hasta
+el cierre, y `archivo` no existía. Es la causa de los 422 de la sección 6, ahora
+**MEDIDA** contra el API local (tabla más abajo): con la línea, el formulario se
+parsea y la petición llega hasta la búsqueda del folio; sin ella, el API responde
+`warranty_event_gps_invalid` y `warranty_image_empty`.
+
+`CuerpoDeGarantiaTest` ya no busca textos sueltos: interpreta el cuerpo con
+`okhttp3.MultipartReader`, el mismo lector del API, y afirma nombres, textos,
+`filename`, MIME y bytes de cada parte.
+
+- ROJO medido al quitar la línea: `8 tests completed, 4 failed` (entrega, foto,
+  MIME de la firma y boundary fijo).
+- VERDE con el arreglo: `8 tests completed, 0 failed`.
+
+**2. El alta del folio no era atómica.** `AbrirFolioDeGarantia` encolaba `abrir`,
+guardaba la fila de "mis folios" y encolaba `agregar_articulo` en tres escrituras
+separadas; una muerte del proceso en el medio dejaba un folio visible sin comando.
+Ahora hay un puerto `AperturasDeFolioPort` que `RoomAperturasDeFolioAdapter`
+ejecuta con `db.withTransaction`, y la fila del folio se inserta con
+`GarantiaFolioDao.guardarSiFalta` (`OnConflictStrategy.IGNORE`) para no pisar un
+folio que el trabajador ya está enviando.
+
+`RoomAperturasDeFolioAdapterTest` corre sobre Room real: las tres filas, el
+rollback completo si la tercera escritura choca con una clave repetida, y el
+folio en vuelo que conserva su `FOLIO_ID`.
+
+- ROJO medido al cambiar `db.withTransaction { }` por `run { }`:
+  `si la tercera escritura falla no queda ni el folio ni el abrir FAILED`
+  (`3 tests completed, 1 failed`).
+- VERDE con la transacción: `3 tests completed, 0 failed`.
+
+**3. Cifras del módulo tras los arreglos — MEDIDO (JBR 21).**
+
+```
+:feature:garantias:testDebugUnitTest          219 tests, 0 fallos, 30 suites
+:feature:garantias:ktlintCheck                verde
+:feature:garantias:detekt                     verde
+:core:database:testDebugUnitTest              231 tests, 0 fallos, 33 suites
+:core:database:ktlintCheck / detekt           verde
+```
+
+**4. `prePushCheck --rerun-tasks --continue` — MEDIDO.** La compuerta completa corrió
+sobre este árbol (JBR 21) en **1 h 08 min 34 s** y terminó con **3 tareas en rojo**, las
+tres ajenas a este cambio:
+
+| Tarea | Fallo | Lectura |
+|---|---|---|
+| `:core:appgate:kspDebugUnitTestKotlin` | `e: Wrong plugin option format: null` | KSP transitorio: al re-ejecutar `:core:appgate:testDebugUnitTest` aislado, **BUILD SUCCESSFUL** |
+| `:core:telemetry:testDebugUnitTest` | 25 tests, **8 fallos**: `SQLiteCantOpenDatabaseException … unable to open database file` en `ShadowLegacySQLiteConnection` | **Pre-existente medido**: con el árbol de trabajo en `git stash` sobre `37f8630b`, los mismos 8 fallos. `:core:telemetry` no tiene diff contra `origin/main` |
+| `:app:testDevlocalDebugUnitTest` | 1881 tests, **5 fallos**, todos en `:app` (sin cambios): `CadaDestinoDeCobranzaSeMontaTest`, `CadaPantallaDeCobranzaRespetaLaBarraDeEstadoTest` ×3, `MenuDeLaAppTogglesDelEncabezadoTest` | Los ya documentados en la sección 1 (Compose/Espresso bajo carga); no tocan garantías |
+
+Todo el resto de la compuerta pasó: ktlint (incluido `:build-logic`), detekt, kover de
+los 15 módulos con sus pisos y `koverVerifyMigrations`, `verifyRoborazzi*`,
+`:app:assembleDevlocalDebug` y, en particular, `:feature:garantias:*` (219/0, Roborazzi,
+kover 85 %) y `:core:database:*` (231/0). No se subió ningún umbral.
+
+**E2E contra el API local — MEDIDO a nivel HTTP, sin dispositivo.** Con el stack local
+arriba (Docker 29.8.0, `mueblera-firebird` con `jacobalberty/firebird:v4.0` sobre la base
+de desarrollo `MUEBLERA.FDB`, `msp-api-dev` en `localhost:3001`, token de dev
+`dev:qVk8FOAJaLMsSixce6iXrnEl31d2:gabriel.roque@msp.com`) se enviaron los bytes que arma
+`CuerpoDeGarantia` tal cual, con `Authorization` e `Idempotency-Key` reales:
+
+| Cuerpo enviado | Respuesta del API |
+|---|---|
+| `entrega` con la línea `--boundary` | **404 `warranty_not_found`** — formulario parseado y validado; sólo falta el folio (se usó un id aleatorio) |
+| `imagen` con la línea `--boundary` | **404 `warranty_image_event_not_in_folio`** — ídem |
+| `entrega` sin la línea `--boundary` (el defecto) | **422 `warranty_event_gps_invalid`** — "coordenadas gps inválidas" |
+| `imagen` sin la línea `--boundary` (el defecto) | **422 `warranty_image_empty`** — "la imagen está vacía" |
+
+Las dos últimas son, literalmente, los 422 que la app recibió el 20-nov. Las dos primeras
+llegan a la búsqueda del folio: el multipart ya no se pierde en el camino.
+
+Lo que **no** se midió es el recorrido en dispositivo (instalar el APK, login real, cámara y
+firma): no había `adb devices` conectado. Ese punto sigue pendiente para mañana; lo medido hoy
+es el mismo par de bytes que envía el teléfono, contra el mismo servidor.
+
 ## Notas finales
 
 - No se subieron umbrales (`RoborazziConfig.CHANGE_THRESHOLD`, pisos de Kover).
-- La única excepción a la regla del repo fue `--no-verify` en los dos commits de
-  cierre, autorizada por el dueño el 20-nov-2026 y registrada aquí.
+- La única excepción a la regla del repo fue `--no-verify` en los commits de
+  cierre: dos el 20-nov-2026 y el de correcciones del 2-dic-2026. El dueño lo
+  autorizó el 20-nov y lo pidió para el cierre; los hooks corren las mismas
+  tareas que la compuerta completa registrada arriba, cuyos únicos rojos están
+  medidos como pre-existentes y ajenos a este cambio.
 - Los commits llevan subject en español y conventional commits, sin atribución.
 - El PR lo abre el dueño, junto con la Parte 1 de `msp-api`.

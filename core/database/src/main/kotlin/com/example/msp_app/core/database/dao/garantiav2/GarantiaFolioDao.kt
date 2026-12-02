@@ -21,6 +21,17 @@ interface GarantiaFolioDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(folio: GarantiaFolioSeguidoEntity)
 
+    /**
+     * Igual que [guardar], pero **no pisa** una fila que ya existe.
+     *
+     * La usa el alta transaccional del folio. Si el trabajador ya está enviando
+     * ese `abrir_folio`, la fila tiene su `FOLIO_ID` y su estado local; un
+     * `REPLACE` los volvería a `NULL` y el comando siguiente quedaría esperando
+     * un id que el servidor ya había devuelto.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun guardarSiFalta(folio: GarantiaFolioSeguidoEntity)
+
     /** La bandeja de "mis folios", del más reciente al más viejo. */
     @Query("SELECT * FROM garantia_folios_seguidos ORDER BY ABIERTO_EN DESC")
     suspend fun todos(): List<GarantiaFolioSeguidoEntity>

@@ -24,6 +24,7 @@ import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
+import com.example.msp_app.feature.garantias.domain.port.AperturasDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CamaraDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
@@ -89,6 +90,33 @@ internal class FoliosFalsos(
     override suspend fun pendientesDeEnvio(): Int =
         folios.count { it.estadoLocal == EstadoLocalDeFolio.PENDIENTE_ENVIO }
 }
+
+/**
+ * El alta transaccional del folio.
+ *
+ * Si [falla], no registra nada: es lo que hace Room cuando revierte la
+ * transacción entera, y lo que la pantalla debe tratar como fallo técnico sin
+ * navegar a un folio que no existe.
+ */
+internal class AperturasFalsas : AperturasDeFolioPort {
+
+    val guardadas = mutableListOf<AperturaGuardada>()
+
+    /** Una base que no abre al escribir: la transacción entera se revierte. */
+    var falla = false
+
+    override suspend fun guardar(folio: FolioSeguido, abrir: ComandoNuevo, articulo: ComandoNuevo) {
+        check(!falla) { "la base no abre" }
+        guardadas += AperturaGuardada(folio = folio, abrir = abrir, articulo = articulo)
+    }
+}
+
+/** Las tres piezas que el alta escribe, para afirmar sobre ellas en bloque. */
+internal data class AperturaGuardada(
+    val folio: FolioSeguido,
+    val abrir: ComandoNuevo,
+    val articulo: ComandoNuevo
+)
 
 /** La cola de comandos: siembra filas para leer y registra lo que se encola. */
 internal class ColaFalsa(

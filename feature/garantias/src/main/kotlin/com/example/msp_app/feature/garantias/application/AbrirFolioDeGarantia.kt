@@ -9,10 +9,9 @@ import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
-import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
+import com.example.msp_app.feature.garantias.domain.port.AperturasDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.CuerposDeComandoPort
 import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
-import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
 import javax.inject.Inject
 
@@ -24,9 +23,9 @@ import javax.inject.Inject
  *
  * El `id` del folio lo genera el servidor, así que el artículo se encola con la
  * **referencia local** del folio y la cola lo resuelve cuando `abrir` responde
- * (D4). Por eso el folio se guarda en `garantia_folios_seguidos` **antes** de
- * encolar el artículo: la bandeja ya lo muestra como "Pendiente de envío" y el
- * trabajador tiene a qué folio local apuntar.
+ * (D4). La fila de "mis folios", el `abrir` y el `agregar` se guardan en **una
+ * sola transacción** ([AperturasDeFolioPort]): si el proceso muere a mitad, no
+ * queda un folio visible sin comando ni un `abrir` sin su artículo.
  *
  * ## Lo que no se manda
  *
@@ -38,8 +37,7 @@ import javax.inject.Inject
  * pero aplicadas antes de encolar para que el cobrador las corrija en pantalla.
  */
 class AbrirFolioDeGarantia @Inject constructor(
-    private val folios: FoliosSeguidosPort,
-    private val cola: ColaDeComandosPort,
+    private val aperturas: AperturasDeFolioPort,
     private val cuerpos: CuerposDeComandoPort,
     private val claves: GeneradorDeClavesPort,
     private val encolado: EncoladoDeGarantiasPort,
@@ -56,8 +54,17 @@ class AbrirFolioDeGarantia @Inject constructor(
         val cuerpoDelFolio = cuerpos.apertura(apertura, ahora)
         val cuerpoDelArticulo = cuerpos.articulo(apertura.primerArticulo, ahora)
 
-        cola.encolar(
-            ComandoNuevo(
+        aperturas.guardar(
+            folio = FolioSeguido(
+                id = folioRef,
+                origen = apertura.origen,
+                clienteId = apertura.clienteId,
+                ventaId = apertura.ventaId,
+                estadoLocal = EstadoLocalDeFolio.PENDIENTE_ENVIO,
+                abiertoEn = ahora,
+                actualizadoEn = ahora
+            ),
+            abrir = ComandoNuevo(
                 clave = claves.nueva(),
                 operacion = OperacionDeGarantia.ABRIR_FOLIO,
                 metodo = METODO_POST,
@@ -66,23 +73,8 @@ class AbrirFolioDeGarantia @Inject constructor(
                 contentType = cuerpoDelFolio.tipoDeContenido,
                 deviceCreatedAt = ahora,
                 folioRef = folioRef
-            )
-        )
-
-        folios.guardar(
-            FolioSeguido(
-                id = folioRef,
-                origen = apertura.origen,
-                clienteId = apertura.clienteId,
-                ventaId = apertura.ventaId,
-                estadoLocal = EstadoLocalDeFolio.PENDIENTE_ENVIO,
-                abiertoEn = ahora,
-                actualizadoEn = ahora
-            )
-        )
-
-        cola.encolar(
-            ComandoNuevo(
+            ),
+            articulo = ComandoNuevo(
                 clave = claves.nueva(),
                 operacion = OperacionDeGarantia.AGREGAR_ARTICULO,
                 metodo = METODO_POST,

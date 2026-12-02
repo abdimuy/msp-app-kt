@@ -1,26 +1,60 @@
 package com.example.msp_app.feature.garantias.data.http
 
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
+import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartReader
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * El cuerpo que viaja se arma siempre igual.
+ * El cuerpo que viaja se arma siempre igual y el servidor lo puede leer.
  *
  * ## Qué protege
  *
  * Un multipart con boundary aleatorio o un `Content-Type` deducido del archivo
  * harían que el **mismo** comando pareciera otro en el reintento, y el servidor
  * respondería 409 `warranty_idempotency_key_mismatch`. El boundary es fijo y el
- * tipo de la firma también (mutante A9). La prueba compara **bytes**, no
- * objetos: es el mismo criterio con el que el servidor decide.
+ * tipo de la firma también (mutante A9).
+ *
+ * La prueba no busca textos sueltos: interpreta el cuerpo con el mismo
+ * `MultipartReader` de OkHttp que usa el API. Así una parte sin su línea
+ * `--boundary` deja de existir para el lector y la prueba se pone roja.
  */
 class CuerpoDeGarantiaTest {
 
     private val ubicacion = Ubicacion(latitud = 19.4326, longitud = -99.1332)
+
+    @Test
+    fun `el multipart de la entrega tiene sus tres campos y la firma`() {
+        val datos = CuerpoDeGarantia.datosDeEntrega(
+            deviceCreatedAt = "2026-11-13T10:00:00Z",
+            ubicacion = ubicacion,
+            rutaDeLaFirma = "/data/firmas/firma.png"
+        )
+        val firma = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A)
+
+        val partes = partes(CuerpoDeGarantia.entrega(datos, firma))
+
+        assertEquals(
+            listOf("device_created_at", "gps_lat", "gps_lon", "firma"),
+            partes.map { it.nombre }
+        )
+        assertEquals("2026-11-13T10:00:00Z", partes[0].texto())
+        assertEquals("19.4326", partes[1].texto())
+        assertEquals("-99.1332", partes[2].texto())
+
+        val firmaParte = partes[3]
+        assertEquals("firma.png", firmaParte.archivo)
+        assertEquals(ReglasDeEntrega.MIME_DE_LA_FIRMA, firmaParte.tipo)
+        assertArrayEquals(firma, firmaParte.bytes)
+    }
 
     @Test
     fun `el multipart de la entrega es byte por byte el mismo en dos armados`() {
@@ -48,11 +82,11 @@ class CuerpoDeGarantiaTest {
         )
         val cuerpo = CuerpoDeGarantia.entrega(datos, byteArrayOf(1, 2, 3))
 
-        assertTrue(cuerpo.texto.contains("--${CuerpoDeGarantia.BOUNDARY}"))
         assertEquals(
             "multipart/form-data; boundary=${CuerpoDeGarantia.BOUNDARY}",
             cuerpo.tipoDeContenido
         )
+        assertEquals(4, partes(cuerpo).size)
     }
 
     @Test
@@ -64,9 +98,11 @@ class CuerpoDeGarantiaTest {
         )
         val cuerpo = CuerpoDeGarantia.entrega(datos, byteArrayOf(1, 2, 3))
 
-        assertTrue(cuerpo.texto.contains("Content-Type: ${ReglasDeEntrega.MIME_DE_LA_FIRMA}"))
+        val firma = partes(cuerpo).single { it.nombre == "firma" }
+
+        assertEquals(ReglasDeEntrega.MIME_DE_LA_FIRMA, firma.tipo)
         assertEquals("image/png", ReglasDeEntrega.MIME_DE_LA_FIRMA)
-        assertTrue(cuerpo.texto.contains("filename=\"firma.png\""))
+        assertEquals("firma.png", firma.archivo)
     }
 
     @Test
@@ -94,10 +130,53 @@ class CuerpoDeGarantiaTest {
     }
 
     @Test
-    fun `la foto usa el mime que se le pasa`() {
-        val cuerpo = CuerpoDeGarantia.imagen(byteArrayOf(1, 2, 3), "image/jpeg")
+    fun `la foto tiene una parte archivo con su mime y sus bytes`() {
+        val bytes = byteArrayOf(1, 2, 3)
 
-        assertTrue(cuerpo.texto.contains("Content-Type: image/jpeg"))
-        assertEquals(CuerpoDeGarantia.TIPO_MULTIPART, cuerpo.tipoDeContenido)
+        val partes = partes(CuerpoDeGarantia.imagen(bytes, "image/jpeg"))
+
+        assertEquals(1, partes.size)
+        val foto = partes.single()
+        assertEquals("archivo", foto.nombre)
+        assertEquals("evidencia", foto.archivo)
+        assertEquals("image/jpeg", foto.tipo)
+        assertArrayEquals(bytes, foto.bytes)
+    }
+
+    /** Las partes del cuerpo, leídas por el mismo parser que usa el API. */
+    private fun partes(cuerpo: CuerpoHttp): List<Parte> {
+        val response = cuerpo.bytes.toResponseBody(
+            cuerpo.tipoDeContenido.toMediaTypeOrNull()
+        )
+        return MultipartReader(response).use { lector ->
+            buildList {
+                while (true) {
+                    val parte = lector.nextPart() ?: break
+                    add(
+                        Parte(
+                            nombre = parte.headers.nombreDeParte(),
+                            archivo = parte.headers.archivoDeParte(),
+                            tipo = parte.headers["Content-Type"],
+                            bytes = parte.body.readByteArray()
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun Headers.nombreDeParte(): String? =
+        this["Content-Disposition"]?.substringAfter("name=\"", "")?.substringBefore('"')
+
+    private fun Headers.archivoDeParte(): String? =
+        this["Content-Disposition"]?.substringAfter("filename=\"", "")?.substringBefore('"')
+
+    private data class Parte(
+        val nombre: String?,
+        val archivo: String?,
+        val tipo: String?,
+        val bytes: ByteArray
+    ) {
+        fun texto(): String = bytes.toString(Charsets.UTF_8)
     }
 }
