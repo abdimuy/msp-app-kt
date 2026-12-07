@@ -64,6 +64,12 @@ gradlePlugin {
             id = "msp.test"
             implementationClass = "buildlogic.TestConventionPlugin"
         }
+        // Se aplica a la RAÍZ: fija `robolectric.sqliteMode=NATIVE` en todas las
+        // tareas `Test` del build, incluidas las de módulos sin `msp.test`.
+        register("robolectricSqlite") {
+            id = "msp.robolectric.sqlite"
+            implementationClass = "buildlogic.RobolectricSqliteNativoConventionPlugin"
+        }
         register("kover") {
             id = "msp.kover"
             implementationClass = "buildlogic.KoverConventionPlugin"
