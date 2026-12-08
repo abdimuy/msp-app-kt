@@ -23,9 +23,10 @@ import org.junit.Test
  * respondería 409 `warranty_idempotency_key_mismatch`. El boundary es fijo y el
  * tipo de la firma también (mutante A9).
  *
- * La prueba no busca textos sueltos: interpreta el cuerpo con el mismo
- * `MultipartReader` de OkHttp que usa el API. Así una parte sin su línea
- * `--boundary` deja de existir para el lector y la prueba se pone roja.
+ * La prueba no busca textos sueltos: interpreta el cuerpo con
+ * `MultipartReader` de OkHttp (equivalente en Kotlin al `mime/multipart` de Go
+ * que usa el API). Así una parte sin su línea `--boundary` deja de existir para
+ * el lector y la prueba se pone roja.
  */
 class CuerpoDeGarantiaTest {
 

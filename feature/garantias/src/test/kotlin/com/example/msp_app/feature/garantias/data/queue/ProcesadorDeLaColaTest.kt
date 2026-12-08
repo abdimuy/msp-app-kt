@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.data.queue
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.data.http.CuerpoDeGarantia
 import com.example.msp_app.feature.garantias.data.http.DatosDeEntrega
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
@@ -13,6 +14,8 @@ import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeFoto
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
+import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
@@ -23,6 +26,7 @@ import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
 import com.example.msp_app.feature.garantias.domain.port.EstadoDeLasFotosPort
+import com.example.msp_app.feature.garantias.domain.port.FirmaDeConformidadPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
@@ -44,6 +48,7 @@ import org.junit.Test
  * de cuerpo, que es lo que el servidor compara para decidir si una clave
  * repetida es un reintento o un 409 (D3).
  */
+@Suppress("LargeClass") // una prueba por comportamiento de la cola, con sus fakes al final.
 class ProcesadorDeLaColaTest {
 
     private val ahora = Instant.parse("2026-11-13T10:00:00Z")
@@ -130,7 +135,7 @@ class ProcesadorDeLaColaTest {
     }
 
     @Test
-    fun `un comando rechazado detiene a los que dependen de el`() = runTest {
+    fun `un abrir rechazado detiene a los comandos que ya estaban detras`() = runTest {
         val abrir = comando(
             id = 1,
             operacion = OperacionDeGarantia.ABRIR_FOLIO,
@@ -145,8 +150,15 @@ class ProcesadorDeLaColaTest {
             folioRef = "folio-local-1",
             cuerpo = """{"descripcion":"bocina"}"""
         ).copy(articuloRef = "articulo-local-1")
+        val avanzar = comando(
+            id = 3,
+            operacion = OperacionDeGarantia.AVANZAR_ARTICULO,
+            ruta = RutasDeGarantia.AVANZAR_ARTICULO,
+            folioRef = "folio-local-1",
+            cuerpo = """{"etapa":"recolectado"}"""
+        ).copy(articuloRef = "articulo-local-1", eventoRef = "evento-local-1")
         val mundo = Mundo(
-            comandos = listOf(abrir, agregar),
+            comandos = listOf(abrir, agregar, avanzar),
             respuestas = listOf(
                 ResultadoDeLaLlamada.Respuesta(
                     status = 422,
@@ -159,17 +171,20 @@ class ProcesadorDeLaColaTest {
 
         assertEquals(1, resultado.comandosRechazados)
         assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(abrir.id))
-        assertEquals(EstadoDeComando.PENDIENTE, mundo.cola.estadoDe(agregar.id))
+        assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(agregar.id))
+        assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(avanzar.id))
+        assertEquals(MotivosDeLaCola.APERTURA_RECHAZADA, mundo.cola.errorDe(agregar.id))
+        assertEquals(MotivosDeLaCola.APERTURA_RECHAZADA, mundo.cola.errorDe(avanzar.id))
         assertEquals("el folio ya está cerrado", mundo.folios.rechazos["folio-local-1"])
         assertEquals(listOf(RutasDeGarantia.ABRIR), mundo.remotas.enviados.map { it.ruta })
-
-        mundo.procesador.procesar()
-
-        assertEquals(listOf(RutasDeGarantia.ABRIR), mundo.remotas.enviados.map { it.ruta })
+        // La detención saca a los dependientes de `pendientes()`, así que el
+        // trabajador deja de reintentar y termina con éxito.
+        assertFalse(resultado.quedaTrabajo)
+        assertTrue(mundo.cola.pendientes().isEmpty())
     }
 
     @Test
-    fun `un rechazo que no es el abrir no detiene al comando que sigue en la misma pasada`() =
+    fun `un rechazo que no es el abrir detiene al comando que sigue en la misma pasada`() =
         runTest {
             val primero = avanzarDelFolio(id = 1)
             val segundo = avanzarDelFolio(id = 2)
@@ -179,22 +194,22 @@ class ProcesadorDeLaColaTest {
                     ResultadoDeLaLlamada.Respuesta(
                         status = 422,
                         detalle = "el folio no admite esa operación en su estado actual"
-                    ),
-                    ResultadoDeLaLlamada.Respuesta(status = 200)
-                ),
-                detalles = mapOf("folio-servidor-1" to detalleConEvento(segundo.clave))
+                    )
+                )
             )
 
             val resultado = mundo.procesador.procesar()
 
             assertEquals(1, resultado.comandosRechazados)
-            assertEquals(1, resultado.comandosEnviados)
+            assertEquals(0, resultado.comandosEnviados)
             assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(primero.id))
-            assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(segundo.id))
+            assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(segundo.id))
+            assertEquals(MotivosDeLaCola.ARTICULO_RECHAZADO, mundo.cola.errorDe(segundo.id))
             assertEquals(
-                listOf(RUTA_AVANZAR_RESUELTA, RUTA_AVANZAR_RESUELTA),
+                listOf(RUTA_AVANZAR_RESUELTA),
                 mundo.remotas.enviados.map { it.ruta }
             )
+            assertFalse(resultado.quedaTrabajo)
         }
 
     @Test
@@ -292,6 +307,70 @@ class ProcesadorDeLaColaTest {
             assertEquals(1, segunda.fotosSubidas)
             assertEquals(0, segunda.fotosPendientes)
         }
+
+    @Test
+    fun `la firma se borra solo despues de que la entrega entra`() = runTest {
+        val comando = comando(
+            id = 1,
+            operacion = OperacionDeGarantia.ENTREGAR,
+            ruta = RutasDeGarantia.ENTREGAR,
+            folioRef = "folio-local-1",
+            contentType = CuerpoDeGarantia.TIPO_MULTIPART,
+            cuerpo = datosDeEntrega().aJson()
+        ).copy(folioId = "folio-servidor-1")
+        val mundo = Mundo(
+            comandos = listOf(comando),
+            evidencia = Evidencia(archivos = mapOf(FIRMA to byteArrayOf(1, 2, 3))),
+            respuestas = listOf(
+                ResultadoDeLaLlamada.Respuesta(status = 503),
+                ResultadoDeLaLlamada.Respuesta(status = 200)
+            )
+        )
+
+        mundo.procesador.procesar()
+
+        assertTrue(mundo.firmas.borradas.isEmpty())
+        assertEquals(EstadoDeComando.PENDIENTE, mundo.cola.estadoDe(comando.id))
+
+        mundo.procesador.procesar()
+
+        assertEquals(listOf(FIRMA), mundo.firmas.borradas)
+        assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(comando.id))
+    }
+
+    @Test
+    fun `un 403 del detalle rechaza el comando y no lo reintenta`() = runTest {
+        val avanzar = avanzarDelFolio(id = 1)
+        val mundo = Mundo(
+            comandos = listOf(avanzar),
+            respuestas = listOf(ResultadoDeLaLlamada.Respuesta(status = 200)),
+            statusDeFalloDelDetalle = 403
+        )
+
+        val resultado = mundo.procesador.procesar()
+
+        assertEquals(1, resultado.comandosRechazados)
+        assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(avanzar.id))
+        assertEquals("Sin permiso", mundo.cola.errorDe(avanzar.id))
+        assertFalse(resultado.quedaTrabajo)
+    }
+
+    @Test
+    fun `un 500 del detalle se reintenta`() = runTest {
+        val avanzar = avanzarDelFolio(id = 1)
+        val mundo = Mundo(
+            comandos = listOf(avanzar),
+            respuestas = listOf(ResultadoDeLaLlamada.Respuesta(status = 200)),
+            statusDeFalloDelDetalle = 500
+        )
+
+        val resultado = mundo.procesador.procesar()
+
+        assertEquals(0, resultado.comandosEnviados)
+        assertEquals(EstadoDeComando.PENDIENTE, mundo.cola.estadoDe(avanzar.id))
+        assertEquals(1, mundo.cola.intentosDe(avanzar.id))
+        assertEquals(MotivosDeLaCola.SIN_RESPUESTA, mundo.cola.errorDe(avanzar.id))
+    }
 
     @Test
     fun `un comando suelto sin folio se manda y se marca enviado`() = runTest {
@@ -710,13 +789,15 @@ private data class Evidencia(
 )
 
 /** El mundo de la prueba: procesador real, puertos falsos. */
+@Suppress("LongParameterList") // cada parámetro es un eje que la prueba prepara.
 private class Mundo(
     comandos: List<ComandoDeGarantia> = emptyList(),
     evidencia: Evidencia = Evidencia(),
     respuestas: List<ResultadoDeLaLlamada> = emptyList(),
     respuestasDeImagen: List<ResultadoDeLaLlamada> = emptyList(),
     detalles: Map<String, DetalleDeGarantia> = emptyMap(),
-    fallo: FalloDeRed = FalloDeRed.NINGUNO
+    fallo: FalloDeRed = FalloDeRed.NINGUNO,
+    statusDeFalloDelDetalle: Int? = null
 ) {
     val reloj = FakeClock(Instant.parse("2026-11-13T10:00:00Z"))
     val cola = ColaFalsa(comandos.toMutableList())
@@ -725,11 +806,13 @@ private class Mundo(
         respuestas.toMutableList(),
         respuestasDeImagen.toMutableList(),
         detalles,
-        fallo
+        fallo,
+        statusDeFalloDelDetalle
     )
     val fotos = FotosFalsas(evidencia.fotos.toMutableList())
     val archivos = ArchivosFalsos(evidencia.archivos.toMutableMap())
     val estado = EstadoFalso(fotos, archivos)
+    val firmas = FirmasDeLaColaFalsas()
     val resolucion = ResolucionFalsa()
 
     val procesador = ProcesadorDeLaCola(
@@ -739,6 +822,9 @@ private class Mundo(
         resolutor = ResolutorDeReferencias(remotas, resolucion, estado),
         subidor = SubidorDeFotos(remotas, fotos, estado, archivos, reloj),
         cuerpos = CuerposDeLaCola(archivos),
+        fotos = fotos,
+        estadoDeFotos = estado,
+        firmas = firmas,
         reloj = reloj
     )
 }
@@ -774,11 +860,17 @@ private class ColaFalsa(
         cambiar(id) { it.copy(estado = EstadoDeComando.RECHAZADO, ultimoError = error) }
     }
 
+    override suspend fun marcarDetenido(id: Long, error: String, ahora: Instant) {
+        cambiar(id) { it.copy(estado = EstadoDeComando.DETENIDO, ultimoError = error) }
+    }
+
     override suspend fun anotarIntento(id: Long, error: String, ahora: Instant) {
         cambiar(id) { it.copy(intentos = it.intentos + 1, ultimoError = error) }
     }
 
     fun estadoDe(id: Long): EstadoDeComando? = comandos.firstOrNull { it.id == id }?.estado
+
+    fun errorDe(id: Long): String? = comandos.firstOrNull { it.id == id }?.ultimoError
 
     fun intentosDe(id: Long): Int = comandos.firstOrNull { it.id == id }?.intentos ?: 0
 
@@ -792,7 +884,8 @@ private class RemotasFalsas(
     private val respuestas: MutableList<ResultadoDeLaLlamada>,
     private val respuestasDeImagen: MutableList<ResultadoDeLaLlamada>,
     private val detalles: Map<String, DetalleDeGarantia>,
-    private val fallo: FalloDeRed = FalloDeRed.NINGUNO
+    private val fallo: FalloDeRed = FalloDeRed.NINGUNO,
+    private val statusDeFalloDelDetalle: Int? = null
 ) : GarantiasRemotasPort {
 
     val enviados = mutableListOf<Envio>()
@@ -809,10 +902,16 @@ private class RemotasFalsas(
         return respuestas.removeFirst()
     }
 
+    override suspend fun listar(): List<FolioRemoto> = emptyList()
+
     override suspend fun detalle(folioId: String): DetalleDeGarantia {
         if (fallo == FalloDeRed.AL_DETALLE) throw IOException("sin señal")
+        statusDeFalloDelDetalle?.let { throw FalloDelServidor(it) }
         return detalles[folioId] ?: error("la prueba no preparó el detalle de $folioId")
     }
+
+    override suspend fun imagen(folioId: String, eventoId: String, imagenId: String): ByteArray =
+        error("el procesador no descarga imágenes")
 
     override suspend fun subirImagen(
         clave: String,
@@ -966,5 +1065,18 @@ private class ArchivosFalsos(
     override suspend fun borrar(ruta: String) {
         borrados += ruta
         contenido.remove(ruta)
+    }
+}
+
+/** La firma del cliente: registra qué ruta se borró y cuándo. */
+private class FirmasDeLaColaFalsas : FirmaDeConformidadPort {
+
+    val borradas = mutableListOf<String>()
+
+    override suspend fun guardarPng(bytes: ByteArray): FirmaDeConformidad? =
+        FirmaDeConformidad(rutaArchivo = "firmas/firma.png", tamanoBytes = bytes.size)
+
+    override suspend fun borrar(ruta: String) {
+        borradas += ruta
     }
 }

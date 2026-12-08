@@ -12,38 +12,60 @@ import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
  * trabajador, y una prueba puede comparar el texto exacto.
  *
  * Ninguno de estos motivos es un rechazo definitivo salvo que la cola lo
- * decida: [SIN_RED], [TOKEN_VENCIDO], [SIN_REFERENCIAS] y [SIN_RESOLVER] se
- * reintentan; [SIN_CUERPO], [FIRMA_ILEGIBLE] y [FOTO_ILEGIBLE] no, porque el
- * dato no puede aparecer solo.
+ * decida: [SIN_RED], [TOKEN_VENCIDO], [SIN_REFERENCIAS], [SIN_RESPUESTA] y
+ * [SIN_RESOLVER] se reintentan; [SIN_CUERPO], [FIRMA_ILEGIBLE],
+ * [FOTO_ILEGIBLE] y los de comando detenido no, porque el dato o la referencia
+ * no puede aparecer solo.
+ *
+ * Son textos de pantalla: español, mayúscula inicial y de dos a cuatro
+ * palabras, sin punto final.
  */
 internal object MotivosDeLaCola {
 
     /** El teléfono no alcanzó el servidor; se reintenta con los mismos bytes. */
-    const val SIN_RED: String = "Sin conexión; se reintentará"
+    const val SIN_RED: String = "Sin conexión"
 
     /** El token venció y el cliente ya lo renovó una vez; se reintenta después. */
-    const val TOKEN_VENCIDO: String = "La sesión venció; se reintentará"
+    const val TOKEN_VENCIDO: String = "Sesión vencida"
 
     /** El comando anterior del folio todavía no devolvió el id que este necesita. */
-    const val SIN_REFERENCIAS: String = "Falta el identificador del servidor"
+    const val SIN_REFERENCIAS: String = "Falta identificador"
 
     /** `abrir` respondió 2xx pero sin el `id` del folio. */
-    const val SIN_ID_DE_FOLIO: String = "El servidor no devolvió el folio"
+    const val SIN_ID_DE_FOLIO: String = "Falta el folio"
 
     /** El servidor aceptó el comando pero el detalle todavía no lo cuenta. */
-    const val SIN_RESOLVER: String = "El servidor todavía no registra el cambio"
+    const val SIN_RESOLVER: String = "Cambio no registrado"
+
+    /** El GET del detalle respondió un status que no es de red. */
+    const val SIN_RESPUESTA: String = "Sin respuesta"
 
     /** La fila no tiene un cuerpo que se pueda mandar. */
-    const val SIN_CUERPO: String = "El comando no tiene un cuerpo válido"
+    const val SIN_CUERPO: String = "Cuerpo inválido"
 
     /** El PNG de la firma ya no está en el teléfono. */
-    const val FIRMA_ILEGIBLE: String = "La firma ya no está en el teléfono"
+    const val FIRMA_ILEGIBLE: String = "Falta la firma"
 
     /** El archivo de una foto ya no está en el teléfono. */
-    const val FOTO_ILEGIBLE: String = "La foto ya no está en el teléfono"
+    const val FOTO_ILEGIBLE: String = "Falta la foto"
 
     /** El servidor rechazó el envío sin un `detail` legible. */
-    const val RECHAZO_SIN_DETALLE: String = "El servidor rechazó el envío"
+    const val RECHAZO_SIN_DETALLE: String = "Rechazo sin detalle"
+
+    /** Los comandos detrás de un `abrir` rechazado ya no pueden viajar. */
+    const val APERTURA_RECHAZADA: String = "Apertura rechazada"
+
+    /** Los comandos detrás de un artículo rechazado ya no pueden viajar. */
+    const val ARTICULO_RECHAZADO: String = "Artículo rechazado"
+
+    /** Los comandos detrás de un `iniciar-proceso` rechazado ya no pueden viajar. */
+    const val INICIO_RECHAZADO: String = "Inicio rechazado"
+
+    /** Los comandos detrás de una entrega rechazada ya no pueden viajar. */
+    const val ENTREGA_RECHAZADA: String = "Entrega rechazada"
+
+    /** Una foto cuyo evento quedó detrás de un rechazo ya no puede subir. */
+    const val FOTO_DETENIDA: String = "Foto detenida"
 }
 
 /**

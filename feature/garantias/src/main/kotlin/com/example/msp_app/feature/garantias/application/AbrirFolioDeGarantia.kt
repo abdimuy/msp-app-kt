@@ -91,16 +91,36 @@ class AbrirFolioDeGarantia @Inject constructor(
         return ResultadoDeCaptura.Encolado(folioRef)
     }
 
+    /**
+     * Las reglas del servidor que se pueden aplicar antes de encolar.
+     *
+     * Los largos son los del contrato (`maxLength:"500"` en las descripciones y
+     * `maxLength:"50"` en la clave del artículo). Sin ellos, un error de dedo
+     * encola un comando que muere en 422 y deja el folio rechazado para
+     * siempre, sin forma de corregirlo desde el teléfono.
+     */
     private fun primerFallo(apertura: AperturaDeGarantia): FalloDeCaptura? = when {
         apertura.origen == OrigenDeFolio.CLIENTE && !apertura.datosDeClienteCompletos ->
             FalloDeCaptura.SIN_DATOS_DEL_CLIENTE
         apertura.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION
+        apertura.descripcion.length > MAX_DESCRIPCION -> FalloDeCaptura.DESCRIPCION_MUY_LARGA
         apertura.primerArticulo.clave.isBlank() -> FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO
-        apertura.primerArticulo.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
+        apertura.primerArticulo.clave.length > MAX_CLAVE_DEL_ARTICULO ->
+            FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA
+        apertura.primerArticulo.descripcion.isBlank() ->
+            FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
+        apertura.primerArticulo.descripcion.length > MAX_DESCRIPCION ->
+            FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA
         else -> null
     }
 
     private companion object {
         const val METODO_POST = "POST"
+
+        /** `maxLength:"500"` de `description` en `POST /v2/garantias` y sus artículos. */
+        const val MAX_DESCRIPCION = 500
+
+        /** `maxLength:"50"` de `clave` en `POST /v2/garantias/{id}/articulos`. */
+        const val MAX_CLAVE_DEL_ARTICULO = 50
     }
 }

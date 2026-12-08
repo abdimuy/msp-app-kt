@@ -13,7 +13,7 @@ import java.time.Instant
 import javax.inject.Inject
 
 /**
- * Arma los cuatro cuerpos de la captura con los nombres de campo del API.
+ * Arma los cinco cuerpos de la captura con los nombres de campo del API.
  *
  * ## Una sola vez
  *
@@ -69,6 +69,17 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
         val cuerpo = JsonObject().apply {
             addProperty("device_created_at", AppTime.toWireFormat(deviceCreatedAt))
             addProperty("etapa_destino", etapaDestino)
+            if (ubicacion != null) {
+                addProperty("gps_lat", ubicacion.latitud)
+                addProperty("gps_lon", ubicacion.longitud)
+            }
+        }
+        return CuerpoDeComando(cuerpo.toString(), CuerpoDeGarantia.TIPO_JSON)
+    }
+
+    override fun inicioDeProceso(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando {
+        val cuerpo = JsonObject().apply {
+            addProperty("device_created_at", AppTime.toWireFormat(deviceCreatedAt))
             if (ubicacion != null) {
                 addProperty("gps_lat", ubicacion.latitud)
                 addProperty("gps_lon", ubicacion.longitud)

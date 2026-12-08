@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.domain.BloqueoDeEntrega
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 
 /**
@@ -82,12 +83,16 @@ internal object TextosDeGarantias {
     const val ENTREGAR: String = "Entregar"
     const val FOLIO_CERRADO: String = "Folio cerrado"
     const val SIN_SENAL: String = "Sin señal"
+    const val SIN_PERMISO: String = "Sin permiso"
     const val PENDIENTE_ENVIO: String = "Pendiente de envío"
     const val FOLIO_RECHAZADO: String = "Folio rechazado"
     const val FOLIO_DESCONOCIDO: String = "Folio desconocido"
+    const val DETENIDOS: String = "Detenidos"
     const val UBICACION_REGISTRADA: String = "Ubicación registrada"
     const val SIN_UBICACION: String = "Sin ubicación"
     const val IMAGENES: String = "Imágenes"
+    const val CARGANDO_IMAGEN: String = "Cargando imagen"
+    const val ERROR_AL_CARGAR_IMAGEN: String = "No se pudo cargar"
     const val ETAPA: String = "Etapa"
 
     // ── Recolección ─────────────────────────────────────────────────────────
@@ -141,16 +146,44 @@ internal object TextosDeGarantias {
     fun textoDe(estado: EstadoDeLaLectura): String = when (estado) {
         EstadoDeLaLectura.DISPONIBLE -> ""
         EstadoDeLaLectura.SIN_SENAL -> SIN_SENAL
+        EstadoDeLaLectura.SIN_PERMISO -> SIN_PERMISO
         EstadoDeLaLectura.PENDIENTE_ENVIO -> PENDIENTE_ENVIO
         EstadoDeLaLectura.RECHAZADO -> FOLIO_RECHAZADO
         EstadoDeLaLectura.NO_ENCONTRADO -> FOLIO_DESCONOCIDO
     }
 
-    /** Por qué una captura no se encoló. */
+    /** El nombre corto de un comando detenido, para la sección del detalle. */
+    fun textoDe(operacion: OperacionDeGarantia): String = when (operacion) {
+        OperacionDeGarantia.ABRIR_FOLIO -> "Abrir folio"
+        OperacionDeGarantia.AGREGAR_ARTICULO -> "Agregar artículo"
+        OperacionDeGarantia.INICIAR_PROCESO -> "Iniciar proceso"
+        OperacionDeGarantia.AVANZAR_ARTICULO -> "Recolectar"
+        OperacionDeGarantia.ENTREGAR -> ENTREGAR
+    }
+
+    /** El rótulo corto de una imagen en la línea de tiempo. */
+    fun textoDeImagen(tipo: String): String = when (tipo) {
+        "firma" -> FIRMA
+        "evidencia" -> "Evidencia"
+        else -> "Imagen"
+    }
+
+    /**
+     * Por qué una captura no se encoló.
+     *
+     * La complejidad es alta porque es una tabla plana —una rama por valor del
+     * enum, sin anidar—; partirla en dos `when` obligaría a un `else` y se
+     * perdería la comprobación de exhaustividad del compilador, que es lo que
+     * garantiza que un valor nuevo no se quede sin texto.
+     */
+    @Suppress("CyclomaticComplexMethod")
     fun textoDe(fallo: FalloDeCaptura): String = when (fallo) {
         FalloDeCaptura.SIN_DESCRIPCION -> "Falta la descripción"
+        FalloDeCaptura.DESCRIPCION_MUY_LARGA -> "Descripción demasiado larga"
         FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO -> "Falta la clave"
+        FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA -> "Clave demasiado larga"
         FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO -> "Falta describir el artículo"
+        FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA -> "Descripción del artículo larga"
         FalloDeCaptura.SIN_DATOS_DEL_CLIENTE -> "Faltan datos del cliente"
         FalloDeCaptura.FOLIO_DESCONOCIDO -> FOLIO_DESCONOCIDO
         FalloDeCaptura.FOLIO_RECHAZADO -> FOLIO_RECHAZADO

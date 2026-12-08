@@ -63,6 +63,15 @@ internal class CuerposDeLaCola @Inject constructor(
         return CuerpoDelComando.Listo(CuerpoDeGarantia.entrega(datos, firma))
     }
 
+    /**
+     * La ruta local del PNG que quedó congelada en el cuerpo de la entrega.
+     *
+     * Sirve para borrar la firma **después** del 2xx: mientras el comando esté
+     * pendiente, el archivo tiene que existir para poder reintentar.
+     */
+    fun rutaDeLaFirmaDe(comando: ComandoDeGarantia): String? =
+        comando.cuerpo?.let { DatosDeEntrega.deJson(it)?.rutaDeLaFirma }
+
     private companion object {
         const val TIPO_MULTIPART = "multipart/form-data"
     }

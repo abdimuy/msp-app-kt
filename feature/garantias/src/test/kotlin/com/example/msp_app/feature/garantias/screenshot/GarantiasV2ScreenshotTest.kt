@@ -1,8 +1,10 @@
 package com.example.msp_app.feature.garantias.screenshot
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import com.example.msp_app.core.designsystem.theme.FontSizeLevel
 import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
+import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.FalloDeCaptura
@@ -17,6 +19,8 @@ import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
+import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.ui.AbrirFolioContenido
@@ -27,9 +31,12 @@ import com.example.msp_app.feature.garantias.ui.DetalleDeFolioContenido
 import com.example.msp_app.feature.garantias.ui.DetalleDeFolioUiState
 import com.example.msp_app.feature.garantias.ui.EntregaContenido
 import com.example.msp_app.feature.garantias.ui.EntregaUiState
+import com.example.msp_app.feature.garantias.ui.EstadoDeImagen
 import com.example.msp_app.feature.garantias.ui.RecoleccionContenido
 import com.example.msp_app.feature.garantias.ui.RecoleccionUiState
+import com.example.msp_app.feature.garantias.ui.TextosDeGarantias
 import com.example.msp_app.feature.garantias.ui.components.EstadoDelPadDeFirma
+import java.io.ByteArrayOutputStream
 import org.junit.Test
 
 class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
@@ -332,6 +339,94 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                     comandosPendientes = 2,
                     fotosPendientes = 1,
                     motivo = "No se pudo leer"
+                )
+            ),
+            onRecolectar = {},
+            onEntregar = {},
+            onRecargar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `detalle con comandos detenidos light normal`() = capture(
+        name = "garantias_detalle_detenidos_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        DetalleDeFolioContenido(
+            state = DetalleDeFolioUiState(
+                cargando = false,
+                detalle = DetalleDelFolio(
+                    folio = folioAbierto,
+                    estado = EstadoDeLaLectura.DISPONIBLE,
+                    detalle = detalleDisponible,
+                    articulos = listOf(articuloDelFolio),
+                    eventos = listOf(evento),
+                    comandosPendientes = 0,
+                    fotosPendientes = 0,
+                    detenidos = listOf(
+                        ComandoDetenido(
+                            operacion = OperacionDeGarantia.AVANZAR_ARTICULO,
+                            motivo = "Apertura rechazada"
+                        )
+                    )
+                )
+            ),
+            onRecolectar = {},
+            onEntregar = {},
+            onRecargar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `detalle con fotos en linea de tiempo light normal`() = capture(
+        name = "garantias_detalle_fotos_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        val pngBytes = ByteArrayOutputStream().use { salida ->
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(android.graphics.Color.rgb(33, 150, 243))
+            }.compress(Bitmap.CompressFormat.PNG, 100, salida)
+            salida.toByteArray()
+        }
+        val eventoConFotos = evento.copy(
+            imagenes = listOf(
+                ImagenDeGarantia(
+                    id = "img-lista",
+                    tipo = "evidencia",
+                    descripcion = "",
+                    subidaPor = "gabriel.roque",
+                    creadaEn = instante,
+                    url = "/garantias/f1/eventos/e1/imagenes/img-lista"
+                ),
+                ImagenDeGarantia(
+                    id = "img-error",
+                    tipo = "firma",
+                    descripcion = "",
+                    subidaPor = "gabriel.roque",
+                    creadaEn = instante,
+                    url = "/garantias/f1/eventos/e1/imagenes/img-error"
+                )
+            )
+        )
+        DetalleDeFolioContenido(
+            state = DetalleDeFolioUiState(
+                cargando = false,
+                detalle = DetalleDelFolio(
+                    folio = folioAbierto,
+                    estado = EstadoDeLaLectura.DISPONIBLE,
+                    detalle = detalleDisponible,
+                    articulos = listOf(articuloDelFolio),
+                    eventos = listOf(eventoConFotos),
+                    comandosPendientes = 0,
+                    fotosPendientes = 0
+                ),
+                imagenes = mapOf(
+                    "img-lista" to EstadoDeImagen.Lista(pngBytes),
+                    "img-error" to EstadoDeImagen.Error(TextosDeGarantias.ERROR_AL_CARGAR_IMAGEN)
                 )
             ),
             onRecolectar = {},

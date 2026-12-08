@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.data.http.RespuestasDeGarantia
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.ClasificadorDeEnvio
 import com.example.msp_app.feature.garantias.domain.DecisionDeEnvio
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
@@ -12,11 +13,15 @@ import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
+import com.example.msp_app.feature.garantias.domain.port.EstadoDeLasFotosPort
+import com.example.msp_app.feature.garantias.domain.port.FirmaDeConformidadPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
+import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import com.example.msp_app.feature.garantias.domain.port.ProcesadorDeGarantias
 import com.example.msp_app.feature.garantias.domain.port.ResultadoDeLaCola
 import java.io.IOException
+import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -33,13 +38,24 @@ import javax.inject.Inject
  * puede viajar y el servidor arbitra. Si a alguno le falta una referencia,
  * `rutaDe` ya lo detiene solo (D4, mutante A5). Folios distintos no se estorban.
  *
+ * ## Lo que queda detrás de un rechazo se marca detenido
+ *
+ * Un rechazo definitivo (`abrir`, artículo, inicio o entrega) no deja a los
+ * comandos posteriores del mismo folio en `pendiente` para siempre: se marcan
+ * `detenido` con el motivo, salen de `pendientes()` y sus fotos se rechazan.
+ * Así el trabajador termina con éxito y la pantalla puede mostrar qué quedó
+ * sin enviar. Un comando **nuevo** encolado después del rechazo no se detiene:
+ * sólo se detiene lo que ya estaba pendiente en ese momento.
+ *
  * ## La clave y los bytes no se tocan
  *
  * El comando se leyó de Room y se manda tal como se guardó. Este procesador no
  * genera claves ni reconstruye el cuerpo: eso es lo que hace que un reintento
  * sea el mismo comando para el servidor y no un 409 (D3, mutantes A1 y A2).
  */
-@Suppress("LongParameterList") // las siete piezas son la cola completa; ninguna es opcional.
+// LongParameterList: las diez piezas son la cola completa; ninguna es opcional.
+// TooManyFunctions: cada paso del recorrido y cada confirmación viven acá.
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class ProcesadorDeLaCola @Inject constructor(
     private val cola: ColaDeComandosPort,
     private val folios: FoliosSeguidosPort,
@@ -47,6 +63,9 @@ internal class ProcesadorDeLaCola @Inject constructor(
     private val resolutor: ResolutorDeReferencias,
     private val subidor: SubidorDeFotos,
     private val cuerpos: CuerposDeLaCola,
+    private val fotos: FotosDeGarantiaPort,
+    private val estadoDeFotos: EstadoDeLasFotosPort,
+    private val firmas: FirmaDeConformidadPort,
     @GarantiasReloj private val reloj: AppClock
 ) : ProcesadorDeGarantias {
 
@@ -99,6 +118,7 @@ internal class ProcesadorDeLaCola @Inject constructor(
         for (comando in comandos) {
             when (comando.estado) {
                 EstadoDeComando.ENVIADO -> Unit
+                EstadoDeComando.DETENIDO -> Unit
                 EstadoDeComando.RECHAZADO ->
                     if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO) {
                         return Paso.DetenerFolio
@@ -162,6 +182,7 @@ internal class ProcesadorDeLaCola @Inject constructor(
     }
 
     /** Un comando que necesita el folio ya abierto y, si aplica, su evento. */
+    @Suppress("ReturnCount") // una salida por fallo concreto; cada `return` es un estado distinto.
     private suspend fun confirmarDependiente(
         comando: ComandoDeGarantia,
         referencias: Referencias,
@@ -173,12 +194,42 @@ internal class ProcesadorDeLaCola @Inject constructor(
             resolutor.resolver(comando, folioId, referencias, reloj.now())
         } catch (_: IOException) {
             return anotarIntento(comando, MotivosDeLaCola.SIN_RED, acumulado, sinRed = true)
+        } catch (fallo: FalloDelServidor) {
+            return clasificarFalloDelDetalle(comando, fallo, acumulado)
         }
         if (!resuelto) return anotarIntento(comando, MotivosDeLaCola.SIN_RESOLVER, acumulado)
 
         cola.marcarEnviado(comando.id, reloj.now())
         acumulado.comandoEnviado()
+        borrarFirmaSiLaEntregaEntro(comando)
         return Paso.Seguir
+    }
+
+    /**
+     * Un status de error del `GET` del detalle no es "sin señal".
+     *
+     * El 401 se reintenta (el cliente renueva el token) y el 5xx también; el 403
+     * es un rechazo con motivo "Sin permiso", igual que un comando. Así una
+     * lectura sin permiso no se queda reintentando para siempre.
+     */
+    private suspend fun clasificarFalloDelDetalle(
+        comando: ComandoDeGarantia,
+        fallo: FalloDelServidor,
+        acumulado: Acumulado
+    ): Paso {
+        val resultado = ResultadoDeLaLlamada.Respuesta(status = fallo.status)
+        return when (val decision = ClasificadorDeEnvio.clasificar(resultado)) {
+            is DecisionDeEnvio.Rechazado -> rechazar(comando, decision.motivo, acumulado)
+            DecisionDeEnvio.RenovarToken ->
+                anotarIntento(comando, MotivosDeLaCola.TOKEN_VENCIDO, acumulado)
+            else -> anotarIntento(comando, MotivosDeLaCola.SIN_RESPUESTA, acumulado)
+        }
+    }
+
+    /** La firma sólo se borra cuando el servidor ya confirmó la entrega. */
+    private suspend fun borrarFirmaSiLaEntregaEntro(comando: ComandoDeGarantia) {
+        if (comando.operacion != OperacionDeGarantia.ENTREGAR) return
+        cuerpos.rutaDeLaFirmaDe(comando)?.let { firmas.borrar(it) }
     }
 
     /**
@@ -219,11 +270,55 @@ internal class ProcesadorDeLaCola @Inject constructor(
             }
         }
         acumulado.comandoRechazado()
-        return if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO) {
+        comando.folioRef?.let { ref -> detenerDependientes(ref, comando, ahora) }
+        // El folio se detiene: los que venían detrás ya quedaron `detenido`, así
+        // que seguir recorriendo la copia leída antes del rechazo los mandaría
+        // igual. `ABRIR_FOLIO` sin folio local es el único suelto que corta.
+        return if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO ||
+            comando.folioRef != null
+        ) {
             Paso.DetenerFolio
         } else {
             Paso.Seguir
         }
+    }
+
+    /**
+     * Marca detenidos los comandos que ya estaban pendientes detrás del rechazo.
+     *
+     * Sólo toca los de `ID` mayor: un rechazo viejo no congela un comando nuevo
+     * del mismo folio. Las fotos que esperaban el evento de un comando detenido
+     * se rechazan también; si no, seguirían contando como trabajo y el
+     * trabajador reintentaría para siempre.
+     */
+    private suspend fun detenerDependientes(
+        folioRef: String,
+        rechazado: ComandoDeGarantia,
+        ahora: Instant
+    ) {
+        val posteriores = cola.delFolio(folioRef).filter {
+            it.id > rechazado.id && it.estado == EstadoDeComando.PENDIENTE
+        }
+        if (posteriores.isEmpty()) return
+
+        val motivo = motivoDeLaDetencion(rechazado.operacion)
+        posteriores.forEach { cola.marcarDetenido(it.id, motivo, ahora) }
+
+        val eventos = posteriores.mapNotNull { it.eventoRef }.toSet()
+        val ids = posteriores.map { it.id }.toSet()
+        fotos.pendientes()
+            .filter { it.eventoRef in eventos || it.comandoId in ids }
+            .forEach {
+                estadoDeFotos.marcarRechazada(it.clave, MotivosDeLaCola.FOTO_DETENIDA, ahora)
+            }
+    }
+
+    private fun motivoDeLaDetencion(operacion: OperacionDeGarantia): String = when (operacion) {
+        OperacionDeGarantia.ABRIR_FOLIO -> MotivosDeLaCola.APERTURA_RECHAZADA
+        OperacionDeGarantia.AGREGAR_ARTICULO,
+        OperacionDeGarantia.AVANZAR_ARTICULO -> MotivosDeLaCola.ARTICULO_RECHAZADO
+        OperacionDeGarantia.INICIAR_PROCESO -> MotivosDeLaCola.INICIO_RECHAZADO
+        OperacionDeGarantia.ENTREGAR -> MotivosDeLaCola.ENTREGA_RECHAZADA
     }
 
     private suspend fun anotarIntento(

@@ -7,22 +7,35 @@ import java.time.Instant
  * guarda la columna `OPERACION` y no se enseña al cobrador: la pantalla habla
  * de "abrir folio", "agregar artículo", "recolectar" y "entregar".
  *
- * No incluye las diecinueve rutas del API: la captura de la tarea 11 sólo
- * produce estas cuatro. Agregar una acción nueva es sumar un literal y su
- * cuerpo, no reescribir la cola.
+ * No incluye las diecinueve rutas del API: la captura de la tarea 11 produce
+ * estas cinco. Agregar una acción nueva es sumar un literal y su cuerpo, no
+ * reescribir la cola.
+ *
+ * [INICIAR_PROCESO] no nace con el folio: lo encola la **primera** recolección,
+ * con su propia clave, para que el servidor pase el folio de `abierto` a
+ * `en_proceso` antes del `avanzar` (D4).
  */
 enum class OperacionDeGarantia(val wireValue: String) {
     ABRIR_FOLIO("abrir_folio"),
     AGREGAR_ARTICULO("agregar_articulo"),
+    INICIAR_PROCESO("iniciar_proceso"),
     AVANZAR_ARTICULO("avanzar_articulo"),
     ENTREGAR("entregar")
 }
 
-/** El estado de una fila de `garantia_comandos_pendientes`. */
+/**
+ * El estado de una fila de `garantia_comandos_pendientes`.
+ *
+ * [DETENIDO] no se reintenta y ya no cuenta como trabajo: es un comando que
+ * quedó detrás de un `abrir` o un artículo rechazado y no puede viajar nunca.
+ * Se guarda con el literal en la columna `ESTADO`, igual que los otros tres;
+ * `pendientes()` filtra sólo `pendiente`, así que el trabajador termina.
+ */
 enum class EstadoDeComando(val wireValue: String) {
     PENDIENTE("pendiente"),
     ENVIADO("enviado"),
-    RECHAZADO("rechazado")
+    RECHAZADO("rechazado"),
+    DETENIDO("detenido")
 }
 
 /** El estado de una fila de `garantia_fotos_pendientes`. */
@@ -45,13 +58,17 @@ object RutasDeGarantia {
     const val FOLIO: String = "{folio}"
     const val ARTICULO: String = "{articulo}"
     const val EVENTO: String = "{evento}"
+    const val IMAGEN_PARAM: String = "{imagen}"
 
     const val ABRIR: String = "v2/garantias"
+    const val LISTAR: String = "v2/garantias"
     const val DETALLE: String = "v2/garantias/$FOLIO"
     const val AGREGAR_ARTICULO: String = "v2/garantias/$FOLIO/articulos"
+    const val INICIAR_PROCESO: String = "v2/garantias/$FOLIO/iniciar-proceso"
     const val AVANZAR_ARTICULO: String = "v2/garantias/$FOLIO/articulos/$ARTICULO/avanzar"
     const val ENTREGAR: String = "v2/garantias/$FOLIO/entregar"
     const val IMAGENES: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes"
+    const val IMAGEN: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes/$IMAGEN_PARAM"
 
     /**
      * Completa [plantilla] con los ids que ya conoce el servidor.
@@ -63,11 +80,13 @@ object RutasDeGarantia {
         plantilla: String,
         folioId: String,
         articuloId: String? = null,
-        eventoId: String? = null
+        eventoId: String? = null,
+        imagenId: String? = null
     ): String {
         var ruta = plantilla.replace(FOLIO, folioId)
         if (articuloId != null) ruta = ruta.replace(ARTICULO, articuloId)
         if (eventoId != null) ruta = ruta.replace(EVENTO, eventoId)
+        if (imagenId != null) ruta = ruta.replace(IMAGEN_PARAM, imagenId)
 
         require(!ruta.contains('{')) {
             "la ruta $plantilla quedó sin resolver: $ruta"

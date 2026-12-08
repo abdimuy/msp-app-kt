@@ -2,23 +2,38 @@
 
 package com.example.msp_app.feature.garantias.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
+import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
@@ -90,7 +105,8 @@ private fun ColumnScope.CuerpoDelDetalle(
     ) {
         CabeceraDelFolio(state = state)
         detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
-        LineaDeTiempo(eventos = detalle.eventos)
+        Detenidos(detenidos = detalle.detenidos)
+        LineaDeTiempo(eventos = detalle.eventos, imagenes = state.imagenes)
         Articulos(articulos = detalle.articulos, onRecolectar = onRecolectar)
     }
     if (detalle.folio != null &&
@@ -130,9 +146,37 @@ private fun CabeceraDelFolio(state: DetalleDeFolioUiState) {
     }
 }
 
+/** Los comandos que quedaron sin enviar detrás de un rechazo. */
+@Composable
+private fun Detenidos(detenidos: List<ComandoDetenido>) {
+    if (detenidos.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+        EtiquetaDeSeccion(texto = TextosDeGarantias.DETENIDOS)
+        detenidos.forEach { detenido ->
+            MspCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(MspTheme.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+                ) {
+                    Text(
+                        text = TextosDeGarantias.textoDe(detenido.operacion),
+                        style = MspTheme.type.cardTitle,
+                        color = MspTheme.colors.onSurface
+                    )
+                    Text(
+                        text = detenido.motivo,
+                        style = MspTheme.type.caption,
+                        color = MspTheme.colors.onSurfaceMuted
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** La línea de tiempo del folio, con el metadato de cada evento. */
 @Composable
-private fun LineaDeTiempo(eventos: List<EventoDeGarantia>) {
+private fun LineaDeTiempo(eventos: List<EventoDeGarantia>, imagenes: Map<String, EstadoDeImagen>) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.LINEA_DE_TIEMPO)
         if (eventos.isEmpty()) {
@@ -142,14 +186,14 @@ private fun LineaDeTiempo(eventos: List<EventoDeGarantia>) {
                 color = MspTheme.colors.onSurfaceMuted
             )
         } else {
-            eventos.forEach { evento -> FilaDeEvento(evento = evento) }
+            eventos.forEach { evento -> FilaDeEvento(evento = evento, imagenes = imagenes) }
         }
     }
 }
 
 /** Una entrada de la línea de tiempo. */
 @Composable
-private fun FilaDeEvento(evento: EventoDeGarantia) {
+private fun FilaDeEvento(evento: EventoDeGarantia, imagenes: Map<String, EstadoDeImagen>) {
     MspCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),
@@ -172,10 +216,73 @@ private fun FilaDeEvento(evento: EventoDeGarantia) {
                     style = MspTheme.type.caption,
                     color = MspTheme.colors.onSurfaceMuted
                 )
+                evento.imagenes.forEach { imagen ->
+                    ImagenDeEvento(
+                        tipo = imagen.tipo,
+                        estado = imagenes[imagen.id] ?: EstadoDeImagen.Cargando
+                    )
+                }
             }
         }
     }
 }
+
+/** Muestra una imagen de un evento con estado de carga, bitmap o error corto. */
+@Composable
+private fun ImagenDeEvento(tipo: String, estado: EstadoDeImagen) {
+    val etiqueta = TextosDeGarantias.textoDeImagen(tipo)
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
+        Text(
+            text = etiqueta,
+            style = MspTheme.type.caption,
+            color = MspTheme.colors.onSurfaceMuted
+        )
+        when (estado) {
+            EstadoDeImagen.Cargando -> Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ALTO_IMAGEN)
+                    .clip(RoundedCornerShape(RADIO_IMAGEN))
+                    .background(MspTheme.colors.background),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(TAMANO_SPINNER))
+            }
+            is EstadoDeImagen.Lista -> {
+                val bitmap = remember(estado.bytes) {
+                    BitmapFactory.decodeByteArray(estado.bytes, 0, estado.bytes.size)
+                        ?.asImageBitmap()
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = etiqueta,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(ALTO_IMAGEN)
+                            .clip(RoundedCornerShape(RADIO_IMAGEN))
+                    )
+                } else {
+                    Text(
+                        text = TextosDeGarantias.ERROR_AL_CARGAR_IMAGEN,
+                        style = MspTheme.type.caption,
+                        color = MspTheme.colors.danger
+                    )
+                }
+            }
+            is EstadoDeImagen.Error -> Text(
+                text = estado.mensaje,
+                style = MspTheme.type.caption,
+                color = MspTheme.colors.danger
+            )
+        }
+    }
+}
+
+private val ALTO_IMAGEN = 160.dp
+private val RADIO_IMAGEN = 8.dp
+private val TAMANO_SPINNER = 24.dp
 
 /** De qué etapa a qué etapa movió el evento, cuando el servidor lo dice. */
 @Composable

@@ -66,6 +66,10 @@ class RoomColaDeComandosAdapter @Inject constructor(
         comandoDao.marcarRechazado(id, error, AppTime.toWireFormat(ahora))
     }
 
+    override suspend fun marcarDetenido(id: Long, error: String, ahora: Instant) {
+        comandoDao.marcarDetenido(id, error, AppTime.toWireFormat(ahora))
+    }
+
     override suspend fun anotarIntento(id: Long, error: String, ahora: Instant) {
         comandoDao.anotarIntento(id, error, AppTime.toWireFormat(ahora))
     }

@@ -51,6 +51,12 @@ interface V2GarantiasApi {
     ): Response<ResponseBody>
 
     /**
+     * Lista los folios de la bandeja del servidor (`GET /v2/garantias`).
+     */
+    @GET
+    suspend fun listar(@Url ruta: String): ListaDeGarantiasDto
+
+    /**
      * El detalle del folio con su línea de tiempo.
      *
      * Es la única forma de saber qué artículo creó un `agregar` y qué evento
@@ -59,4 +65,10 @@ interface V2GarantiasApi {
      */
     @GET
     suspend fun detalle(@Url ruta: String): DetalleDeGarantiaDto
+
+    /**
+     * Descarga los bytes crudos de una imagen de la línea de tiempo con el token de sesión.
+     */
+    @GET
+    suspend fun descargarImagen(@Url ruta: String): ResponseBody
 }

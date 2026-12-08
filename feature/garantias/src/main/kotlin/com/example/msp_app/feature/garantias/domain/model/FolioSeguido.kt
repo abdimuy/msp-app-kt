@@ -60,3 +60,18 @@ data class FolioSeguido(
     val actualizadoEn: Instant,
     val ultimoError: String? = null
 )
+
+/**
+ * Un folio devuelto por `GET /v2/garantias` (puede haber nacido en otro teléfono).
+ */
+data class FolioRemoto(
+    val id: String,
+    val folio: String,
+    val origen: OrigenDeFolio,
+    val clienteId: Int? = null,
+    val ventaId: Int? = null,
+    val estado: String,
+    val abiertoPor: String,
+    val creadoEn: Instant,
+    val actualizadoEn: Instant
+)

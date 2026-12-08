@@ -3,8 +3,10 @@ package com.example.msp_app.feature.garantias.ui
 import com.example.msp_app.feature.garantias.application.LeerMisFolios
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,13 +48,21 @@ class BandejaDeGarantiasViewModelTest {
         foliosIniciales: List<FolioSeguido> = emptyList(),
         comandos: List<ComandoDeGarantia> = emptyList(),
         fotosIniciales: List<FotoPendienteDeGarantia> = emptyList(),
+        remotos: List<FolioRemoto> = emptyList(),
+        sinSenal: Boolean = false,
         fallaAlLeer: Boolean = false
     ): BandejaDeGarantiasViewModel {
         val folios = FoliosFalsos(foliosIniciales.toMutableList()).apply { falla = fallaAlLeer }
         val cola = ColaFalsa(comandos.toMutableList())
         val fotos = FotosFalsas(fotosIniciales.toMutableList())
+        val remotas = RemotasFalsas(listado = remotos, sinSenal = sinSenal)
         return BandejaDeGarantiasViewModel(
-            leerMisFolios = LeerMisFolios(folios = folios, cola = cola, fotos = fotos),
+            leerMisFolios = LeerMisFolios(
+                folios = folios,
+                cola = cola,
+                fotos = fotos,
+                remotas = remotas
+            ),
             io = testDispatcher
         )
     }
@@ -119,4 +129,84 @@ class BandejaDeGarantiasViewModelTest {
         assertTrue(folio.rechazado)
         assertEquals("Sin permiso", folio.ultimoError)
     }
+
+    @Test
+    fun `folio solo local pendiente de envio se conserva aunque el servidor liste otros`() =
+        runTest(testDispatcher) {
+            val local = GarantiasFixtures.folio(
+                id = "local-1",
+                folioId = null,
+                estadoLocal = EstadoLocalDeFolio.PENDIENTE_ENVIO
+            )
+            val vm = viewModel(
+                foliosIniciales = listOf(local),
+                comandos = listOf(GarantiasFixtures.comando(id = 1, folioRef = "local-1")),
+                remotos = emptyList()
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            val folios = vm.state.value.folios
+            assertEquals(1, folios.size)
+            assertEquals("local-1", folios.single().folio.id)
+            assertEquals(1, folios.single().comandosPendientes)
+        }
+
+    @Test
+    fun `folio solo en el servidor aparece en mis folios`() = runTest(testDispatcher) {
+        val remoto = FolioRemoto(
+            id = "folio-otro-aparato",
+            folio = "GA-002810",
+            origen = OrigenDeFolio.PISO,
+            estado = "abierto",
+            abiertoPor = "gabriel.roque",
+            creadoEn = GarantiasFixtures.AHORA,
+            actualizadoEn = GarantiasFixtures.AHORA
+        )
+        val vm = viewModel(remotos = listOf(remoto))
+
+        vm.cargar()
+        advanceUntilIdle()
+
+        val folios = vm.state.value.folios
+        assertEquals(1, folios.size)
+        assertEquals("folio-otro-aparato", folios.single().folio.id)
+        assertEquals("folio-otro-aparato", folios.single().folio.folioId)
+        assertEquals("GA-002810", folios.single().folioLegible)
+        assertEquals(0, folios.single().comandosPendientes)
+    }
+
+    @Test
+    fun `folio en local y servidor no se duplica y conserva contadores locales`() =
+        runTest(testDispatcher) {
+            val local = GarantiasFixtures.folio(
+                id = "local-1",
+                folioId = "folio-servidor-1",
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            val remoto = FolioRemoto(
+                id = "folio-servidor-1",
+                folio = "GA-002799",
+                origen = OrigenDeFolio.PISO,
+                estado = "abierto",
+                abiertoPor = "gabriel.roque",
+                creadoEn = GarantiasFixtures.AHORA,
+                actualizadoEn = GarantiasFixtures.AHORA
+            )
+            val vm = viewModel(
+                foliosIniciales = listOf(local),
+                comandos = listOf(GarantiasFixtures.comando(id = 1, folioRef = "local-1")),
+                remotos = listOf(remoto)
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            val folios = vm.state.value.folios
+            assertEquals(1, folios.size)
+            assertEquals("local-1", folios.single().folio.id)
+            assertEquals("GA-002799", folios.single().folioLegible)
+            assertEquals(1, folios.single().comandosPendientes)
+        }
 }

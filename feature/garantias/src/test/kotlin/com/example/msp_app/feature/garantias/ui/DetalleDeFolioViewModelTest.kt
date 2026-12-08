@@ -1,13 +1,19 @@
 package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -52,19 +58,30 @@ class DetalleDeFolioViewModelTest {
         comandos: List<ComandoDeGarantia> = emptyList(),
         fotosIniciales: List<FotoPendienteDeGarantia> = emptyList(),
         detalle: DetalleDeGarantia? = null,
+        imagenesPorId: Map<String, ByteArray> = emptyMap(),
         sinSenal: Boolean = false,
+        statusDeFallo: Int? = null,
+        fallaImagen: Throwable? = null,
         fallaAlLeer: Boolean = false
     ): DetalleDeFolioViewModel {
         val folios = FoliosFalsos(foliosIniciales.toMutableList()).apply { falla = fallaAlLeer }
         val cola = ColaFalsa(comandos.toMutableList())
         val fotos = FotosFalsas(fotosIniciales.toMutableList())
+        val remotas = RemotasFalsas(
+            detalle = detalle,
+            imagenesPorId = imagenesPorId,
+            sinSenal = sinSenal,
+            statusDeFallo = statusDeFallo,
+            fallaImagen = fallaImagen
+        )
         return DetalleDeFolioViewModel(
             leerDetalle = LeerDetalleDeFolio(
                 folios = folios,
                 cola = cola,
                 fotos = fotos,
-                remotas = RemotasFalsas(detalle = detalle, sinSenal = sinSenal)
+                remotas = remotas
             ),
+            remotas = remotas,
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
             io = testDispatcher
         )
@@ -150,6 +167,57 @@ class DetalleDeFolioViewModelTest {
     }
 
     @Test
+    fun `un 403 al leer el detalle se pinta como sin permiso`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            foliosIniciales = listOf(
+                GarantiasFixtures.folio(
+                    folioId = "folio-servidor-1",
+                    estadoLocal = EstadoLocalDeFolio.ABIERTO
+                )
+            ),
+            comandos = listOf(GarantiasFixtures.comando(id = 1)),
+            statusDeFallo = 403
+        )
+
+        vm.cargar()
+        advanceUntilIdle()
+
+        val pintado = checkNotNull(vm.state.value.detalle)
+        assertEquals(EstadoDeLaLectura.SIN_PERMISO, pintado.estado)
+        assertEquals("Sin permiso", TextosDeGarantias.textoDe(pintado.estado))
+        assertEquals(1, pintado.comandosPendientes)
+    }
+
+    @Test
+    fun `un folio con comandos detenidos los expone con su motivo`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            foliosIniciales = listOf(
+                GarantiasFixtures.folio(
+                    folioId = "folio-servidor-1",
+                    estadoLocal = EstadoLocalDeFolio.ABIERTO
+                )
+            ),
+            comandos = listOf(
+                GarantiasFixtures.comando(
+                    id = 2,
+                    estado = EstadoDeComando.DETENIDO,
+                    ultimoError = "Apertura rechazada"
+                )
+            ),
+            detalle = GarantiasFixtures.detalle()
+        )
+
+        vm.cargar()
+        advanceUntilIdle()
+
+        val pintado = checkNotNull(vm.state.value.detalle)
+        assertEquals(
+            listOf(ComandoDetenido(OperacionDeGarantia.AVANZAR_ARTICULO, "Apertura rechazada")),
+            pintado.detenidos
+        )
+    }
+
+    @Test
     fun `un folio sin id remoto esta pendiente de envio`() = runTest(testDispatcher) {
         val vm = viewModel(
             foliosIniciales = listOf(
@@ -187,6 +255,110 @@ class DetalleDeFolioViewModelTest {
 
         assertTrue(vm.state.value.fallo)
         assertNull(vm.state.value.detalle)
+    }
+
+    @Test
+    fun `las imagenes de la linea de tiempo se descargan y quedan listas`() =
+        runTest(testDispatcher) {
+            val bytes = byteArrayOf(1, 2, 3, 4)
+            val imagen = ImagenDeGarantia(
+                id = "img-1",
+                tipo = "evidencia",
+                descripcion = "",
+                subidaPor = "gabriel",
+                creadaEn = GarantiasFixtures.AHORA,
+                url = "/garantias/f1/eventos/e1/imagenes/img-1"
+            )
+            val vm = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(
+                        folioId = "folio-servidor-1",
+                        estadoLocal = EstadoLocalDeFolio.ABIERTO
+                    )
+                ),
+                detalle = GarantiasFixtures.detalle(
+                    eventos = listOf(
+                        GarantiasFixtures.evento(id = "evento-1").copy(imagenes = listOf(imagen))
+                    )
+                ),
+                imagenesPorId = mapOf("img-1" to bytes)
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            val estado = vm.state.value.imagenes["img-1"] as EstadoDeImagen.Lista
+            assertTrue(estado.bytes.contentEquals(bytes))
+        }
+
+    @Test
+    fun `un error al descargar una imagen deja mensaje corto sin tumbar el detalle`() =
+        runTest(testDispatcher) {
+            val imagen = ImagenDeGarantia(
+                id = "img-1",
+                tipo = "firma",
+                descripcion = "",
+                subidaPor = "gabriel",
+                creadaEn = GarantiasFixtures.AHORA,
+                url = "/garantias/f1/eventos/e1/imagenes/img-1"
+            )
+            val vmSinRed = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(
+                        folioId = "folio-servidor-1",
+                        estadoLocal = EstadoLocalDeFolio.ABIERTO
+                    )
+                ),
+                detalle = GarantiasFixtures.detalle(
+                    eventos = listOf(
+                        GarantiasFixtures.evento(id = "evento-1").copy(imagenes = listOf(imagen))
+                    )
+                ),
+                fallaImagen = IOException("sin señal")
+            )
+            vmSinRed.cargar()
+            advanceUntilIdle()
+            assertEquals(
+                EstadoDeImagen.Error(TextosDeGarantias.ERROR_AL_CARGAR_IMAGEN),
+                vmSinRed.state.value.imagenes["img-1"]
+            )
+
+            val vm403 = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(
+                        folioId = "folio-servidor-1",
+                        estadoLocal = EstadoLocalDeFolio.ABIERTO
+                    )
+                ),
+                detalle = GarantiasFixtures.detalle(
+                    eventos = listOf(
+                        GarantiasFixtures.evento(id = "evento-1").copy(imagenes = listOf(imagen))
+                    )
+                ),
+                fallaImagen = FalloDelServidor(403)
+            )
+            vm403.cargar()
+            advanceUntilIdle()
+            assertEquals(
+                EstadoDeImagen.Error(TextosDeGarantias.SIN_PERMISO),
+                vm403.state.value.imagenes["img-1"]
+            )
+        }
+
+    @Test
+    fun `un folio solo del servidor se puede abrir en detalle`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            folioRef = "folio-otro-aparato",
+            foliosIniciales = emptyList(),
+            detalle = GarantiasFixtures.detalle(id = "folio-otro-aparato")
+        )
+
+        vm.cargar()
+        advanceUntilIdle()
+
+        val pintado = checkNotNull(vm.state.value.detalle)
+        assertEquals(EstadoDeLaLectura.DISPONIBLE, pintado.estado)
+        assertEquals("folio-otro-aparato", pintado.folio?.folioId)
     }
 
     private companion object {

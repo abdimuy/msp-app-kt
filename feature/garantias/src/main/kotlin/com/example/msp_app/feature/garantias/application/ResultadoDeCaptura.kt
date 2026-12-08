@@ -12,11 +12,29 @@ enum class FalloDeCaptura {
     /** El folio no dice qué le pasó al artículo (`warranty_description_required`). */
     SIN_DESCRIPCION,
 
+    /**
+     * La descripción del folio pasa del máximo del servidor
+     * (`maxLength:"500"`); encolarla daría 422 para siempre.
+     */
+    DESCRIPCION_MUY_LARGA,
+
     /** El primer artículo no tiene clave física. */
     SIN_CLAVE_DEL_ARTICULO,
 
+    /**
+     * La clave del artículo pasa del máximo del servidor
+     * (`maxLength:"50"`); encolarla daría 422 para siempre.
+     */
+    CLAVE_DEL_ARTICULO_MUY_LARGA,
+
     /** El artículo no se describe (`warranty_article_description_required`). */
     SIN_DESCRIPCION_DEL_ARTICULO,
+
+    /**
+     * La descripción del artículo pasa del máximo del servidor
+     * (`maxLength:"500"`); encolarla daría 422 para siempre.
+     */
+    DESCRIPCION_DEL_ARTICULO_MUY_LARGA,
 
     /** Un folio de cliente sin cliente, venta, estado de cuenta o domicilio. */
     SIN_DATOS_DEL_CLIENTE,

@@ -13,6 +13,7 @@ import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EtapaYOrigen
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import kotlinx.coroutines.Dispatchers
@@ -215,7 +216,13 @@ class RecoleccionViewModelTest {
         advanceUntilIdle()
 
         assertTrue(mundo.vm.state.value.guardado)
-        assertEquals(1, mundo.cola.encolados.size)
+        assertEquals(
+            listOf(
+                OperacionDeGarantia.INICIAR_PROCESO,
+                OperacionDeGarantia.AVANZAR_ARTICULO
+            ),
+            mundo.cola.encolados.map { it.operacion }
+        )
         assertEquals(1, mundo.fotos.guardadas.size)
         assertEquals("foto-1", mundo.fotos.guardadas.single().clave)
     }
@@ -231,7 +238,13 @@ class RecoleccionViewModelTest {
 
         assertNull(mundo.vm.state.value.ubicacion)
         assertTrue(mundo.vm.state.value.guardado)
-        assertEquals(1, mundo.cola.encolados.size)
+        assertEquals(
+            listOf(
+                OperacionDeGarantia.INICIAR_PROCESO,
+                OperacionDeGarantia.AVANZAR_ARTICULO
+            ),
+            mundo.cola.encolados.map { it.operacion }
+        )
     }
 
     @Test

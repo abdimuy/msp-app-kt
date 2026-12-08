@@ -8,7 +8,7 @@ import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import java.time.Instant
 
 /**
- * Serializa los cuerpos de los cuatro comandos de la captura.
+ * Serializa los cuerpos de los cinco comandos de la captura.
  *
  * ## Por qué es un puerto
  *
@@ -32,6 +32,14 @@ interface CuerposDeComandoPort {
 
     /** El cuerpo de `POST /v2/garantias/{id}/articulos`. */
     fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando
+
+    /**
+     * El cuerpo de `POST /v2/garantias/{id}/iniciar-proceso`.
+     *
+     * Es el `ComandoBase` del API: `device_created_at` y, si la captura la
+     * tiene, la ubicación. No lleva etapa ni artículo.
+     */
+    fun inicioDeProceso(deviceCreatedAt: Instant, ubicacion: Ubicacion? = null): CuerpoDeComando
 
     /** El cuerpo de `POST /v2/garantias/{id}/articulos/{aid}/avanzar`. */
     fun avance(

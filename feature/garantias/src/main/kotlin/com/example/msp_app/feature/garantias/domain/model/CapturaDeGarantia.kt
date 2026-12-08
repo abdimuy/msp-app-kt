@@ -20,10 +20,11 @@ enum class EstadoDeCuenta(val wireValue: String) {
  * El artículo con el que nace el folio. Se manda en el **segundo** comando de
  * la misma cola, después de que `abrir` devuelva el `id` del servidor (D4).
  *
- * [clave] es la clave o identificador físico del artículo (máximo 30
- * caracteres en la columna del servidor); [articuloId] es el id de Microsip
- * cuando el teléfono lo conoce. La descripción es obligatoria para el servidor
- * (`warranty_article_description_required`).
+ * [clave] es la clave o identificador físico del artículo (máximo 50
+ * caracteres en el contrato del servidor, `maxLength:"50"`); [articuloId] es el
+ * id de Microsip cuando el teléfono lo conoce. La descripción es obligatoria
+ * para el servidor (`warranty_article_description_required`) y admite hasta 500
+ * caracteres.
  */
 data class ArticuloNuevo(
     val clave: String,

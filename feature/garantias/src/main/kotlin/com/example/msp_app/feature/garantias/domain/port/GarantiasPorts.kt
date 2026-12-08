@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
+import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
@@ -71,6 +72,15 @@ interface ColaDeComandosPort {
 
     /** Rechazo definitivo: no se reintenta y la pantalla lo muestra. */
     suspend fun marcarRechazado(id: Long, error: String, ahora: Instant)
+
+    /**
+     * El comando quedó detrás de un rechazo y ya no puede viajar.
+     *
+     * No se reintenta y deja de contar como trabajo (`pendientes()` sólo lee
+     * `pendiente`), pero la pantalla lo sigue mostrando con [error] para que el
+     * cobrador sepa qué quedó sin enviar.
+     */
+    suspend fun marcarDetenido(id: Long, error: String, ahora: Instant)
 
     /** El intento falló pero se reintenta: sólo suma el contador y el error. */
     suspend fun anotarIntento(id: Long, error: String, ahora: Instant)
@@ -227,8 +237,14 @@ interface GarantiasRemotasPort {
         cuerpo: CuerpoHttp
     ): ResultadoDeLaLlamada
 
+    /** Los folios del servidor para completar la bandeja de "mis folios". */
+    suspend fun listar(): List<FolioRemoto>
+
     /** El folio completo, con eventos e imágenes, tal como lo devuelve el API. */
     suspend fun detalle(folioId: String): DetalleDeGarantia
+
+    /** Los bytes de una imagen de la línea de tiempo, descargados con el token de sesión. */
+    suspend fun imagen(folioId: String, eventoId: String, imagenId: String): ByteArray
 
     /** Sube una foto con su propia clave; el cuerpo ya viene armado. */
     suspend fun subirImagen(clave: String, ruta: String, cuerpo: CuerpoHttp): ResultadoDeLaLlamada

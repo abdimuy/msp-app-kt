@@ -108,7 +108,9 @@ private fun FilaDeFolio(folio: FolioEnBandeja, onClic: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
         ) {
             Text(
-                text = folio.folio.folioId ?: folio.folio.id.take(LARGO_DEL_ID_LOCAL),
+                text = folio.folioLegible
+                    ?: folio.folio.folioId
+                    ?: folio.folio.id.take(LARGO_DEL_ID_LOCAL),
                 style = MspTheme.type.listTitle,
                 color = MspTheme.colors.onSurface
             )

@@ -1,5 +1,6 @@
 package com.example.msp_app.feature.garantias.ui
 
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
@@ -16,6 +17,7 @@ import com.example.msp_app.feature.garantias.domain.model.EstadoDeFoto
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
+import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
 import com.example.msp_app.feature.garantias.domain.model.FotoNueva
@@ -152,6 +154,8 @@ internal class ColaFalsa(
 
     override suspend fun marcarRechazado(id: Long, error: String, ahora: Instant) = Unit
 
+    override suspend fun marcarDetenido(id: Long, error: String, ahora: Instant) = Unit
+
     override suspend fun anotarIntento(id: Long, error: String, ahora: Instant) = Unit
 }
 
@@ -183,10 +187,14 @@ internal class FotosFalsas(
     override suspend fun rutasVivas(): List<String> = fotos.map { it.rutaArchivo }
 }
 
-/** El API remoto: devuelve el detalle preparado o simula que no hay señal. */
+/** El API remoto: devuelve el detalle, listado o imagen preparados, o simula fallos. */
 internal class RemotasFalsas(
     var detalle: DetalleDeGarantia? = null,
-    var sinSenal: Boolean = false
+    var listado: List<FolioRemoto> = emptyList(),
+    var imagenesPorId: Map<String, ByteArray> = emptyMap(),
+    var sinSenal: Boolean = false,
+    var statusDeFallo: Int? = null,
+    var fallaImagen: Throwable? = null
 ) : GarantiasRemotasPort {
 
     override suspend fun enviar(
@@ -196,9 +204,23 @@ internal class RemotasFalsas(
         cuerpo: CuerpoHttp
     ): ResultadoDeLaLlamada = error("la captura no envía comandos")
 
+    override suspend fun listar(): List<FolioRemoto> {
+        if (sinSenal) throw IOException("sin señal")
+        statusDeFallo?.let { throw FalloDelServidor(it) }
+        return listado
+    }
+
     override suspend fun detalle(folioId: String): DetalleDeGarantia {
         if (sinSenal) throw IOException("sin señal")
+        statusDeFallo?.let { throw FalloDelServidor(it) }
         return checkNotNull(detalle) { "la prueba no preparó el detalle de $folioId" }
+    }
+
+    override suspend fun imagen(folioId: String, eventoId: String, imagenId: String): ByteArray {
+        fallaImagen?.let { throw it }
+        if (sinSenal) throw IOException("sin señal")
+        statusDeFallo?.let { throw FalloDelServidor(it) }
+        return imagenesPorId[imagenId] ?: error("la prueba no preparó la imagen $imagenId")
     }
 
     override suspend fun subirImagen(
@@ -216,6 +238,12 @@ internal class CuerposFalsos : CuerposDeComandoPort {
 
     override fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando =
         CuerpoDeComando(texto = """{"articulo":true}""", tipoDeContenido = TIPO_JSON)
+
+    override fun inicioDeProceso(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando =
+        CuerpoDeComando(
+            texto = """{"inicio":true}""",
+            tipoDeContenido = TIPO_JSON
+        )
 
     override fun avance(
         etapaDestino: String,

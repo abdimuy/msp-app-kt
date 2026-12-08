@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
@@ -23,6 +24,12 @@ import java.time.Instant
  * [SerializedName]: así el linter del repo no pelea con los `snake_case` del
  * contrato y la traducción se lee como una tabla.
  */
+data class ListaDeGarantiasDto(
+    @SerializedName("items") val items: List<GarantiaDto>? = null,
+    @SerializedName("next_cursor") val nextCursor: String? = null,
+    @SerializedName("has_more") val hasMore: Boolean? = null
+)
+
 data class DetalleDeGarantiaDto(
     @SerializedName("garantia") val garantia: GarantiaDto? = null,
     @SerializedName("eventos") val eventos: List<EventoDto>? = null
@@ -98,6 +105,19 @@ data class ImagenDto(
     @SerializedName("subida_por") val subidaPor: String? = null,
     @SerializedName("created_at") val creadaEn: String? = null,
     @SerializedName("url") val url: String? = null
+)
+
+/** Traduce un elemento de `GET /v2/garantias` al modelo remoto de bandeja. */
+fun GarantiaDto.toFolioRemoto(): FolioRemoto = FolioRemoto(
+    id = id.orEmpty(),
+    folio = folio.orEmpty(),
+    origen = origenDe(origen),
+    clienteId = clienteId,
+    ventaId = ventaId,
+    estado = estado.orEmpty(),
+    abiertoPor = abiertoPor.orEmpty(),
+    creadoEn = creadoEn.aInstant(),
+    actualizadoEn = actualizadoEn.aInstant()
 )
 
 /** Traduce la respuesta del detalle al modelo de dominio de sólo lectura. */

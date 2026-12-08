@@ -4,16 +4,36 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
+import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * El estado de descarga de una imagen de la línea de tiempo.
+ */
+sealed interface EstadoDeImagen {
+    data object Cargando : EstadoDeImagen
+
+    class Lista(val bytes: ByteArray) : EstadoDeImagen {
+        override fun equals(other: Any?): Boolean =
+            this === other || (other is Lista && bytes.contentEquals(other.bytes))
+
+        override fun hashCode(): Int = bytes.contentHashCode()
+    }
+
+    data class Error(val mensaje: String) : EstadoDeImagen
+}
 
 /**
  * Lo que pinta el detalle de un folio.
@@ -25,7 +45,8 @@ import kotlinx.coroutines.withContext
 data class DetalleDeFolioUiState(
     val cargando: Boolean = true,
     val detalle: DetalleDelFolio? = null,
-    val fallo: Boolean = false
+    val fallo: Boolean = false,
+    val imagenes: Map<String, EstadoDeImagen> = emptyMap()
 )
 
 /**
@@ -39,6 +60,7 @@ data class DetalleDeFolioUiState(
 @HiltViewModel
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
+    private val remotas: GarantiasRemotasPort,
     savedStateHandle: SavedStateHandle,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
@@ -63,9 +85,49 @@ class DetalleDeFolioViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val detalle = withContext(io) { leerDetalle.ejecutar(folioRef) }
-                mutable.value = DetalleDeFolioUiState(cargando = false, detalle = detalle)
+                mutable.value = mutable.value.copy(cargando = false, detalle = detalle)
+                if (detalle.estado == EstadoDeLaLectura.DISPONIBLE) {
+                    descargarImagenes(detalle)
+                }
+            } catch (cancelada: CancellationException) {
+                throw cancelada
             } catch (_: Exception) {
-                mutable.value = DetalleDeFolioUiState(cargando = false, fallo = true)
+                mutable.value = mutable.value.copy(cargando = false, fallo = true)
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // una imagen caída no tumba el detalle.
+    private fun descargarImagenes(detalle: DetalleDelFolio) {
+        val folioId = detalle.detalle?.id?.takeIf { it.isNotBlank() } ?: return
+        detalle.eventos.forEach { evento ->
+            evento.imagenes.forEach { imagen ->
+                if (mutable.value.imagenes[imagen.id] is EstadoDeImagen.Lista) return@forEach
+                mutable.value = mutable.value.copy(
+                    imagenes = mutable.value.imagenes + (imagen.id to EstadoDeImagen.Cargando)
+                )
+                viewModelScope.launch {
+                    val estado = try {
+                        val bytes = withContext(io) {
+                            remotas.imagen(folioId, evento.id, imagen.id)
+                        }
+                        EstadoDeImagen.Lista(bytes)
+                    } catch (cancelada: CancellationException) {
+                        throw cancelada
+                    } catch (fallo: FalloDelServidor) {
+                        val mensaje = if (fallo.sinPermiso) {
+                            TextosDeGarantias.SIN_PERMISO
+                        } else {
+                            TextosDeGarantias.ERROR_AL_CARGAR_IMAGEN
+                        }
+                        EstadoDeImagen.Error(mensaje)
+                    } catch (_: Exception) {
+                        EstadoDeImagen.Error(TextosDeGarantias.ERROR_AL_CARGAR_IMAGEN)
+                    }
+                    mutable.value = mutable.value.copy(
+                        imagenes = mutable.value.imagenes + (imagen.id to estado)
+                    )
+                }
             }
         }
     }

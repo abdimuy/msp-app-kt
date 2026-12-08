@@ -1,5 +1,6 @@
 package com.example.msp_app.feature.garantias.application
 
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
@@ -35,15 +36,20 @@ class LeerDetalleDeFolio @Inject constructor(
     private val remotas: GarantiasRemotasPort
 ) {
 
-    // Cualquier fallo al leer el detalle se pinta como "sin señal": la lectura es
-    // un adorno y la pantalla ya tiene la verdad local. Atrapar sólo `IOException`
-    // dejaría caer un 404 o un cuerpo raro y cerraría la pantalla.
+    // La lectura es un adorno y la pantalla ya tiene la verdad local, así que
+    // casi cualquier fallo se pinta como "sin señal". La excepción es un 401/403
+    // del servidor: eso no es falta de red, es "sin permiso". Atrapar sólo
+    // `IOException` dejaría caer un 404 o un cuerpo raro y cerraría la pantalla.
     @Suppress("TooGenericExceptionCaught")
     suspend fun ejecutar(folioRef: String): DetalleDelFolio {
-        val folio = folios.porId(folioRef) ?: return DetalleDelFolio.noEncontrado()
-        val comandos = cola.delFolio(folioRef)
+        val folio = folios.porId(folioRef) ?: folios.porFolioId(folioRef)
+            ?: return leerSoloRemoto(folioRef)
+        val comandos = cola.delFolio(folio.id)
         val pendientes = comandos.count { it.estado == EstadoDeComando.PENDIENTE }
-        val fotosPendientes = fotos.pendientes().count { it.folioRef == folioRef }
+        val fotosPendientes = fotos.pendientes().count { it.folioRef == folio.id }
+        val detenidos = comandos
+            .filter { it.estado == EstadoDeComando.DETENIDO }
+            .map { ComandoDetenido(it.operacion, it.ultimoError ?: MOTIVO_DETENIDO) }
 
         if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) {
             return DetalleDelFolio(
@@ -51,7 +57,8 @@ class LeerDetalleDeFolio @Inject constructor(
                 estado = EstadoDeLaLectura.RECHAZADO,
                 comandosPendientes = pendientes,
                 fotosPendientes = fotosPendientes,
-                motivo = motivoDelRechazo(folio, comandos)
+                motivo = motivoDelRechazo(folio, comandos),
+                detenidos = detenidos
             )
         }
 
@@ -59,38 +66,105 @@ class LeerDetalleDeFolio @Inject constructor(
             folio = folio,
             estado = EstadoDeLaLectura.PENDIENTE_ENVIO,
             comandosPendientes = pendientes,
-            fotosPendientes = fotosPendientes
+            fotosPendientes = fotosPendientes,
+            detenidos = detenidos
         )
 
-        return try {
-            val detalle = remotas.detalle(folioId)
-            DetalleDelFolio(
-                folio = folio,
-                estado = EstadoDeLaLectura.DISPONIBLE,
-                comandosPendientes = pendientes,
-                fotosPendientes = fotosPendientes,
-                detalle = detalle,
-                articulos = detalle.articulos.map { articulo ->
-                    ArticuloDelFolio(
-                        remoto = articulo,
-                        articuloRef = comandos.firstOrNull { it.articuloId == articulo.id }
-                            ?.articuloRef
-                    )
-                },
-                eventos = detalle.eventos
-            )
-        } catch (_: Exception) {
-            DetalleDelFolio(
-                folio = folio,
-                estado = EstadoDeLaLectura.SIN_SENAL,
-                comandosPendientes = pendientes,
-                fotosPendientes = fotosPendientes,
-                motivo = folio.ultimoError
-            )
+        return leerDelServidor(
+            folio = folio,
+            folioId = folioId,
+            comandos = comandos,
+            pendientes = pendientes,
+            fotosPendientes = fotosPendientes,
+            detenidos = detenidos
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught") // ver el comentario de `ejecutar`.
+    private suspend fun leerDelServidor(
+        folio: FolioSeguido,
+        folioId: String,
+        comandos: List<ComandoDeGarantia>,
+        pendientes: Int,
+        fotosPendientes: Int,
+        detenidos: List<ComandoDetenido>
+    ): DetalleDelFolio = try {
+        val detalle = remotas.detalle(folioId)
+        DetalleDelFolio(
+            folio = folio,
+            estado = EstadoDeLaLectura.DISPONIBLE,
+            comandosPendientes = pendientes,
+            fotosPendientes = fotosPendientes,
+            detalle = detalle,
+            articulos = detalle.articulos.map { articulo ->
+                ArticuloDelFolio(
+                    remoto = articulo,
+                    articuloRef = comandos.firstOrNull { it.articuloId == articulo.id }
+                        ?.articuloRef
+                )
+            },
+            eventos = detalle.eventos,
+            detenidos = detenidos
+        )
+    } catch (fallo: FalloDelServidor) {
+        DetalleDelFolio(
+            folio = folio,
+            estado = if (fallo.sinPermiso) {
+                EstadoDeLaLectura.SIN_PERMISO
+            } else {
+                EstadoDeLaLectura.SIN_SENAL
+            },
+            comandosPendientes = pendientes,
+            fotosPendientes = fotosPendientes,
+            motivo = if (fallo.sinPermiso) null else folio.ultimoError,
+            detenidos = detenidos
+        )
+    } catch (_: Exception) {
+        DetalleDelFolio(
+            folio = folio,
+            estado = EstadoDeLaLectura.SIN_SENAL,
+            comandosPendientes = pendientes,
+            fotosPendientes = fotosPendientes,
+            motivo = folio.ultimoError,
+            detenidos = detenidos
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun leerSoloRemoto(folioId: String): DetalleDelFolio = try {
+        val detalle = remotas.detalle(folioId)
+        val folio = FolioSeguido(
+            id = detalle.id,
+            folioId = detalle.id,
+            origen = detalle.origen,
+            clienteId = detalle.clienteId,
+            ventaId = detalle.ventaId,
+            estadoLocal = EstadoLocalDeFolio.ABIERTO,
+            abiertoEn = detalle.creadoEn,
+            actualizadoEn = detalle.actualizadoEn
+        )
+        DetalleDelFolio(
+            folio = folio,
+            estado = EstadoDeLaLectura.DISPONIBLE,
+            detalle = detalle,
+            articulos = detalle.articulos.map { ArticuloDelFolio(remoto = it, articuloRef = null) },
+            eventos = detalle.eventos
+        )
+    } catch (fallo: FalloDelServidor) {
+        if (fallo.sinPermiso) {
+            DetalleDelFolio(folio = null, estado = EstadoDeLaLectura.SIN_PERMISO)
+        } else {
+            DetalleDelFolio.noEncontrado()
         }
+    } catch (_: Exception) {
+        DetalleDelFolio.noEncontrado()
     }
 
     private fun motivoDelRechazo(folio: FolioSeguido, comandos: List<ComandoDeGarantia>): String? =
         folio.ultimoError
             ?: comandos.firstOrNull { it.estado == EstadoDeComando.RECHAZADO }?.ultimoError
+
+    private companion object {
+        const val MOTIVO_DETENIDO = "Detenido"
+    }
 }

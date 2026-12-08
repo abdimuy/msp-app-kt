@@ -65,6 +65,13 @@ interface GarantiaComandoDao {
 
     @Query(
         "UPDATE garantia_comandos_pendientes " +
+            "SET ESTADO = 'detenido', ULTIMO_ERROR = :error, ACTUALIZADO_EN = :ahora " +
+            "WHERE ID = :id"
+    )
+    suspend fun marcarDetenido(id: Long, error: String, ahora: String)
+
+    @Query(
+        "UPDATE garantia_comandos_pendientes " +
             "SET INTENTOS = INTENTOS + 1, ULTIMO_ERROR = :error, ACTUALIZADO_EN = :ahora " +
             "WHERE ID = :id"
     )

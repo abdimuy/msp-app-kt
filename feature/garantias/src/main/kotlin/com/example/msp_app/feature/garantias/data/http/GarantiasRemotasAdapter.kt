@@ -1,8 +1,10 @@
 package com.example.msp_app.feature.garantias.data.http
 
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import java.io.IOException
@@ -10,6 +12,7 @@ import javax.inject.Inject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
+import retrofit2.HttpException
 import retrofit2.Response
 
 /**
@@ -57,8 +60,36 @@ class GarantiasRemotasAdapter @Inject constructor(
         cuerpo: CuerpoHttp
     ): ResultadoDeLaLlamada = llamar(clave, ruta, cuerpo)
 
-    override suspend fun detalle(folioId: String): DetalleDeGarantia =
+    override suspend fun listar(): List<FolioRemoto> = try {
+        api.listar(RutasDeGarantia.LISTAR)
+            .items
+            .orEmpty()
+            .filter { !it.id.isNullOrBlank() }
+            .map { it.toFolioRemoto() }
+    } catch (fallo: HttpException) {
+        throw FalloDelServidor(fallo.code(), fallo)
+    }
+
+    override suspend fun detalle(folioId: String): DetalleDeGarantia = try {
         api.detalle(RutasDeGarantia.resolver(RutasDeGarantia.DETALLE, folioId)).toDomain()
+    } catch (fallo: HttpException) {
+        // La lectura del detalle no usa `Response`: Retrofit lanza. Se traduce
+        // a un fallo de dominio para que application no dependa de Retrofit.
+        throw FalloDelServidor(fallo.code(), fallo)
+    }
+
+    override suspend fun imagen(folioId: String, eventoId: String, imagenId: String): ByteArray =
+        try {
+            val ruta = RutasDeGarantia.resolver(
+                plantilla = RutasDeGarantia.IMAGEN,
+                folioId = folioId,
+                eventoId = eventoId,
+                imagenId = imagenId
+            )
+            api.descargarImagen(ruta).use { it.bytes() }
+        } catch (fallo: HttpException) {
+            throw FalloDelServidor(fallo.code(), fallo)
+        }
 
     /**
      * Una llamada de escritura, con su lectura de status y cuerpo.

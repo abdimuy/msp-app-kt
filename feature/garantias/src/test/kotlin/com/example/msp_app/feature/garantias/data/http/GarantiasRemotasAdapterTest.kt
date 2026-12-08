@@ -1,5 +1,6 @@
 package com.example.msp_app.feature.garantias.data.http
 
+import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
@@ -14,6 +15,7 @@ import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.HttpException
 import retrofit2.Response
 
 /**
@@ -151,12 +153,88 @@ class GarantiasRemotasAdapterTest {
         assertEquals("la clave ya se usó", respuesta.detalle)
     }
 
+    @Test
+    fun `un 403 del detalle se traduce a fallo del servidor`() = runTest {
+        val api = ApiFalsa(statusDeErrorDelDetalle = 403)
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val fallo = try {
+            adaptador.detalle("folio-1")
+            null
+        } catch (esperado: FalloDelServidor) {
+            esperado
+        }
+
+        assertEquals(403, fallo?.status)
+        assertTrue(checkNotNull(fallo).sinPermiso)
+        assertEquals("v2/garantias/folio-1", api.ultimaRuta)
+    }
+
+    @Test
+    fun `listar resuelve la ruta de bandeja y traduce los folios`() = runTest {
+        val api = ApiFalsa(
+            listaDto = ListaDeGarantiasDto(
+                items = listOf(
+                    GarantiaDto(
+                        id = "folio-remoto-1",
+                        folio = "GA-002800",
+                        origen = "piso",
+                        estado = "abierto",
+                        abiertoPor = "gabriel.roque"
+                    )
+                )
+            )
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listar()
+
+        assertEquals(RutasDeGarantia.LISTAR, api.ultimaRuta)
+        assertEquals(1, folios.size)
+        assertEquals("folio-remoto-1", folios.single().id)
+        assertEquals("GA-002800", folios.single().folio)
+        assertEquals(OrigenDeFolio.PISO, folios.single().origen)
+    }
+
+    @Test
+    fun `descargar imagen resuelve la ruta y devuelve los bytes`() = runTest {
+        val bytes = byteArrayOf(10, 20, 30, 40)
+        val api = ApiFalsa(
+            imagenRespuesta = bytes.toResponseBody("image/jpeg".toMediaType())
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val descargados = adaptador.imagen("f1", "e1", "i1")
+
+        assertEquals("v2/garantias/f1/eventos/e1/imagenes/i1", api.ultimaRuta)
+        assertTrue(descargados.contentEquals(bytes))
+    }
+
+    @Test
+    fun `un 403 al descargar imagen se traduce a fallo del servidor`() = runTest {
+        val api = ApiFalsa(statusDeErrorDelDetalle = 403)
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val fallo = try {
+            adaptador.imagen("f1", "e1", "i1")
+            null
+        } catch (esperado: FalloDelServidor) {
+            esperado
+        }
+
+        assertEquals(403, fallo?.status)
+        assertTrue(checkNotNull(fallo).sinPermiso)
+    }
+
     private class ApiFalsa(
         private val respuesta: Response<ResponseBody> = Response.success(
             "".toResponseBody("application/json".toMediaType())
         ),
         private val fallar: Boolean = false,
-        private val detalleDto: DetalleDeGarantiaDto = DetalleDeGarantiaDto()
+        private val detalleDto: DetalleDeGarantiaDto = DetalleDeGarantiaDto(),
+        private val listaDto: ListaDeGarantiasDto = ListaDeGarantiasDto(),
+        private val imagenRespuesta: ResponseBody = "".toResponseBody("image/png".toMediaType()),
+        private val statusDeErrorDelDetalle: Int? = null
     ) : V2GarantiasApi {
 
         var llamadas: Int = 0
@@ -177,10 +255,46 @@ class GarantiasRemotasAdapterTest {
             return respuesta
         }
 
+        override suspend fun listar(ruta: String): ListaDeGarantiasDto {
+            ultimaRuta = ruta
+            if (fallar) throw IOException("sin señal")
+            statusDeErrorDelDetalle?.let { status ->
+                throw HttpException(
+                    Response.error<ListaDeGarantiasDto>(
+                        status,
+                        "".toResponseBody("application/json".toMediaType())
+                    )
+                )
+            }
+            return listaDto
+        }
+
         override suspend fun detalle(ruta: String): DetalleDeGarantiaDto {
             ultimaRuta = ruta
             if (fallar) throw IOException("sin señal")
+            statusDeErrorDelDetalle?.let { status ->
+                throw HttpException(
+                    Response.error<DetalleDeGarantiaDto>(
+                        status,
+                        "".toResponseBody("application/json".toMediaType())
+                    )
+                )
+            }
             return detalleDto
+        }
+
+        override suspend fun descargarImagen(ruta: String): ResponseBody {
+            ultimaRuta = ruta
+            if (fallar) throw IOException("sin señal")
+            statusDeErrorDelDetalle?.let { status ->
+                throw HttpException(
+                    Response.error<ResponseBody>(
+                        status,
+                        "".toResponseBody("application/json".toMediaType())
+                    )
+                )
+            }
+            return imagenRespuesta
         }
     }
 

@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 
 /**
  * Un folio en la bandeja de "mis folios".
@@ -18,7 +19,8 @@ data class FolioEnBandeja(
     val folio: FolioSeguido,
     val comandosPendientes: Int,
     val fotosPendientes: Int,
-    val ultimoError: String?
+    val ultimoError: String?,
+    val folioLegible: String? = null
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
@@ -40,6 +42,17 @@ data class ArticuloDelFolio(
         get() = articuloRef != null
 }
 
+/**
+ * Un comando que quedó detrás de un rechazo y ya no puede viajar.
+ *
+ * [motivo] es el texto corto que se guardó al detenerlo ("Apertura rechazada",
+ * "Artículo rechazado"), no el `detail` largo del servidor.
+ */
+data class ComandoDetenido(
+    val operacion: OperacionDeGarantia,
+    val motivo: String
+)
+
 /** De dónde salió lo que la pantalla puede pintar. */
 enum class EstadoDeLaLectura {
     /** El servidor respondió: hay folio completo con su línea de tiempo. */
@@ -47,6 +60,9 @@ enum class EstadoDeLaLectura {
 
     /** No hay señal y el folio ya se envió: se muestran los pendientes locales. */
     SIN_SENAL,
+
+    /** El servidor no permite leer este folio con la sesión actual (401/403). */
+    SIN_PERMISO,
 
     /** `abrir_folio` todavía no respondió: todavía no existe del lado del servidor. */
     PENDIENTE_ENVIO,
@@ -73,7 +89,8 @@ data class DetalleDelFolio(
     val motivo: String? = null,
     val detalle: DetalleDeGarantia? = null,
     val articulos: List<ArticuloDelFolio> = emptyList(),
-    val eventos: List<EventoDeGarantia> = emptyList()
+    val eventos: List<EventoDeGarantia> = emptyList(),
+    val detenidos: List<ComandoDetenido> = emptyList()
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
