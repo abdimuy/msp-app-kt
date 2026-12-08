@@ -1,5 +1,6 @@
 package buildlogic
 
+import java.io.File
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -41,6 +42,24 @@ import org.gradle.api.tasks.testing.Test
  * SÍ le gana a esta propiedad. Hoy no hay ninguno en el repo; la guardia
  * `ModoSqliteDeRobolectricTest` de `:app` y `:core:telemetry` se pone roja si
  * el modo efectivo deja de ser NATIVE.
+ *
+ * ## Por qué en Windows también mueve `java.io.tmpdir`
+ *
+ * El SQLite nativo de Robolectric abre el archivo con la API Win32 sin el
+ * prefijo `\\?\`, así que en Windows no puede pasar de `MAX_PATH` (259
+ * caracteres); Java sí puede, por eso el directorio se crea y el `open`
+ * truena con `SQLiteCantOpenDatabaseException` en `SQLiteConnectionNatives`.
+ * Robolectric arma el directorio de datos de cada prueba como
+ * `<java.io.tmpdir>\robolectric-<Clase_metodo, hasta 120><hasta 20 dígitos>\
+ * <paquete>-dataDir\...`; con el `%TEMP%` de un usuario
+ * (`C:\Users\<u>\AppData\Local\Temp`) las pruebas de nombre largo se pasan y
+ * fallan siempre las mismas (`DurableTelemetryQueueTest`), y la base de
+ * Firestore —que se abre en su propio hilo— revienta en la prueba que esté
+ * corriendo (`AsyncQueue`) y deja a las siguientes en `AppNotIdleException`.
+ * Con un tmpdir en la raíz de la unidad la ruta más larga medida (la base de
+ * Firestore de `:app` más `-journal`) cabe justa; la guardia
+ * `RutaDeRobolectricCabeEnWindowsTest` de `:app` se pone roja si deja de caber.
+ * Se puede cambiar con `-Pmsp.test.tmpdirWindows=...`.
  */
 class RobolectricSqliteNativoConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -50,9 +69,23 @@ class RobolectricSqliteNativoConventionPlugin : Plugin<Project> {
                     "Test de todos los proyectos. Aplicado en ${target.path}."
             )
         }
+        val enWindows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+        val tmpWindows = target.providers.gradleProperty(PROPIEDAD_TMP_WINDOWS)
+            .orElse(
+                target.providers.environmentVariable("SystemDrive").orElse("C:")
+                    .map { unidad -> "$unidad\\r" }
+            )
+            .get()
         target.allprojects.forEach { proyecto ->
             proyecto.tasks.withType(Test::class.java).configureEach {
                 systemProperty(PROPIEDAD_SQLITE_MODE, MODO_NATIVO)
+                // Llega en todo sistema operativo para que la guardia mida el presupuesto en Mac.
+                systemProperty(PROPIEDAD_TMP_WINDOWS, tmpWindows)
+                if (enWindows) {
+                    val directorio = File(tmpWindows)
+                    doFirst { directorio.mkdirs() }
+                    systemProperty("java.io.tmpdir", directorio.path)
+                }
             }
         }
     }
@@ -63,5 +96,8 @@ class RobolectricSqliteNativoConventionPlugin : Plugin<Project> {
 
         /** Valor de `org.robolectric.annotation.SQLiteMode.Mode.NATIVE`. */
         const val MODO_NATIVO = "NATIVE"
+
+        /** Propiedad de Gradle y del sistema con el tmpdir corto que usan las pruebas en Windows. */
+        const val PROPIEDAD_TMP_WINDOWS = "msp.test.tmpdirWindows"
     }
 }
