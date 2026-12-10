@@ -520,7 +520,8 @@ class CadaPantallaDeCobranzaRespetaLaBarraDeEstadoTest {
 
     private fun cadenasQuePintanUnaPantalla(): List<Pantalla> = escaner.archivos
         .flatMap { archivo ->
-            val codigo = archivo.readText()
+            // `CADENA` corta en `\n`: un checkout de Windows con `core.autocrlf` trae `\r\n`.
+            val codigo = archivo.readText().replace("\r\n", "\n")
             CADENA.findAll(codigo)
                 .map { it to it.groupValues[1] }
                 .filter { (_, cadena) -> LLENA_LA_PANTALLA.containsMatchIn(cadena) }

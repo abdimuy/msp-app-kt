@@ -102,6 +102,8 @@ internal class EscanerDeFuentes {
      * habría pasado por ella.
      */
     fun archivosQueMencionan(simbolo: String): List<String> {
+        // Rutas con `/` en todo sistema operativo: los tests las comparan con
+        // literales como "feature/pagos" y en Windows `File.path` trae `\`.
         val patron = Regex("(?<![A-Za-z0-9_])" + Regex.escape(simbolo) + "(?![A-Za-z0-9_])")
         // Las rutas salen con `/` siempre: en Windows `File.path` usa `\` y estos
         // tests comparan contra rutas escritas con `/`. Sin esto,
@@ -118,7 +120,7 @@ internal class EscanerDeFuentes {
                     !esComentario && patron.containsMatchIn(limpia)
                 }
             }
-            .map { it.path.replace('\\', '/') }
+            .map { it.invariantSeparatorsPath }
     }
 
     /** ¿Existe el archivo [rutaRelativa], contada desde la raíz del repo? */

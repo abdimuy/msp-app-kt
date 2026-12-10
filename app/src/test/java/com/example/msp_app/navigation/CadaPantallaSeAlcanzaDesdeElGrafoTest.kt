@@ -200,7 +200,7 @@ class CadaPantallaSeAlcanzaDesdeElGrafoTest {
     }
 
     private fun esDeArquitecturaNueva(archivo: File): Boolean =
-        MODULOS_NUEVOS.any { archivo.path.contains("/$it/") }
+        MODULOS_NUEVOS.any { archivo.invariantSeparatorsPath.contains("/$it/") }
 
     private companion object {
 
