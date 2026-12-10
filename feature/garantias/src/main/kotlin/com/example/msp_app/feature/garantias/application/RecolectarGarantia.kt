@@ -105,22 +105,24 @@ class RecolectarGarantia @Inject constructor(
     /**
      * Encola `iniciar-proceso` sólo en la primera recolección de un folio.
      *
-     * La señal es la propia cola: si ya hay un `INICIAR_PROCESO` (en cualquier
-     * estado) o un `AVANZAR_ARTICULO`, este folio ya pasó por acá. No se mira
-     * el detalle remoto porque la captura puede ocurrir sin señal (D4).
+     * La señal es el último detalle conocido (si ya está `en_proceso` no hace
+     * falta) y la propia cola: si ya hay un `INICIAR_PROCESO` (en cualquier
+     * estado) o un `AVANZAR_ARTICULO`, este folio ya pasó por acá. Si la
+     * captura ocurre sin señal, se confía en la cola (D4).
      */
     private suspend fun encolarInicioDeProcesoSiHaceFalta(
         recoleccion: RecoleccionDeGarantia,
         comandosDelFolio: List<ComandoDeGarantia>,
         ahora: Instant
     ) {
+        val yaEnProceso = recoleccion.estadoDelFolio == ESTADO_EN_PROCESO
         val yaIniciado = comandosDelFolio.any {
             it.operacion == OperacionDeGarantia.INICIAR_PROCESO
         }
         val yaHayRecoleccion = comandosDelFolio.any {
             it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO
         }
-        if (yaIniciado || yaHayRecoleccion) return
+        if (yaEnProceso || yaIniciado || yaHayRecoleccion) return
 
         val cuerpo = cuerpos.inicioDeProceso(ahora, recoleccion.ubicacion)
         cola.encolar(
@@ -139,5 +141,6 @@ class RecolectarGarantia @Inject constructor(
 
     private companion object {
         const val METODO_POST = "POST"
+        const val ESTADO_EN_PROCESO = "en_proceso"
     }
 }

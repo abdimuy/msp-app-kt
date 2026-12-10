@@ -1,5 +1,7 @@
 package com.example.msp_app.feature.garantias.data.http
 
+import com.example.msp_app.core.network.AuthTokenProvider
+import com.example.msp_app.core.network.BearerAuthInterceptor
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
@@ -8,15 +10,19 @@ import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
+import retrofit2.Retrofit
 
 /**
  * El transporte del API v2 sobre Retrofit.
@@ -224,6 +230,41 @@ class GarantiasRemotasAdapterTest {
 
         assertEquals(403, fallo?.status)
         assertTrue(checkNotNull(fallo).sinPermiso)
+    }
+
+    @Test
+    fun `el token de sesion viaja en la descarga de imagenes`() = runTest {
+        val bytes = byteArrayOf(7, 8, 9)
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(Buffer().write(bytes))
+        )
+        server.start()
+        try {
+            val tokenProvider = object : AuthTokenProvider {
+                override suspend fun token(forceRefresh: Boolean): String = "token-de-prueba"
+            }
+            val client = OkHttpClient.Builder()
+                .addInterceptor(BearerAuthInterceptor(tokenProvider))
+                .build()
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .client(client)
+                .build()
+                .create(V2GarantiasApi::class.java)
+            val adaptador = GarantiasRemotasAdapter(api)
+
+            val descargados = adaptador.imagen("f1", "e1", "i1")
+
+            val request = server.takeRequest()
+            assertEquals("Bearer token-de-prueba", request.getHeader("Authorization"))
+            assertEquals("/v2/garantias/f1/eventos/e1/imagenes/i1", request.path)
+            assertTrue(descargados.contentEquals(bytes))
+        } finally {
+            server.shutdown()
+        }
     }
 
     private class ApiFalsa(

@@ -107,17 +107,20 @@ internal class ProcesadorDeLaCola @Inject constructor(
     /**
      * Los comandos de un folio, en el orden en que se guardaron.
      *
-     * Un `enviado` deja pasar al siguiente; un `pendiente` se intenta y, si no
-     * sale, detiene el folio. Un `rechazado` sólo detiene el folio cuando es su
-     * `abrir`; cualquier otro rechazo se salta para que un comando nuevo del
-     * mismo folio pueda viajar.
+     * Un `enviado` o `detenido` deja pasar al siguiente; un `pendiente` se
+     * intenta (si no quedó recién detenido por un rechazo anterior en esta misma
+     * pasada) y, si no sale por falta de red o espera de referencias, detiene
+     * el folio. Un `rechazado` sólo detiene el folio cuando es su `abrir`;
+     * cualquier otro rechazo sólo detiene lo del mismo artículo, así que otros
+     * artículos o la entrega siguen viajando.
      */
     private suspend fun procesarFolio(folioRef: String, acumulado: Acumulado): Paso {
         val comandos = cola.delFolio(folioRef)
         val referencias = Referencias.de(comandos)
         for (comando in comandos) {
+            if (acumulado.estaDetenido(comando.id)) continue
             when (comando.estado) {
-                EstadoDeComando.ENVIADO -> Unit
+                EstadoDeComando.ENVIADO,
                 EstadoDeComando.DETENIDO -> Unit
                 EstadoDeComando.RECHAZADO ->
                     if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO) {
@@ -177,7 +180,12 @@ internal class ProcesadorDeLaCola @Inject constructor(
                 )
             DecisionDeEnvio.RenovarToken ->
                 anotarIntento(comando, MotivosDeLaCola.TOKEN_VENCIDO, acumulado)
-            is DecisionDeEnvio.Rechazado -> rechazar(comando, decision.motivo, acumulado)
+            is DecisionDeEnvio.Rechazado ->
+                if (esInicioYaEnProceso(comando, resultado)) {
+                    confirmarInicioSiYaEnProceso(comando, decision.motivo, referencias, acumulado)
+                } else {
+                    rechazar(comando, decision.motivo, acumulado)
+                }
         }
     }
 
@@ -257,6 +265,38 @@ internal class ProcesadorDeLaCola @Inject constructor(
         return Paso.Seguir
     }
 
+    private fun esInicioYaEnProceso(
+        comando: ComandoDeGarantia,
+        resultado: ResultadoDeLaLlamada
+    ): Boolean = comando.operacion == OperacionDeGarantia.INICIAR_PROCESO &&
+        resultado is ResultadoDeLaLlamada.Respuesta &&
+        resultado.codigo == CODIGO_TRANSICION_PROHIBIDA
+
+    @Suppress("ReturnCount")
+    private suspend fun confirmarInicioSiYaEnProceso(
+        comando: ComandoDeGarantia,
+        motivoOriginal: String,
+        referencias: Referencias,
+        acumulado: Acumulado
+    ): Paso {
+        val folioId = referencias.folioIdDe(comando)
+            ?: return anotarIntento(comando, MotivosDeLaCola.SIN_REFERENCIAS, acumulado)
+        val detalle = try {
+            remotas.detalle(folioId)
+        } catch (_: IOException) {
+            return anotarIntento(comando, MotivosDeLaCola.SIN_RED, acumulado, sinRed = true)
+        } catch (fallo: FalloDelServidor) {
+            return clasificarFalloDelDetalle(comando, fallo, acumulado)
+        }
+        return if (detalle.estado == ESTADO_EN_PROCESO) {
+            cola.marcarEnviado(comando.id, reloj.now())
+            acumulado.comandoEnviado()
+            Paso.Seguir
+        } else {
+            rechazar(comando, motivoOriginal, acumulado)
+        }
+    }
+
     private suspend fun rechazar(
         comando: ComandoDeGarantia,
         motivo: String,
@@ -270,13 +310,15 @@ internal class ProcesadorDeLaCola @Inject constructor(
             }
         }
         acumulado.comandoRechazado()
-        comando.folioRef?.let { ref -> detenerDependientes(ref, comando, ahora) }
-        // El folio se detiene: los que venían detrás ya quedaron `detenido`, así
-        // que seguir recorriendo la copia leída antes del rechazo los mandaría
-        // igual. `ABRIR_FOLIO` sin folio local es el único suelto que corta.
-        return if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO ||
-            comando.folioRef != null
-        ) {
+        if (comando.folioRef != null) {
+            detenerDependientes(comando.folioRef, comando, ahora, acumulado)
+        } else {
+            rechazarFotosDe(listOf(comando), ahora)
+        }
+        // Sólo un `abrir` rechazado detiene el resto del folio; los demás
+        // rechazos ya detuvieron lo que dependía de ellos y dejan seguir al
+        // resto (otro artículo o la entrega).
+        return if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO) {
             Paso.DetenerFolio
         } else {
             Paso.Seguir
@@ -284,28 +326,49 @@ internal class ProcesadorDeLaCola @Inject constructor(
     }
 
     /**
-     * Marca detenidos los comandos que ya estaban pendientes detrás del rechazo.
+     * Marca detenidos los comandos que ya estaban pendientes y dependen del
+     * rechazo: todo lo que sigue a un `abrir` rechazado, o los del mismo
+     * artículo.
      *
      * Sólo toca los de `ID` mayor: un rechazo viejo no congela un comando nuevo
      * del mismo folio. Las fotos que esperaban el evento de un comando detenido
-     * se rechazan también; si no, seguirían contando como trabajo y el
-     * trabajador reintentaría para siempre.
+     * (o del propio rechazo) se rechazan también; si no, seguirían contando como
+     * trabajo y el trabajador reintentaría para siempre.
      */
     private suspend fun detenerDependientes(
         folioRef: String,
         rechazado: ComandoDeGarantia,
-        ahora: Instant
+        ahora: Instant,
+        acumulado: Acumulado
     ) {
         val posteriores = cola.delFolio(folioRef).filter {
-            it.id > rechazado.id && it.estado == EstadoDeComando.PENDIENTE
+            it.id > rechazado.id &&
+                it.estado == EstadoDeComando.PENDIENTE &&
+                dependeDelRechazado(it, rechazado)
         }
-        if (posteriores.isEmpty()) return
+        if (posteriores.isNotEmpty()) {
+            val motivo = motivoDeLaDetencion(rechazado.operacion)
+            posteriores.forEach {
+                cola.marcarDetenido(it.id, motivo, ahora)
+                acumulado.marcarDetenido(it.id)
+            }
+        }
+        rechazarFotosDe(posteriores + rechazado, ahora)
+    }
 
-        val motivo = motivoDeLaDetencion(rechazado.operacion)
-        posteriores.forEach { cola.marcarDetenido(it.id, motivo, ahora) }
+    private fun dependeDelRechazado(
+        candidato: ComandoDeGarantia,
+        rechazado: ComandoDeGarantia
+    ): Boolean {
+        if (rechazado.operacion == OperacionDeGarantia.ABRIR_FOLIO) return true
+        val articulo = rechazado.articuloRef ?: return false
+        return candidato.articuloRef == articulo
+    }
 
-        val eventos = posteriores.mapNotNull { it.eventoRef }.toSet()
-        val ids = posteriores.map { it.id }.toSet()
+    private suspend fun rechazarFotosDe(comandos: List<ComandoDeGarantia>, ahora: Instant) {
+        val eventos = comandos.mapNotNull { it.eventoRef }.toSet()
+        val ids = comandos.map { it.id }.toSet()
+        if (eventos.isEmpty() && ids.isEmpty()) return
         fotos.pendientes()
             .filter { it.eventoRef in eventos || it.comandoId in ids }
             .forEach {
@@ -330,6 +393,11 @@ internal class ProcesadorDeLaCola @Inject constructor(
         cola.anotarIntento(comando.id, motivo, reloj.now())
         if (sinRed) acumulado.marcarSinRed()
         return if (sinRed) Paso.DetenerTodo else Paso.DetenerFolio
+    }
+
+    private companion object {
+        const val CODIGO_TRANSICION_PROHIBIDA = "warranty_state_transition_forbidden"
+        const val ESTADO_EN_PROCESO = "en_proceso"
     }
 }
 

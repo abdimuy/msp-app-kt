@@ -21,6 +21,13 @@ internal class Acumulado {
     private var fotosSubidas = 0
     private var fotosRechazadas = 0
     private var sinRed = false
+    private val detenidos = mutableSetOf<Long>()
+
+    fun marcarDetenido(id: Long) {
+        detenidos += id
+    }
+
+    fun estaDetenido(id: Long): Boolean = id in detenidos
 
     fun comandoEnviado() {
         enviados++

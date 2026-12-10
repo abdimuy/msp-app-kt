@@ -118,9 +118,31 @@ class DetalleDeFolioViewModelTest {
         assertFalse(estado.cargando)
         val pintado = checkNotNull(estado.detalle)
         assertEquals(EstadoDeLaLectura.DISPONIBLE, pintado.estado)
+        assertFalse(pintado.soloRemoto)
         assertEquals(1, checkNotNull(pintado.detalle).eventos.size)
         assertTrue(pintado.articulos.single().sePuedeRecolectar)
     }
+
+    @Test
+    fun `un folio que solo existe en el servidor queda marcado como soloRemoto`() =
+        runTest(testDispatcher) {
+            val vm = viewModel(
+                folioRef = "folio-servidor-1",
+                foliosIniciales = emptyList(),
+                detalle = GarantiasFixtures.detalle(
+                    id = "folio-servidor-1",
+                    articulos = listOf(GarantiasFixtures.articulo())
+                )
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            val pintado = checkNotNull(vm.state.value.detalle)
+            assertEquals(EstadoDeLaLectura.DISPONIBLE, pintado.estado)
+            assertTrue(pintado.soloRemoto)
+            assertFalse(pintado.articulos.single().sePuedeRecolectar)
+        }
 
     @Test
     fun `sin senal con pendientes no deja la pantalla en blanco`() = runTest(testDispatcher) {

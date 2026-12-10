@@ -90,10 +90,19 @@ data class DetalleDelFolio(
     val detalle: DetalleDeGarantia? = null,
     val articulos: List<ArticuloDelFolio> = emptyList(),
     val eventos: List<EventoDeGarantia> = emptyList(),
-    val detenidos: List<ComandoDetenido> = emptyList()
+    val detenidos: List<ComandoDetenido> = emptyList(),
+    val soloRemoto: Boolean = false
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
+
+    val tieneFolioLocal: Boolean
+        get() = folio != null && !soloRemoto
+
+    val sePuedeEntregar: Boolean
+        get() = tieneFolioLocal &&
+            estado != EstadoDeLaLectura.RECHAZADO &&
+            detalle?.estaCerrado != true
 
     companion object {
         fun noEncontrado(): DetalleDelFolio =

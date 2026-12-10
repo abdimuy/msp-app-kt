@@ -184,32 +184,251 @@ class ProcesadorDeLaColaTest {
     }
 
     @Test
-    fun `un rechazo que no es el abrir detiene al comando que sigue en la misma pasada`() =
+    fun `un rechazo que no es el abrir no detiene al otro articulo ni la entrega en la misma pasada`() =
         runTest {
             val primero = avanzarDelFolio(id = 1)
-            val segundo = avanzarDelFolio(id = 2)
+            val segundo = avanzarDelFolio(id = 2).copy(
+                articuloRef = "articulo-local-2",
+                articuloId = "articulo-servidor-2"
+            )
+            val entregar = comando(
+                id = 3,
+                operacion = OperacionDeGarantia.ENTREGAR,
+                ruta = RutasDeGarantia.ENTREGAR,
+                folioRef = "folio-local-1",
+                cuerpo = """{"entregado":true}"""
+            ).copy(folioId = "folio-servidor-1")
             val mundo = Mundo(
-                comandos = listOf(primero, segundo),
+                comandos = listOf(primero, segundo, entregar),
                 respuestas = listOf(
                     ResultadoDeLaLlamada.Respuesta(
                         status = 422,
                         detalle = "el folio no admite esa operación en su estado actual"
+                    ),
+                    ResultadoDeLaLlamada.Respuesta(status = 200),
+                    ResultadoDeLaLlamada.Respuesta(status = 200)
+                ),
+                detalles = mapOf("folio-servidor-1" to detalleConEvento(segundo.clave))
+            )
+
+            val resultado = mundo.procesador.procesar()
+
+            assertEquals(1, resultado.comandosRechazados)
+            assertEquals(2, resultado.comandosEnviados)
+            assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(primero.id))
+            assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(segundo.id))
+            assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(entregar.id))
+            assertEquals(
+                listOf(
+                    RUTA_AVANZAR_RESUELTA,
+                    "v2/garantias/folio-servidor-1/articulos/articulo-servidor-2/avanzar",
+                    "v2/garantias/folio-servidor-1/entregar"
+                ),
+                mundo.remotas.enviados.map { it.ruta }
+            )
+            assertFalse(resultado.quedaTrabajo)
+        }
+
+    @Test
+    fun `un rechazo de articulo detiene lo del mismo articulo pero no otro articulo ni sus fotos`() =
+        runTest {
+            val agregarA = comando(
+                id = 1,
+                operacion = OperacionDeGarantia.AGREGAR_ARTICULO,
+                ruta = RutasDeGarantia.AGREGAR_ARTICULO,
+                folioRef = "folio-local-1",
+                cuerpo = """{"descripcion":"bocina"}"""
+            ).copy(folioId = "folio-servidor-1", articuloRef = "articulo-local-1")
+            val avanzarA = avanzarDelFolio(id = 2).copy(articuloId = null)
+            val avanzarB = avanzarDelFolio(id = 3).copy(
+                articuloRef = "articulo-local-2",
+                articuloId = "articulo-servidor-2",
+                eventoRef = "evento-local-3"
+            )
+            val fotoA = foto("foto-a").copy(eventoRef = "evento-local-2", eventoId = null)
+            val fotoB = foto("foto-b").copy(
+                eventoRef = "evento-local-3",
+                eventoId = null
+            )
+            val mundo = Mundo(
+                comandos = listOf(agregarA, avanzarA, avanzarB),
+                respuestas = listOf(
+                    ResultadoDeLaLlamada.Respuesta(status = 422, detalle = "artículo inválido"),
+                    ResultadoDeLaLlamada.Respuesta(status = 200)
+                ),
+                evidencia = Evidencia(
+                    fotos = listOf(fotoA, fotoB),
+                    archivos = mapOf(
+                        fotoA.rutaArchivo to byteArrayOf(1, 2),
+                        fotoB.rutaArchivo to byteArrayOf(3, 4)
                     )
-                )
+                ),
+                respuestasDeImagen = listOf(ResultadoDeLaLlamada.Respuesta(status = 201)),
+                detalles = mapOf("folio-servidor-1" to detalleConEvento(avanzarB.clave))
+            )
+
+            val resultado = mundo.procesador.procesar()
+
+            assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(agregarA.id))
+            assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(avanzarA.id))
+            assertEquals(MotivosDeLaCola.ARTICULO_RECHAZADO, mundo.cola.errorDe(avanzarA.id))
+            assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(avanzarB.id))
+            assertEquals(EstadoDeFoto.RECHAZADA, mundo.fotos.estadoDe(fotoA.clave))
+            assertTrue(mundo.estado.llamadas.contains("marcarRechazada:${fotoA.clave}"))
+            assertFalse(mundo.estado.llamadas.contains("marcarRechazada:${fotoB.clave}"))
+            assertEquals(1, resultado.fotosSubidas)
+            assertFalse(resultado.quedaTrabajo)
+        }
+
+    @Test
+    fun `las fotos de los detenidos se rechazan y no dejan trabajo pendiente`() = runTest {
+        val abrir = comando(
+            id = 1,
+            operacion = OperacionDeGarantia.ABRIR_FOLIO,
+            ruta = RutasDeGarantia.ABRIR,
+            folioRef = "folio-local-1",
+            cuerpo = """{"origen":"piso"}"""
+        )
+        val avanzar = avanzarDelFolio(id = 2).copy(folioId = null, articuloId = null)
+        val fotoDetenida = foto("foto-detenida").copy(
+            folioId = null,
+            eventoRef = avanzar.eventoRef,
+            eventoId = null
+        )
+        val mundo = Mundo(
+            comandos = listOf(abrir, avanzar),
+            respuestas = listOf(
+                ResultadoDeLaLlamada.Respuesta(status = 422, detalle = "folio rechazado")
+            ),
+            evidencia = Evidencia(fotos = listOf(fotoDetenida))
+        )
+
+        val resultado = mundo.procesador.procesar()
+
+        assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(avanzar.id))
+        assertEquals(EstadoDeFoto.RECHAZADA, mundo.fotos.estadoDe(fotoDetenida.clave))
+        assertEquals(MotivosDeLaCola.FOTO_DETENIDA, mundo.fotos.errorDe(fotoDetenida.clave))
+        assertEquals(0, resultado.fotosPendientes)
+        assertFalse(resultado.quedaTrabajo)
+    }
+
+    @Test
+    fun `cola con INICIAR_PROCESO sin senal respeta el orden y reintenta con la misma clave`() =
+        runTest {
+            val inicio = comando(
+                id = 1,
+                operacion = OperacionDeGarantia.INICIAR_PROCESO,
+                ruta = RutasDeGarantia.INICIAR_PROCESO,
+                folioRef = "folio-local-1",
+                cuerpo = """{"device_created_at":"2026-11-13T10:00:00Z"}"""
+            ).copy(folioId = "folio-servidor-1")
+            val avanzar = avanzarDelFolio(id = 2)
+            val mundo = Mundo(
+                comandos = listOf(inicio, avanzar),
+                fallo = FalloDeRed.AL_ENVIAR,
+                detalles = mapOf("folio-servidor-1" to detalleConEvento(avanzar.clave))
+            )
+
+            val primera = mundo.procesador.procesar()
+
+            assertTrue(primera.sinRed)
+            assertEquals(1, mundo.cola.intentosDe(inicio.id))
+            assertEquals(0, mundo.cola.intentosDe(avanzar.id))
+            assertEquals(EstadoDeComando.PENDIENTE, mundo.cola.estadoDe(inicio.id))
+            assertEquals(EstadoDeComando.PENDIENTE, mundo.cola.estadoDe(avanzar.id))
+            assertEquals(
+                listOf("v2/garantias/folio-servidor-1/iniciar-proceso"),
+                mundo.remotas.enviados.map { it.ruta }
+            )
+
+            val mundoOnline = Mundo(
+                comandos = listOf(inicio.copy(intentos = 1), avanzar),
+                respuestas = listOf(
+                    ResultadoDeLaLlamada.Respuesta(status = 200),
+                    ResultadoDeLaLlamada.Respuesta(status = 200)
+                ),
+                detalles = mapOf("folio-servidor-1" to detalleConEvento(avanzar.clave))
+            )
+
+            val segunda = mundoOnline.procesador.procesar()
+
+            assertEquals(2, segunda.comandosEnviados)
+            assertEquals(EstadoDeComando.ENVIADO, mundoOnline.cola.estadoDe(inicio.id))
+            assertEquals(EstadoDeComando.ENVIADO, mundoOnline.cola.estadoDe(avanzar.id))
+            assertEquals(
+                listOf(inicio.clave, avanzar.clave),
+                mundoOnline.remotas.enviados.map { it.clave }
+            )
+            assertEquals(
+                listOf(
+                    "v2/garantias/folio-servidor-1/iniciar-proceso",
+                    RUTA_AVANZAR_RESUELTA
+                ),
+                mundoOnline.remotas.enviados.map { it.ruta }
+            )
+        }
+
+    @Test
+    fun `INICIAR_PROCESO con warranty_state_transition_forbidden se confirma si el detalle ya esta en_proceso`() =
+        runTest {
+            val inicio = comando(
+                id = 1,
+                operacion = OperacionDeGarantia.INICIAR_PROCESO,
+                ruta = RutasDeGarantia.INICIAR_PROCESO,
+                folioRef = "folio-local-1",
+                cuerpo = """{"device_created_at":"2026-11-13T10:00:00Z"}"""
+            ).copy(folioId = "folio-servidor-1")
+            val avanzar = avanzarDelFolio(id = 2)
+            val detalleEnProceso = detalleConEvento(avanzar.clave).copy(estado = "en_proceso")
+            val mundo = Mundo(
+                comandos = listOf(inicio, avanzar),
+                respuestas = listOf(
+                    ResultadoDeLaLlamada.Respuesta(
+                        status = 422,
+                        codigo = "warranty_state_transition_forbidden",
+                        detalle = "transición no permitida"
+                    ),
+                    ResultadoDeLaLlamada.Respuesta(status = 200)
+                ),
+                detalles = mapOf("folio-servidor-1" to detalleEnProceso)
+            )
+
+            val resultado = mundo.procesador.procesar()
+
+            assertEquals(0, resultado.comandosRechazados)
+            assertEquals(2, resultado.comandosEnviados)
+            assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(inicio.id))
+            assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(avanzar.id))
+        }
+
+    @Test
+    fun `INICIAR_PROCESO con warranty_state_transition_forbidden se rechaza si el detalle no esta en_proceso`() =
+        runTest {
+            val inicio = comando(
+                id = 1,
+                operacion = OperacionDeGarantia.INICIAR_PROCESO,
+                ruta = RutasDeGarantia.INICIAR_PROCESO,
+                folioRef = "folio-local-1",
+                cuerpo = """{"device_created_at":"2026-11-13T10:00:00Z"}"""
+            ).copy(folioId = "folio-servidor-1")
+            val detalleCerrado = detalleConEvento("otra").copy(estado = "cerrado")
+            val mundo = Mundo(
+                comandos = listOf(inicio),
+                respuestas = listOf(
+                    ResultadoDeLaLlamada.Respuesta(
+                        status = 422,
+                        codigo = "warranty_state_transition_forbidden",
+                        detalle = "transición no permitida"
+                    )
+                ),
+                detalles = mapOf("folio-servidor-1" to detalleCerrado)
             )
 
             val resultado = mundo.procesador.procesar()
 
             assertEquals(1, resultado.comandosRechazados)
             assertEquals(0, resultado.comandosEnviados)
-            assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(primero.id))
-            assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(segundo.id))
-            assertEquals(MotivosDeLaCola.ARTICULO_RECHAZADO, mundo.cola.errorDe(segundo.id))
-            assertEquals(
-                listOf(RUTA_AVANZAR_RESUELTA),
-                mundo.remotas.enviados.map { it.ruta }
-            )
-            assertFalse(resultado.quedaTrabajo)
+            assertEquals(EstadoDeComando.RECHAZADO, mundo.cola.estadoDe(inicio.id))
         }
 
     @Test
@@ -998,8 +1217,24 @@ private class FotosFalsas(
 
     fun estadoDe(clave: String): EstadoDeFoto? = fotos.firstOrNull { it.clave == clave }?.estado
 
+    fun errorDe(clave: String): String? = fotos.firstOrNull { it.clave == clave }?.ultimoError
+
     fun marcarSubida(clave: String) {
         cambiar(clave) { it.copy(estado = EstadoDeFoto.ENVIADA) }
+    }
+
+    fun marcarRechazada(clave: String, error: String) {
+        cambiar(clave) { it.copy(estado = EstadoDeFoto.RECHAZADA, ultimoError = error) }
+    }
+
+    fun resolverEvento(eventoRef: String, eventoId: String, folioId: String) {
+        fotos.replaceAll { foto ->
+            if (foto.eventoRef == eventoRef && foto.eventoId == null) {
+                foto.copy(eventoId = eventoId, folioId = foto.folioId ?: folioId)
+            } else {
+                foto
+            }
+        }
     }
 
     fun eliminar(clave: String) {
@@ -1030,6 +1265,7 @@ private class EstadoFalso(
 
     override suspend fun marcarRechazada(clave: String, error: String, ahora: Instant) {
         llamadas += "marcarRechazada:$clave"
+        fotos.marcarRechazada(clave, error)
     }
 
     override suspend fun anotarIntento(clave: String, error: String, ahora: Instant) {
@@ -1043,6 +1279,7 @@ private class EstadoFalso(
         ahora: Instant
     ): Int {
         eventosResueltos += Triple(eventoRef, eventoId, folioId)
+        fotos.resolverEvento(eventoRef, eventoId, folioId)
         return 1
     }
 

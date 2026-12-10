@@ -91,4 +91,5 @@ dependencies {
 
     testImplementation(project(":core:testing")) // fakes + Turbine + Robolectric + roborazzi (api)
     testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.okhttp.mockwebserver)
 }

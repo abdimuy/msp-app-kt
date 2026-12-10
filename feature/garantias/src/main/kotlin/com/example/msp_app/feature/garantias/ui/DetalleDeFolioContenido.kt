@@ -109,10 +109,7 @@ private fun ColumnScope.CuerpoDelDetalle(
         LineaDeTiempo(eventos = detalle.eventos, imagenes = state.imagenes)
         Articulos(articulos = detalle.articulos, onRecolectar = onRecolectar)
     }
-    if (detalle.folio != null &&
-        detalle.estado != EstadoDeLaLectura.RECHAZADO &&
-        detalle.detalle?.estaCerrado != true
-    ) {
+    if (detalle.sePuedeEntregar) {
         MspPrimaryFieldButton(
             text = TextosDeGarantias.ENTREGAR,
             onClick = onEntregar,

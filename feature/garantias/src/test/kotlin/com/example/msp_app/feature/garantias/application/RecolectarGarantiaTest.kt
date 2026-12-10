@@ -87,6 +87,39 @@ class RecolectarGarantiaTest {
         )
     }
 
+    @Test
+    fun `un folio con inicio en proceso sin avance no vuelve a iniciar el proceso`() = runTest {
+        val mundo = Mundo(
+            comandos = listOf(
+                GarantiasFixtures.comando(id = 1).copy(
+                    operacion = OperacionDeGarantia.INICIAR_PROCESO,
+                    ruta = RutasDeGarantia.INICIAR_PROCESO,
+                    estado = EstadoDeComando.PENDIENTE
+                )
+            )
+        )
+
+        mundo.recolectar.ejecutar(recoleccion())
+
+        assertEquals(
+            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+            mundo.cola.encolados.map { it.operacion }
+        )
+    }
+
+    @Test
+    fun `un folio ya en_proceso en el ultimo detalle conocido no encola iniciar-proceso`() =
+        runTest {
+            val mundo = Mundo()
+
+            mundo.recolectar.ejecutar(recoleccion().copy(estadoDelFolio = "en_proceso"))
+
+            assertEquals(
+                listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+                mundo.cola.encolados.map { it.operacion }
+            )
+        }
+
     private fun recoleccion(): RecoleccionDeGarantia = RecoleccionDeGarantia(
         folioRef = FOLIO,
         articuloRef = ARTICULO,

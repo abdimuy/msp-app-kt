@@ -64,7 +64,7 @@ data class GarantiaComandoPendienteEntity(
     @ColumnInfo(name = "CONTENT_TYPE") val CONTENT_TYPE: String? = null,
     /** Hora del dispositivo ya escrita en UTC con `Z`; no se recalcula. */
     @ColumnInfo(name = "DEVICE_CREATED_AT") val DEVICE_CREATED_AT: String,
-    /** `pendiente`, `enviado` o `rechazado`. */
+    /** `pendiente`, `enviado`, `rechazado` o `detenido`. */
     @ColumnInfo(name = "ESTADO") val ESTADO: String,
     @ColumnInfo(name = "ULTIMO_ERROR") val ULTIMO_ERROR: String? = null,
     /** Referencia local del folio; ver [GarantiaFolioSeguidoEntity.ID]. */

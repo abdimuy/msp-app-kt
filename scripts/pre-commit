@@ -22,7 +22,7 @@ echo "Running ktlint on build-logic..."
 BUILD_LOGIC_LINT_RESULT=$?
 
 if [ $BUILD_LOGIC_LINT_RESULT -ne 0 ]; then
-    echo "build-logic lint failed. Run './gradlew ktlintFormat' to auto-fix, then retry."
+    echo "build-logic lint failed. Run './gradlew :build-logic:ktlintFormat' to auto-fix, then retry."
     exit 1
 fi
 echo "build-logic lint passed"

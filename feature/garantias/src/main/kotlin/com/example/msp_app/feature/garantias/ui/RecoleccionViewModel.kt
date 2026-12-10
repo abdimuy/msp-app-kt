@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
  */
 data class RecoleccionUiState(
     val cargando: Boolean = true,
+    val estadoDelFolio: String? = null,
     val etapa: String = ETAPA_INICIAL,
     val acciones: List<AccionDeGarantia> = emptyList(),
     val accionElegida: String? = null,
@@ -147,6 +148,7 @@ class RecoleccionViewModel @Inject constructor(
             val acciones = AccionesDeRecoleccion.acciones(catalogoLeido, etapa, origen)
             mutable.value = mutable.value.copy(
                 cargando = false,
+                estadoDelFolio = detalle?.detalle?.estado,
                 etapa = etapa,
                 acciones = acciones,
                 accionElegida = acciones.singleOrNull()?.etapaDestino,
@@ -234,7 +236,8 @@ class RecoleccionViewModel @Inject constructor(
                             articuloRef = articuloRef,
                             etapaDestino = etapa,
                             ubicacion = actual.ubicacion,
-                            fotos = actual.fotos
+                            fotos = actual.fotos,
+                            estadoDelFolio = actual.estadoDelFolio
                         )
                     )
                 }

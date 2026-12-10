@@ -148,7 +148,8 @@ class LeerDetalleDeFolio @Inject constructor(
             estado = EstadoDeLaLectura.DISPONIBLE,
             detalle = detalle,
             articulos = detalle.articulos.map { ArticuloDelFolio(remoto = it, articuloRef = null) },
-            eventos = detalle.eventos
+            eventos = detalle.eventos,
+            soloRemoto = true
         )
     } catch (fallo: FalloDelServidor) {
         if (fallo.sinPermiso) {

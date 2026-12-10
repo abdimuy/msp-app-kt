@@ -105,6 +105,31 @@ class GarantiaV2DaoTest : RobolectricTestBase() {
     }
 
     @Test
+    fun `marcarDetenido saca el comando de pendientes y conserva su error y orden en el folio`() =
+        runTest {
+            val primero = comandos.insertar(comando("clave-1", folioRef = "folio-a"))
+            val segundo = comandos.insertar(comando("clave-2", folioRef = "folio-a"))
+
+            comandos.marcarDetenido(
+                id = segundo,
+                error = "la apertura fue rechazada",
+                ahora = "2026-11-12T10:30:00Z"
+            )
+
+            val detenido = comandos.porClave("clave-2")
+            assertEquals("detenido", detenido?.ESTADO)
+            assertEquals("la apertura fue rechazada", detenido?.ULTIMO_ERROR)
+            assertEquals("2026-11-12T10:30:00Z", detenido?.ACTUALIZADO_EN)
+            assertEquals(listOf("clave-1"), comandos.pendientes().map { it.CLAVE })
+            assertEquals(1, comandos.pendientesCount())
+            assertEquals(
+                listOf("clave-1", "clave-2"),
+                comandos.delFolio("folio-a").map { it.CLAVE }
+            )
+            assertTrue(primero < segundo)
+        }
+
+    @Test
     fun `resolverFolio propaga el id del servidor solo a los comandos de ese folio local`() =
         runTest {
             comandos.insertar(comando("clave-a1", folioRef = "folio-a"))
