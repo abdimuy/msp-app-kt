@@ -1,5 +1,12 @@
 #!/bin/sh
 
+# El toolchain exige JDK 21: usa el JBR de Android Studio aunque el entorno
+# herede un JDK 17 (el pre-commit corría con CLDR distinto y fallaba).
+if [ -d "/c/Program Files/Android/Android Studio/jbr" ]; then
+  export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
+elif [ -d "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ]; then
+  export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+fi
 echo "Running ktlint..."
 ./gradlew ktlintCheck --quiet
 LINT_RESULT=$?
