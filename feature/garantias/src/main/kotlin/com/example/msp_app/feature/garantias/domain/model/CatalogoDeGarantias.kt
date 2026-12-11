@@ -40,8 +40,15 @@ data class EtapaYOrigen(
  * salidas distintas según el origen (`SiguientesPorAvanzar(etapa, origen)` en
  * el servidor). Un folio de piso y uno de cliente no comparten tabla.
  */
+/** Un motivo del catálogo `motivos_no_entrega` para registrar entrega fallida. */
+data class MotivoNoEntrega(
+    val codigo: String,
+    val etiqueta: String
+)
+
 data class CatalogoDeGarantias(
     val porEtapaYOrigen: Map<EtapaYOrigen, List<AccionDeGarantia>> = emptyMap(),
+    val motivosNoEntrega: List<MotivoNoEntrega> = MOTIVOS_NO_ENTREGA_RESPALDO,
     val actualizadoEn: Instant? = null
 ) {
     /** `true` cuando no hay ninguna acción que ofrecer. */
@@ -58,6 +65,13 @@ data class CatalogoDeGarantias(
         porEtapaYOrigen[EtapaYOrigen(etapa, origen)].orEmpty()
 
     companion object {
+        val MOTIVOS_NO_ENTREGA_RESPALDO: List<MotivoNoEntrega> = listOf(
+            MotivoNoEntrega("no_habia_nadie", "No había nadie"),
+            MotivoNoEntrega("no_lo_quiso_recibir", "No lo quiso recibir"),
+            MotivoNoEntrega("direccion_no_encontrada", "No encontré la dirección"),
+            MotivoNoEntrega("otro", "Otro motivo")
+        )
+
         /** El catálogo que se usa mientras el servidor no lo publique. */
         val SIN_CATALOGO: CatalogoDeGarantias = CatalogoDeGarantias()
     }

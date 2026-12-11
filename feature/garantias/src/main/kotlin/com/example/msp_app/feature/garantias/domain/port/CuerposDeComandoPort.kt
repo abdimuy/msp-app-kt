@@ -59,4 +59,20 @@ interface CuerposDeComandoPort {
         ubicacion: Ubicacion,
         firma: FirmaDeConformidad
     ): CuerpoDeComando
+
+    /**
+     * El cuerpo JSON de la entrega sin firma y con ubicación opcional (D7).
+     *
+     * Si [ubicacion] es `null` (pasaron 30 s sin señal GPS), omite `gps_lat` y
+     * `gps_lon` para que la oficina lo vea como "Sin ubicación".
+     */
+    fun entregaSinFirma(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando
+
+    /** El cuerpo JSON de `POST /v2/garantias/{id}/no-entregado`. */
+    fun noEntregado(
+        motivo: String,
+        nota: String?,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion?
+    ): CuerpoDeComando
 }

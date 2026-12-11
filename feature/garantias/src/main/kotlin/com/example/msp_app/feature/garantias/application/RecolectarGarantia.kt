@@ -57,14 +57,8 @@ class RecolectarGarantia @Inject constructor(
 ) {
 
     suspend fun ejecutar(recoleccion: RecoleccionDeGarantia): ResultadoDeCaptura {
-        val folio = folios.porId(recoleccion.folioRef)
-            ?: return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DESCONOCIDO)
-        if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) {
-            return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_RECHAZADO)
-        }
-        if (recoleccion.etapaDestino.isBlank()) {
-            return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_ACCION)
-        }
+        val fallo = validar(recoleccion)
+        if (fallo != null) return ResultadoDeCaptura.Bloqueado(fallo)
 
         val ahora = reloj.now()
         val comandosDelFolio = cola.delFolio(recoleccion.folioRef)
@@ -100,6 +94,17 @@ class RecolectarGarantia @Inject constructor(
 
         encolado.encolar()
         return ResultadoDeCaptura.Encolado(recoleccion.folioRef)
+    }
+
+    private suspend fun validar(recoleccion: RecoleccionDeGarantia): FalloDeCaptura? {
+        val folio = folios.porId(recoleccion.folioRef)
+            ?: return FalloDeCaptura.FOLIO_DESCONOCIDO
+        return when {
+            folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO -> FalloDeCaptura.FOLIO_RECHAZADO
+            recoleccion.etapaDestino.isBlank() -> FalloDeCaptura.SIN_ACCION
+            recoleccion.fotos.isEmpty() -> FalloDeCaptura.SIN_FOTOS
+            else -> null
+        }
     }
 
     /**

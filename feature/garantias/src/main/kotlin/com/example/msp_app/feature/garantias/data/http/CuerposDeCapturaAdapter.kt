@@ -101,6 +101,35 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
         return CuerpoDeComando(datos.aJson(), CuerpoDeGarantia.TIPO_MULTIPART)
     }
 
+    override fun entregaSinFirma(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando {
+        val datos = CuerpoDeGarantia.datosDeEntrega(
+            deviceCreatedAt = AppTime.toWireFormat(deviceCreatedAt),
+            ubicacion = ubicacion,
+            rutaDeLaFirma = null
+        )
+        return CuerpoDeComando(datos.aJson(), CuerpoDeGarantia.TIPO_MULTIPART)
+    }
+
+    override fun noEntregado(
+        motivo: String,
+        nota: String?,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion?
+    ): CuerpoDeComando {
+        val cuerpo = JsonObject().apply {
+            addProperty("motivo", motivo)
+            if (!nota.isNullOrBlank()) {
+                addProperty("nota", nota.trim())
+            }
+            addProperty("device_created_at", AppTime.toWireFormat(deviceCreatedAt))
+            if (ubicacion != null) {
+                addProperty("gps_lat", ubicacion.latitud)
+                addProperty("gps_lon", ubicacion.longitud)
+            }
+        }
+        return CuerpoDeComando(cuerpo.toString(), CuerpoDeGarantia.TIPO_JSON)
+    }
+
     private fun JsonObject.escribirDomicilio(domicilio: DomicilioDeGarantia) {
         if (domicilio.calle.isNotBlank()) addProperty("calle", domicilio.calle)
         if (domicilio.numeroExterior.isNotBlank()) {

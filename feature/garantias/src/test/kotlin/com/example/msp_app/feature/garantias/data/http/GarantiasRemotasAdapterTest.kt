@@ -233,6 +233,21 @@ class GarantiasRemotasAdapterTest {
     }
 
     @Test
+    fun `listarPorEstado arma query mios y estado y traduce items`() = runTest {
+        val api = ApiFalsa(
+            listaDto = ListaDeGarantiasDto(
+                items = listOf(GarantiaDto(id = "f-1", folio = "GA-1", estado = "entregado"))
+            )
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val res = adaptador.listarPorEstado(mios = true, estado = "entregado")
+
+        assertEquals("v2/garantias?mios=true&estado=entregado", api.ultimaRuta)
+        assertEquals(listOf("f-1"), res.map { it.id })
+    }
+
+    @Test
     fun `el token de sesion viaja en la descarga de imagenes`() = runTest {
         val bytes = byteArrayOf(7, 8, 9)
         val server = MockWebServer()

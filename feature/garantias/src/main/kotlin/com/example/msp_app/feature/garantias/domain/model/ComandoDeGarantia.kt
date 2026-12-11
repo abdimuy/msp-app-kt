@@ -20,7 +20,8 @@ enum class OperacionDeGarantia(val wireValue: String) {
     AGREGAR_ARTICULO("agregar_articulo"),
     INICIAR_PROCESO("iniciar_proceso"),
     AVANZAR_ARTICULO("avanzar_articulo"),
-    ENTREGAR("entregar")
+    ENTREGAR("entregar"),
+    NO_ENTREGADO("no_entregado")
 }
 
 /**
@@ -67,6 +68,7 @@ object RutasDeGarantia {
     const val INICIAR_PROCESO: String = "v2/garantias/$FOLIO/iniciar-proceso"
     const val AVANZAR_ARTICULO: String = "v2/garantias/$FOLIO/articulos/$ARTICULO/avanzar"
     const val ENTREGAR: String = "v2/garantias/$FOLIO/entregar"
+    const val NO_ENTREGADO: String = "v2/garantias/$FOLIO/no-entregado"
     const val IMAGENES: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes"
     const val IMAGEN: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes/$IMAGEN_PARAM"
 

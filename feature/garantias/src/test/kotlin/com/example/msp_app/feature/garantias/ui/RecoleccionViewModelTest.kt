@@ -228,11 +228,30 @@ class RecoleccionViewModelTest {
     }
 
     @Test
+    fun `sin fotos la recoleccion se bloquea y no encola`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+
+        mundo.vm.cargar()
+        advanceUntilIdle()
+        assertFalse("sePuedeGuardar exige al menos una foto", mundo.vm.state.value.sePuedeGuardar)
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(FalloDeCaptura.SIN_FOTOS, mundo.vm.state.value.fallo)
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
+
+    @Test
     fun `sin ubicacion la recoleccion se guarda igual`() = runTest(testDispatcher) {
         val mundo = viewModel(ubicacion = null)
 
         mundo.vm.cargar()
         advanceUntilIdle()
+        mundo.vm.tomarFoto()
+        mundo.vm.fotoTomada()
+        advanceUntilIdle()
+
         mundo.vm.guardar()
         advanceUntilIdle()
 

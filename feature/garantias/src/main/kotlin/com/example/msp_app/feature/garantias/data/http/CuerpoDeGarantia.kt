@@ -60,35 +60,39 @@ object CuerpoDeGarantia {
      */
     fun datosDeEntrega(
         deviceCreatedAt: String,
-        ubicacion: Ubicacion,
-        rutaDeLaFirma: String
+        ubicacion: Ubicacion?,
+        rutaDeLaFirma: String? = null
     ): DatosDeEntrega = DatosDeEntrega(
         deviceCreatedAt = deviceCreatedAt,
-        latitud = ubicacion.latitud,
-        longitud = ubicacion.longitud,
+        latitud = ubicacion?.latitud,
+        longitud = ubicacion?.longitud,
         rutaDeLaFirma = rutaDeLaFirma
     )
 
-    /** El multipart de la entrega, con la firma en la parte `firma`. */
-    fun entrega(datos: DatosDeEntrega, firma: ByteArray): CuerpoHttp =
+    /** El multipart de la entrega; sin [firma] arma entrega sin firma (D7). */
+    fun entrega(datos: DatosDeEntrega, firma: ByteArray? = null): CuerpoHttp =
         CuerpoHttp.de(multipartDeEntrega(datos, firma), TIPO_MULTIPART)
 
     /** El multipart de una foto, con sus bytes en la parte `archivo`. */
     fun imagen(bytes: ByteArray, mime: String): CuerpoHttp =
         CuerpoHttp.de(multipartDeImagen(bytes, mime), TIPO_MULTIPART)
 
-    private fun multipartDeEntrega(datos: DatosDeEntrega, firma: ByteArray): ByteArray {
+    private fun multipartDeEntrega(datos: DatosDeEntrega, firma: ByteArray?): ByteArray {
         val salida = ByteArrayOutputStream()
         parteDeTexto(salida, "device_created_at", datos.deviceCreatedAt)
-        parteDeTexto(salida, "gps_lat", datos.latitud.toString())
-        parteDeTexto(salida, "gps_lon", datos.longitud.toString())
-        parteDeArchivo(
-            salida = salida,
-            nombre = NOMBRE_DE_LA_FIRMA,
-            archivo = ARCHIVO_DE_LA_FIRMA,
-            tipo = ReglasDeEntrega.MIME_DE_LA_FIRMA,
-            bytes = firma
-        )
+        if (datos.latitud != null && datos.longitud != null) {
+            parteDeTexto(salida, "gps_lat", datos.latitud.toString())
+            parteDeTexto(salida, "gps_lon", datos.longitud.toString())
+        }
+        if (firma != null) {
+            parteDeArchivo(
+                salida = salida,
+                nombre = NOMBRE_DE_LA_FIRMA,
+                archivo = ARCHIVO_DE_LA_FIRMA,
+                tipo = ReglasDeEntrega.MIME_DE_LA_FIRMA,
+                bytes = firma
+            )
+        }
         return cerrar(salida)
     }
 
@@ -147,17 +151,21 @@ object CuerpoDeGarantia {
  */
 data class DatosDeEntrega(
     val deviceCreatedAt: String,
-    val latitud: Double,
-    val longitud: Double,
-    val rutaDeLaFirma: String
+    val latitud: Double? = null,
+    val longitud: Double? = null,
+    val rutaDeLaFirma: String? = null
 ) {
 
     /** Lo que se guarda en `CUERPO`: texto estable, sin bytes binarios. */
     fun aJson(): String = JsonObject().apply {
         addProperty("device_created_at", deviceCreatedAt)
-        addProperty("gps_lat", latitud)
-        addProperty("gps_lon", longitud)
-        addProperty("firma", rutaDeLaFirma)
+        if (latitud != null && longitud != null) {
+            addProperty("gps_lat", latitud)
+            addProperty("gps_lon", longitud)
+        }
+        if (!rutaDeLaFirma.isNullOrBlank()) {
+            addProperty("firma", rutaDeLaFirma)
+        }
     }.toString()
 
     companion object {
@@ -167,9 +175,9 @@ data class DatosDeEntrega(
             val objeto = JsonParser.parseString(texto).asJsonObject
             DatosDeEntrega(
                 deviceCreatedAt = objeto.get("device_created_at").asString,
-                latitud = objeto.get("gps_lat").asDouble,
-                longitud = objeto.get("gps_lon").asDouble,
-                rutaDeLaFirma = objeto.get("firma").asString
+                latitud = objeto.get("gps_lat")?.takeIf { !it.isJsonNull }?.asDouble,
+                longitud = objeto.get("gps_lon")?.takeIf { !it.isJsonNull }?.asDouble,
+                rutaDeLaFirma = objeto.get("firma")?.takeIf { !it.isJsonNull }?.asString
             )
         }.getOrNull()
     }

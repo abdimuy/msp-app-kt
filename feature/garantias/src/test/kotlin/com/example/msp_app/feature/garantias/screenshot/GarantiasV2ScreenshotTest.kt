@@ -35,7 +35,6 @@ import com.example.msp_app.feature.garantias.ui.EstadoDeImagen
 import com.example.msp_app.feature.garantias.ui.RecoleccionContenido
 import com.example.msp_app.feature.garantias.ui.RecoleccionUiState
 import com.example.msp_app.feature.garantias.ui.TextosDeGarantias
-import com.example.msp_app.feature.garantias.ui.components.EstadoDelPadDeFirma
 import java.io.ByteArrayOutputStream
 import org.junit.Test
 
@@ -82,7 +81,7 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
 
     private val foto = FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg")
 
-    private val ubicacion = Ubicacion(latitud = 19.4326, longitud = -99.1332)
+    private val ubicacion = Ubicacion(latitud = 19.4326, longitud = -99.1332, precisionMetros = 9)
 
     private val evento = EventoDeGarantia(
         id = "evento-1",
@@ -125,8 +124,6 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
         articulos = listOf(articuloRemoto),
         eventos = listOf(evento)
     )
-
-    private val padVacio = EstadoDelPadDeFirma()
 
     /**
      * Graba o compara las seis combinaciones de tema y tamaño de letra de un
@@ -526,13 +523,13 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
         EntregaContenido(
             state = EntregaUiState(
                 ubicacion = null,
-                pidiendoUbicacion = true,
+                pidiendoUbicacion = false,
+                tiempoAgotadoUbicacion = true,
                 guardando = false
             ),
-            estadoDelPad = padVacio,
-            onLimpiarFirma = {},
             onPedirUbicacion = {},
             onGuardar = {},
+            onNoSePudoEntregar = {},
             onAtras = {}
         )
     }
@@ -547,10 +544,9 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                 pidiendoUbicacion = false,
                 guardando = false
             ),
-            estadoDelPad = padVacio,
-            onLimpiarFirma = {},
             onPedirUbicacion = {},
             onGuardar = {},
+            onNoSePudoEntregar = {},
             onAtras = {}
         )
     }
@@ -568,10 +564,9 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                 guardando = false,
                 falloTecnico = true
             ),
-            estadoDelPad = padVacio,
-            onLimpiarFirma = {},
             onPedirUbicacion = {},
             onGuardar = {},
+            onNoSePudoEntregar = {},
             onAtras = {}
         )
     }

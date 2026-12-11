@@ -53,6 +53,8 @@ data class AbrirFolioUiState(
     val busquedaDeCliente: String = "",
     val clientes: List<ClienteDeGarantia> = emptyList(),
     val clienteElegido: ClienteDeGarantia? = null,
+    val ventaElegidaId: Int? = null,
+    val articulosSeleccionados: Set<String> = emptySet(),
     val domicilio: DomicilioDeGarantia = DomicilioDeGarantia(),
     val guardando: Boolean = false,
     val fallo: FalloDeCaptura? = null,
@@ -114,14 +116,60 @@ class AbrirFolioViewModel @Inject constructor(
 
     /** El cobrador eligió un cliente: se prellena lo que el teléfono ya sabe. */
     fun elegirCliente(cliente: ClienteDeGarantia) {
+        val ventaInicial = cliente.ventas.firstOrNull()
+        val primerArticulo = ventaInicial?.articulos?.firstOrNull()
         mutable.value = mutable.value.copy(
             clienteElegido = cliente,
+            ventaElegidaId = ventaInicial?.ventaId ?: cliente.ventaId,
+            articulosSeleccionados = primerArticulo?.let { setOf(it.clave) } ?: emptySet(),
+            claveDelArticulo = primerArticulo?.clave ?: mutable.value.claveDelArticulo,
+            descripcionDelArticulo =
+            primerArticulo?.descripcion ?: mutable.value.descripcionDelArticulo,
             busquedaDeCliente = cliente.nombre,
             clientes = emptyList(),
             domicilio = mutable.value.domicilio.copy(
                 calle = cliente.calle,
                 ciudad = cliente.ciudad
             )
+        )
+    }
+
+    /** Limpia el cliente elegido para buscar otro ("Cambiar"). */
+    fun cambiarCliente() {
+        mutable.value = mutable.value.copy(
+            clienteElegido = null,
+            ventaElegidaId = null,
+            articulosSeleccionados = emptySet(),
+            busquedaDeCliente = "",
+            clientes = emptyList(),
+            fallo = null
+        )
+    }
+
+    /** Selecciona una venta del cliente y actualiza el primer artículo si existe. */
+    fun elegirVenta(ventaId: Int) {
+        val venta = mutable.value.clienteElegido?.ventas?.firstOrNull { it.ventaId == ventaId }
+        val primerArticulo = venta?.articulos?.firstOrNull()
+        mutable.value = mutable.value.copy(
+            ventaElegidaId = ventaId,
+            articulosSeleccionados = primerArticulo?.let { setOf(it.clave) } ?: emptySet(),
+            claveDelArticulo = primerArticulo?.clave ?: "",
+            descripcionDelArticulo = primerArticulo?.descripcion ?: "",
+            fallo = null
+        )
+    }
+
+    /** Marca o desmarca un artículo con falla de la venta seleccionada. */
+    fun alternarArticulo(clave: String) {
+        val actuales = mutable.value.articulosSeleccionados
+        val siguientes = if (clave in actuales) actuales - clave else actuales + clave
+        val venta = mutable.value.clienteElegido?.ventas
+            ?.firstOrNull { it.ventaId == mutable.value.ventaElegidaId }
+        val primero = venta?.articulos?.firstOrNull { it.clave in siguientes }
+        mutable.value = mutable.value.copy(
+            articulosSeleccionados = siguientes,
+            claveDelArticulo = primero?.clave ?: mutable.value.claveDelArticulo,
+            descripcionDelArticulo = primero?.descripcion ?: mutable.value.descripcionDelArticulo
         )
     }
 
@@ -190,6 +238,7 @@ class AbrirFolioViewModel @Inject constructor(
         val esCliente = actual.origen == OrigenDeFolio.CLIENTE
         val cliente = actual.clienteElegido
         val domicilio = actual.domicilio.takeUnless { it.estaVacio }
+        val ventaElegida = cliente?.ventas?.firstOrNull { it.ventaId == actual.ventaElegidaId }
         return AperturaDeGarantia(
             origen = actual.origen,
             descripcion = actual.descripcion.trim(),
@@ -198,8 +247,12 @@ class AbrirFolioViewModel @Inject constructor(
                 descripcion = actual.descripcionDelArticulo.trim()
             ),
             clienteId = if (esCliente) cliente?.clienteId else null,
-            ventaId = if (esCliente) cliente?.ventaId else null,
-            estadoCuenta = if (esCliente) cliente?.estadoDeCuenta else null,
+            ventaId = if (esCliente) (actual.ventaElegidaId ?: cliente?.ventaId) else null,
+            estadoCuenta = if (esCliente) {
+                ventaElegida?.estadoDeCuenta ?: cliente?.estadoDeCuenta
+            } else {
+                null
+            },
             domicilio = if (esCliente) domicilio else null,
             vigenciaHasta = AppTime.parseWireDateOrNull(actual.vigencia.trim())
         )

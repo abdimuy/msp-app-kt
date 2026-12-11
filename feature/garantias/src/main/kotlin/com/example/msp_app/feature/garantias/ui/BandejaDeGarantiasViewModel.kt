@@ -25,7 +25,8 @@ import kotlinx.coroutines.withContext
 data class BandejaUiState(
     val cargando: Boolean = true,
     val folios: List<FolioEnBandeja> = emptyList(),
-    val fallo: Boolean = false
+    val fallo: Boolean = false,
+    val sinSenal: Boolean = false
 )
 
 /**

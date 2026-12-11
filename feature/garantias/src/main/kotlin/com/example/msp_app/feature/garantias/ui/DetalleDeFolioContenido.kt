@@ -5,6 +5,7 @@ package com.example.msp_app.feature.garantias.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +63,8 @@ fun DetalleDeFolioContenido(
     onEntregar: () -> Unit,
     onRecargar: () -> Unit,
     onAtras: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReintentar: () -> Unit = onRecargar
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
@@ -82,7 +85,8 @@ fun DetalleDeFolioContenido(
             else -> CuerpoDelDetalle(
                 state = state,
                 onRecolectar = onRecolectar,
-                onEntregar = onEntregar
+                onEntregar = onEntregar,
+                onReintentar = onReintentar
             )
         }
     }
@@ -93,7 +97,8 @@ fun DetalleDeFolioContenido(
 private fun ColumnScope.CuerpoDelDetalle(
     state: DetalleDeFolioUiState,
     onRecolectar: (String) -> Unit,
-    onEntregar: () -> Unit
+    onEntregar: () -> Unit,
+    onReintentar: () -> Unit
 ) {
     val detalle = state.detalle ?: return
     Column(
@@ -103,18 +108,73 @@ private fun ColumnScope.CuerpoDelDetalle(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
     ) {
+        if (detalle.detenidos.isNotEmpty()) {
+            AvisoDetenidoConReintento(
+                titulo = TextosDeGarantias.ENVIO_DETENIDO,
+                subtitulo = detalle.detenidos.first().motivo,
+                onReintentar = onReintentar
+            )
+        }
         CabeceraDelFolio(state = state)
         detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
         Detenidos(detenidos = detalle.detenidos)
+        Articulos(
+            articulos = detalle.articulos,
+            onRecolectar = onRecolectar,
+            soloLectura = state.soloLectura
+        )
         LineaDeTiempo(eventos = detalle.eventos, imagenes = state.imagenes)
-        Articulos(articulos = detalle.articulos, onRecolectar = onRecolectar)
     }
-    if (detalle.sePuedeEntregar) {
+    if (!state.soloLectura && detalle.sePuedeEntregar) {
         MspPrimaryFieldButton(
             text = TextosDeGarantias.ENTREGAR,
             onClick = onEntregar,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun AvisoDetenidoConReintento(titulo: String, subtitulo: String, onReintentar: () -> Unit) {
+    val colors = MspTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MspTheme.shapes.tile)
+            .background(colors.statusPendingTint)
+            .padding(MspTheme.spacing.md),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+        ) {
+            Text(
+                text = titulo,
+                style = MspTheme.type.cardTitle,
+                color = colors.onSurface
+            )
+            Text(
+                text = subtitulo,
+                style = MspTheme.type.caption,
+                color = colors.onSurfaceMuted
+            )
+        }
+        Box(
+            modifier = Modifier
+                .heightIn(min = 50.dp)
+                .clip(MspTheme.shapes.chip)
+                .clickable(onClick = onReintentar)
+                .padding(horizontal = MspTheme.spacing.sm),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = TextosDeGarantias.REINTENTAR,
+                style = MspTheme.type.buttonSmall,
+                color = colors.statusPending
+            )
+        }
     }
 }
 
@@ -139,6 +199,71 @@ private fun CabeceraDelFolio(state: DetalleDeFolioUiState) {
         }
         if (detalle.detalle?.estaCerrado == true) {
             AvisoDeGarantia(texto = TextosDeGarantias.FOLIO_CERRADO)
+        }
+        BarraDeCincoPasos(pasoActual = pasoDeProgreso(detalle))
+    }
+}
+
+private val PASOS_GARANTIA = listOf(
+    TextosDeGarantias.PASO_ABIERTO,
+    TextosDeGarantias.PASO_RECOLECTADO,
+    TextosDeGarantias.PASO_EN_OFICINA,
+    TextosDeGarantias.PASO_LISTO,
+    TextosDeGarantias.PASO_ENTREGADO
+)
+
+private const val PASO_ABIERTO_IDX = 0
+private const val PASO_RECOLECTADO_IDX = 1
+private const val PASO_EN_OFICINA_IDX = 2
+private const val PASO_LISTO_IDX = 3
+private const val PASO_ENTREGADO_IDX = 4
+
+private fun pasoDeProgreso(
+    detalle: com.example.msp_app.feature.garantias.application.DetalleDelFolio
+): Int {
+    val estadoRemoto = detalle.detalle?.estado?.lowercase().orEmpty()
+    val etapasArticulos = detalle.articulos.mapNotNull { it.remoto?.etapa?.lowercase() }
+    return when {
+        estadoRemoto in setOf("cerrado", "entregado") -> PASO_ENTREGADO_IDX
+        estadoRemoto in setOf("listo_entrega", "listo", "por_entregar") -> PASO_LISTO_IDX
+        etapasArticulos.any {
+            it in setOf("en_revision", "en_taller", "con_proveedor", "en_oficina", "reparado")
+        } -> PASO_EN_OFICINA_IDX
+        estadoRemoto == "en_proceso" ||
+            etapasArticulos.any { it in setOf("en_transito", "recolectado") } ->
+            PASO_RECOLECTADO_IDX
+        else -> PASO_ABIERTO_IDX
+    }
+}
+
+@Composable
+private fun BarraDeCincoPasos(pasoActual: Int) {
+    val colors = MspTheme.colors
+    MspCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+        ) {
+            PASOS_GARANTIA.forEachIndexed { indice, etiqueta ->
+                val activo = indice <= pasoActual
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(MspTheme.shapes.chip)
+                            .background(if (activo) colors.brand else colors.surface2)
+                    )
+                    Text(
+                        text = etiqueta,
+                        style = MspTheme.type.caption,
+                        color = if (indice == pasoActual) colors.brand else colors.onSurfaceMuted
+                    )
+                }
+            }
         }
     }
 }
@@ -294,7 +419,11 @@ private fun TransicionDelEvento(evento: EventoDeGarantia) {
 
 /** Los artículos del folio, cada uno con su acción de recolección. */
 @Composable
-private fun Articulos(articulos: List<ArticuloDelFolio>, onRecolectar: (String) -> Unit) {
+private fun Articulos(
+    articulos: List<ArticuloDelFolio>,
+    onRecolectar: (String) -> Unit,
+    soloLectura: Boolean = false
+) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.ARTICULOS)
         if (articulos.isEmpty()) {
@@ -307,7 +436,8 @@ private fun Articulos(articulos: List<ArticuloDelFolio>, onRecolectar: (String) 
             articulos.forEach { articulo ->
                 FilaDeArticulo(
                     articulo = articulo,
-                    onRecolectar = onRecolectar
+                    onRecolectar = onRecolectar,
+                    soloLectura = soloLectura
                 )
             }
         }
@@ -316,7 +446,11 @@ private fun Articulos(articulos: List<ArticuloDelFolio>, onRecolectar: (String) 
 
 /** Un artículo con su clave, su descripción, su etapa y su botón de recolección. */
 @Composable
-private fun FilaDeArticulo(articulo: ArticuloDelFolio, onRecolectar: (String) -> Unit) {
+private fun FilaDeArticulo(
+    articulo: ArticuloDelFolio,
+    onRecolectar: (String) -> Unit,
+    soloLectura: Boolean = false
+) {
     val referencia = articulo.articuloRef
     MspCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -333,7 +467,7 @@ private fun FilaDeArticulo(articulo: ArticuloDelFolio, onRecolectar: (String) ->
                 valor = articulo.remoto.clave
             )
             FilaDeDato(etiqueta = TextosDeGarantias.ETAPA, valor = articulo.remoto.etapa)
-            if (referencia != null) {
+            if (!soloLectura && referencia != null) {
                 MspPrimaryFieldButton(
                     text = TextosDeGarantias.RECOLECTAR,
                     onClick = { onRecolectar(referencia) },

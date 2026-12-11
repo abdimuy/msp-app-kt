@@ -70,6 +70,16 @@ class GarantiasRemotasAdapter @Inject constructor(
         throw FalloDelServidor(fallo.code(), fallo)
     }
 
+    override suspend fun listarPorEstado(mios: Boolean, estado: String): List<FolioRemoto> = try {
+        api.listar("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$estado")
+            .items
+            .orEmpty()
+            .filter { !it.id.isNullOrBlank() }
+            .map { it.toFolioRemoto() }
+    } catch (fallo: HttpException) {
+        throw FalloDelServidor(fallo.code(), fallo)
+    }
+
     override suspend fun detalle(folioId: String): DetalleDeGarantia = try {
         api.detalle(RutasDeGarantia.resolver(RutasDeGarantia.DETALLE, folioId)).toDomain()
     } catch (fallo: HttpException) {

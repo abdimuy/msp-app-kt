@@ -2,16 +2,30 @@
 
 package com.example.msp_app.feature.garantias.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.component.PrimaryFieldButtonVariant
@@ -22,18 +36,16 @@ import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
-import com.example.msp_app.feature.garantias.ui.components.FilaDeDato
+
+private val TAMANO_MINIATURA_FOTO = 96.dp
+private val TAMANO_ICONO_UBICACION = 32.dp
+private val TAMANO_BOTON_QUITAR = 28.dp
 
 /**
- * El contenido de la recolección: puro, sin ViewModel ni Hilt.
+ * El contenido de la recolección (`app-recolectar.png`): puro, sin ViewModel ni Hilt.
  *
- * El cobrador ve la etapa actual, la acción que el catálogo declara válida, las
- * fotos que ya tomó y el GPS —opcional—. El GPS no bloquea: sin coordenadas la
- * recolección se guarda igual y acá se dice "Sin ubicación" (D5).
- *
- * La cámara no vive acá: [onTomarFoto] sólo pide un destino nuevo y el wrapper
- * de la ruta lanza el contrato `TakePicture()`. Así este composable se pinta en
- * una captura sin cámara ni permisos.
+ * Exige al menos una foto del artículo para poder guardar (D8). La ubicación es
+ * opcional y muestra su precisión cuando está disponible.
  */
 @Composable
 fun RecoleccionContenido(
@@ -51,6 +63,13 @@ fun RecoleccionContenido(
         verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
     ) {
         EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_RECOLECCION, onAtras = onAtras)
+        if (state.subtitulo.isNotBlank()) {
+            Text(
+                text = state.subtitulo,
+                style = MspTheme.type.caption,
+                color = MspTheme.colors.onSurfaceMuted
+            )
+        }
         if (state.cargando) {
             Text(
                 text = TextosDeGarantias.CARGANDO,
@@ -65,8 +84,12 @@ fun RecoleccionContenido(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
             ) {
-                FilaDeDato(etiqueta = TextosDeGarantias.ETAPA, valor = state.etapa)
-                SeccionDeAcciones(state = state, onAccion = onAccion)
+                if (state.articuloDescripcion.isNotBlank() || state.articuloClave.isNotBlank()) {
+                    TarjetaArticuloRecolectar(state = state)
+                }
+                if (state.acciones.size > 1 || state.acciones.isEmpty()) {
+                    SeccionDeAcciones(state = state, onAccion = onAccion)
+                }
                 SeccionDeFotos(
                     fotos = state.fotos,
                     onTomarFoto = onTomarFoto,
@@ -76,6 +99,11 @@ fun RecoleccionContenido(
                     ubicacion = state.ubicacion,
                     pidiendoUbicacion = state.pidiendoUbicacion,
                     onPedirUbicacion = onPedirUbicacion
+                )
+                Text(
+                    text = TextosDeGarantias.PIE_RECOLECCION,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
                 )
                 state.fallo?.let { fallo ->
                     AvisoDeGarantia(texto = TextosDeGarantias.textoDe(fallo), esError = true)
@@ -101,15 +129,30 @@ fun RecoleccionContenido(
     }
 }
 
-/**
- * La acción que el cobrador manda.
- *
- * Con catálogo, sus acciones son las únicas válidas (D2) y se pintan todas,
- * marcando la elegida. Sin catálogo —hoy `GET /v2/garantias/catalogos` no
- * existe— se ofrece el respaldo de la captura con la nota de que el servidor
- * todavía no publica la tabla. Sin ninguna de las dos, se dice que no hay
- * acciones en vez de dejar la pantalla muda.
- */
+@Composable
+private fun TarjetaArticuloRecolectar(state: RecoleccionUiState) {
+    MspCard {
+        Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
+            Text(
+                text = state.articuloDescripcion.ifBlank { state.articuloClave },
+                style = MspTheme.type.cardTitle,
+                color = MspTheme.colors.onSurface
+            )
+            val detalle = listOfNotNull(
+                state.articuloClave.takeIf { it.isNotBlank() }?.let { "Clave $it" },
+                state.falla.takeIf { it.isNotBlank() }?.let { "Falla: $it" }
+            ).joinToString(" · ")
+            if (detalle.isNotBlank()) {
+                Text(
+                    text = detalle,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SeccionDeAcciones(state: RecoleccionUiState, onAccion: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
@@ -123,9 +166,6 @@ private fun SeccionDeAcciones(state: RecoleccionUiState, onAccion: (String) -> U
                 }
             )
         } else {
-            if (state.catalogoVacio) {
-                AvisoDeGarantia(texto = TextosDeGarantias.SIN_CATALOGO)
-            }
             state.acciones.forEach { accion ->
                 BotonDeAccion(
                     accion = accion,
@@ -137,7 +177,6 @@ private fun SeccionDeAcciones(state: RecoleccionUiState, onAccion: (String) -> U
     }
 }
 
-/** Una acción del catálogo; la elegida es `Primary` y el resto `Ghost`. */
 @Composable
 private fun BotonDeAccion(accion: AccionDeGarantia, elegida: Boolean, onAccion: (String) -> Unit) {
     MspPrimaryFieldButton(
@@ -152,100 +191,139 @@ private fun BotonDeAccion(accion: AccionDeGarantia, elegida: Boolean, onAccion: 
     )
 }
 
-/** Las fotos de la evidencia: tomar una nueva y quitar las que no sirven. */
 @Composable
 private fun SeccionDeFotos(
     fotos: List<FotoDeCaptura>,
     onTomarFoto: () -> Unit,
     onQuitarFoto: (String) -> Unit
 ) {
+    val titulo = if (fotos.isEmpty()) {
+        TextosDeGarantias.FOTOS_DEL_ARTICULO
+    } else {
+        "${TextosDeGarantias.FOTOS_DEL_ARTICULO} · ${fotos.size}"
+    }
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-        EtiquetaDeSeccion(texto = TextosDeGarantias.FOTOS)
-        MspPrimaryFieldButton(
-            text = TextosDeGarantias.TOMAR_FOTO,
-            onClick = onTomarFoto,
-            modifier = Modifier.fillMaxWidth(),
-            variant = PrimaryFieldButtonVariant.Ghost
-        )
-        if (fotos.isEmpty()) {
-            Text(
-                text = TextosDeGarantias.SIN_FOTOS,
-                style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
-            )
-        } else {
-            fotos.forEach { foto ->
-                FilaDeFoto(foto = foto, onQuitar = { onQuitarFoto(foto.clave) })
+        EtiquetaDeSeccion(texto = titulo)
+        MspCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                fotos.forEach { foto ->
+                    MiniaturaDeFoto(
+                        foto = foto,
+                        onQuitar = { onQuitarFoto(foto.clave) }
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(TAMANO_MINIATURA_FOTO)
+                        .clip(MspTheme.shapes.tile)
+                        .background(MspTheme.colors.brandTint)
+                        .border(1.dp, MspTheme.colors.brand, MspTheme.shapes.tile)
+                        .clickable(onClick = onTomarFoto),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = TextosDeGarantias.TOMAR_FOTO,
+                        style = MspTheme.type.buttonSmall,
+                        color = MspTheme.colors.brand
+                    )
+                }
             }
         }
     }
 }
 
-/**
- * Una foto ya archivada.
- *
- * Se pinta el **nombre del archivo** y no una miniatura: el módulo no tiene un
- * cargador de imágenes autenticado y una foto local sin él se vería en blanco.
- * La limitación se declara en el reporte.
- */
 @Composable
-private fun FilaDeFoto(foto: FotoDeCaptura, onQuitar: () -> Unit) {
-    MspCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(MspTheme.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+private fun MiniaturaDeFoto(foto: FotoDeCaptura, onQuitar: () -> Unit) {
+    val colors = MspTheme.colors
+    Box(
+        modifier = Modifier
+            .size(TAMANO_MINIATURA_FOTO)
+            .clip(MspTheme.shapes.tile)
+            .background(colors.surface2)
+            .padding(MspTheme.spacing.xs)
+    ) {
+        Text(
+            text = foto.rutaArchivo.substringAfterLast('/'),
+            style = MspTheme.type.caption,
+            color = colors.onSurfaceMuted,
+            modifier = Modifier.align(Alignment.BottomStart)
+        )
+        Box(
+            modifier = Modifier
+                .size(TAMANO_BOTON_QUITAR)
+                .align(Alignment.TopEnd)
+                .clip(MspTheme.shapes.chip)
+                .background(colors.onSurface.copy(alpha = 0.7f))
+                .clickable(onClick = onQuitar),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = foto.rutaArchivo.substringAfterLast('/'),
-                style = MspTheme.type.listTitle,
-                color = MspTheme.colors.onSurface
-            )
-            Text(
-                text = foto.mime,
-                style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
-            )
-            MspPrimaryFieldButton(
-                text = TextosDeGarantias.QUITAR,
-                onClick = onQuitar,
-                modifier = Modifier.fillMaxWidth(),
-                variant = PrimaryFieldButtonVariant.Ghost
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = TextosDeGarantias.QUITAR,
+                tint = colors.surface
             )
         }
     }
 }
 
-/**
- * El GPS del cobrador, si lo hay.
- *
- * No bloquea —a diferencia de la entrega—: sin coordenadas la recolección se
- * guarda igual. El botón permite reintentar cuando el proveedor no contestó.
- */
 @Composable
 private fun SeccionDeUbicacion(
     ubicacion: Ubicacion?,
     pidiendoUbicacion: Boolean,
     onPedirUbicacion: () -> Unit
 ) {
+    val colors = MspTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-        EtiquetaDeSeccion(texto = TextosDeGarantias.UBICACION_DE_LA_RECOLECCION)
-        Text(
-            text = when {
-                pidiendoUbicacion -> TextosDeGarantias.ESPERANDO_UBICACION
-                ubicacion != null ->
-                    "${TextosDeGarantias.UBICACION_REGISTRADA}: " +
-                        "${ubicacion.latitud}, ${ubicacion.longitud}"
-                else -> TextosDeGarantias.SIN_UBICACION
-            },
-            style = MspTheme.type.caption,
-            color = MspTheme.colors.onSurfaceMuted
-        )
-        MspPrimaryFieldButton(
-            text = TextosDeGarantias.PEDIR_UBICACION,
-            onClick = onPedirUbicacion,
-            enabled = !pidiendoUbicacion,
-            modifier = Modifier.fillMaxWidth(),
-            variant = PrimaryFieldButtonVariant.Ghost
-        )
+        EtiquetaDeSeccion(texto = TextosDeGarantias.UBICACION_TITULO)
+        MspCard(onClick = if (pidiendoUbicacion) null else onPedirUbicacion) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(TAMANO_ICONO_UBICACION)
+                        .clip(MspTheme.shapes.chip)
+                        .background(
+                            if (ubicacion != null) colors.statusPaidTint else colors.surface2
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = if (ubicacion != null) colors.statusPaid else colors.onSurfaceMuted
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
+                    Text(
+                        text = when {
+                            pidiendoUbicacion -> TextosDeGarantias.ESPERANDO_UBICACION
+                            ubicacion != null -> TextosDeGarantias.UBICACION_LISTA
+                            else -> TextosDeGarantias.SIN_UBICACION
+                        },
+                        style = MspTheme.type.cardTitle,
+                        color = colors.onSurface
+                    )
+                    if (ubicacion != null) {
+                        val precision = ubicacion.precisionMetros?.let {
+                            "${TextosDeGarantias.PRECISION_PREFIJO} $it m"
+                        } ?: "${ubicacion.latitud}, ${ubicacion.longitud}"
+                        Text(
+                            text = precision,
+                            style = MspTheme.type.caption,
+                            color = colors.onSurfaceMuted
+                        )
+                    }
+                }
+            }
+        }
     }
 }

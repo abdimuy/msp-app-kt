@@ -190,9 +190,37 @@ class CuerposDeCapturaAdapterTest {
         assertEquals(CuerpoDeGarantia.TIPO_MULTIPART, cuerpo.tipoDeContenido)
         val datos = DatosDeEntrega.deJson(cuerpo.texto)!!
         assertEquals("2026-11-13T10:00:00Z", datos.deviceCreatedAt)
-        assertEquals(19.4326, datos.latitud, 1e-9)
-        assertEquals(-99.1332, datos.longitud, 1e-9)
+        assertEquals(19.4326, datos.latitud!!, 1e-9)
+        assertEquals(-99.1332, datos.longitud!!, 1e-9)
         assertEquals("firmas/f1.png", datos.rutaDeLaFirma)
+    }
+
+    @Test
+    fun `noEntregado serializa motivo y omite nota y gps cuando faltan`() {
+        val conTodo = json(
+            adapter.noEntregado(
+                motivo = "no_habia_nadie",
+                nota = "  regresar lunes  ",
+                deviceCreatedAt = ahora,
+                ubicacion = Ubicacion(latitud = 19.4326, longitud = -99.1332)
+            ).texto
+        )
+        assertEquals("no_habia_nadie", conTodo.get("motivo").asString)
+        assertEquals("regresar lunes", conTodo.get("nota").asString)
+        assertEquals(19.4326, conTodo.get("gps_lat").asDouble, 1e-9)
+
+        val minimo = json(
+            adapter.noEntregado(
+                motivo = "otro",
+                nota = "   ",
+                deviceCreatedAt = ahora,
+                ubicacion = null
+            ).texto
+        )
+        assertEquals("otro", minimo.get("motivo").asString)
+        assertFalse(minimo.has("nota"))
+        assertFalse(minimo.has("gps_lat"))
+        assertFalse(minimo.has("gps_lon"))
     }
 
     private fun json(texto: String): JsonObject = JsonParser.parseString(texto).asJsonObject

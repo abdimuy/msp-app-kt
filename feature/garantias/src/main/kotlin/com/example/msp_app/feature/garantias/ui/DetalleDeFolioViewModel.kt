@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -46,6 +47,7 @@ data class DetalleDeFolioUiState(
     val cargando: Boolean = true,
     val detalle: DetalleDelFolio? = null,
     val fallo: Boolean = false,
+    val soloLectura: Boolean = false,
     val imagenes: Map<String, EstadoDeImagen> = emptyMap()
 )
 
@@ -61,6 +63,7 @@ data class DetalleDeFolioUiState(
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
     private val remotas: GarantiasRemotasPort,
+    private val encolado: EncoladoDeGarantiasPort,
     savedStateHandle: SavedStateHandle,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
@@ -70,7 +73,10 @@ class DetalleDeFolioViewModel @Inject constructor(
         "DetalleDeFolioViewModel sin ${GarantiasV2Rutas.ARG_FOLIO} en el SavedStateHandle"
     }
 
-    private val mutable = MutableStateFlow(DetalleDeFolioUiState())
+    private val soloLectura: Boolean =
+        savedStateHandle.get<Boolean>(GarantiasV2Rutas.ARG_SOLO_LECTURA) ?: false
+
+    private val mutable = MutableStateFlow(DetalleDeFolioUiState(soloLectura = soloLectura))
     val state: StateFlow<DetalleDeFolioUiState> = mutable.asStateFlow()
 
     /**
@@ -95,6 +101,12 @@ class DetalleDeFolioViewModel @Inject constructor(
                 mutable.value = mutable.value.copy(cargando = false, fallo = true)
             }
         }
+    }
+
+    /** Reencola el trabajador de envíos y vuelve a leer el detalle. */
+    fun reintentar() {
+        encolado.encolar()
+        cargar()
     }
 
     @Suppress("TooGenericExceptionCaught") // una imagen caída no tumba el detalle.

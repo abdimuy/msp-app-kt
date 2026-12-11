@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,8 +21,6 @@ import androidx.navigation.navArgument
 import com.example.msp_app.core.designsystem.component.MspThemeRevealHost
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.core.designsystem.theme.rememberMspReducedMotion
-import com.example.msp_app.feature.garantias.ui.components.rememberEstadoDelPadDeFirma
-import kotlinx.coroutines.launch
 
 /**
  * La captura de garantías v2: la pantalla que `:app` registra.
@@ -75,7 +72,16 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                     RutaDeBandeja(
                         onAtras = onAtras,
                         onAbrirFolio = { nav.navigate(GarantiasV2Rutas.ABRIR) },
-                        onFolio = { folioRef -> nav.navigate(GarantiasV2Rutas.folio(folioRef)) }
+                        onFolio = { folioRef -> nav.navigate(GarantiasV2Rutas.folio(folioRef)) },
+                        onVerCerrados = { nav.navigate(GarantiasV2Rutas.HISTORIAL) }
+                    )
+                }
+                composable(GarantiasV2Rutas.HISTORIAL) {
+                    RutaDeHistorial(
+                        onAtras = { nav.popBackStack() },
+                        onFolio = { folioRef ->
+                            nav.navigate(GarantiasV2Rutas.folio(folioRef, soloLectura = true))
+                        }
                     )
                 }
                 composable(GarantiasV2Rutas.ABRIR) {
@@ -91,7 +97,11 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                 composable(
                     route = GarantiasV2Rutas.FOLIO,
                     arguments = listOf(
-                        navArgument(GarantiasV2Rutas.ARG_FOLIO) { type = NavType.StringType }
+                        navArgument(GarantiasV2Rutas.ARG_FOLIO) { type = NavType.StringType },
+                        navArgument(GarantiasV2Rutas.ARG_SOLO_LECTURA) {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        }
                     )
                 ) {
                     RutaDeDetalleDeFolio(
@@ -121,10 +131,28 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                     arguments = listOf(
                         navArgument(GarantiasV2Rutas.ARG_FOLIO) { type = NavType.StringType }
                     )
-                ) {
+                ) { entrada ->
+                    val folioRef =
+                        entrada.arguments?.getString(GarantiasV2Rutas.ARG_FOLIO).orEmpty()
                     RutaDeEntrega(
                         onAtras = { nav.popBackStack() },
-                        onGuardado = { nav.popBackStack() }
+                        onGuardado = { nav.popBackStack() },
+                        onNoSePudoEntregar = {
+                            nav.navigate(GarantiasV2Rutas.noEntregado(folioRef))
+                        }
+                    )
+                }
+                composable(
+                    route = GarantiasV2Rutas.NO_ENTREGADO,
+                    arguments = listOf(
+                        navArgument(GarantiasV2Rutas.ARG_FOLIO) { type = NavType.StringType }
+                    )
+                ) {
+                    RutaDeNoSePudoEntregar(
+                        onAtras = { nav.popBackStack() },
+                        onRegistrado = {
+                            nav.popBackStack(GarantiasV2Rutas.FOLIO, inclusive = false)
+                        }
                     )
                 }
             }
@@ -138,6 +166,7 @@ private fun RutaDeBandeja(
     onAtras: () -> Unit,
     onAbrirFolio: () -> Unit,
     onFolio: (String) -> Unit,
+    onVerCerrados: () -> Unit,
     viewModel: BandejaDeGarantiasViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -147,7 +176,25 @@ private fun RutaDeBandeja(
         onAtras = onAtras,
         onAbrirFolio = onAbrirFolio,
         onFolio = onFolio,
-        onRecargar = viewModel::cargar
+        onRecargar = viewModel::cargar,
+        onVerCerrados = onVerCerrados
+    )
+}
+
+@Composable
+private fun RutaDeHistorial(
+    onAtras: () -> Unit,
+    onFolio: (String) -> Unit,
+    viewModel: HistorialGarantiasViewModel = hiltViewModel()
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.cargar() }
+    HistorialGarantiasContenido(
+        state = state,
+        onFiltro = viewModel::elegirFiltro,
+        onFolio = onFolio,
+        onRecargar = { viewModel.cargar() },
+        onAtras = onAtras
     )
 }
 
@@ -177,7 +224,10 @@ private fun RutaDeAbrirFolio(
         onDescripcionDelArticulo = viewModel::cambiarDescripcionDelArticulo,
         onVigencia = viewModel::cambiarVigencia,
         onGuardar = viewModel::guardar,
-        onAtras = onAtras
+        onAtras = onAtras,
+        onCambiarCliente = viewModel::cambiarCliente,
+        onVenta = viewModel::elegirVenta,
+        onAlternarArticulo = viewModel::alternarArticulo
     )
 }
 
@@ -195,6 +245,7 @@ private fun RutaDeDetalleDeFolio(
         state = state,
         onRecolectar = { articuloRef -> onRecolectar(viewModel.folioRef, articuloRef) },
         onEntregar = { onEntregar(viewModel.folioRef) },
+        onReintentar = viewModel::reintentar,
         onRecargar = viewModel::cargar,
         onAtras = onAtras
     )
@@ -241,20 +292,19 @@ private fun RutaDeRecoleccion(
 }
 
 /**
- * La entrega con firma.
+ * La entrega sin firma (D7).
  *
- * El pad de la firma lo posee **esta** capa, no el ViewModel: el PNG se pide al
- * guardar y sólo entonces viaja. Al terminar, vuelve al detalle.
+ * Espera hasta 30 s por la ubicación; si no llega, permite guardar igual y
+ * ofrece "No se pudo entregar".
  */
 @Composable
 private fun RutaDeEntrega(
     onAtras: () -> Unit,
     onGuardado: () -> Unit,
+    onNoSePudoEntregar: () -> Unit,
     viewModel: EntregaViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val pad = rememberEstadoDelPadDeFirma()
-    val alcance = rememberCoroutineScope()
     val guardado = state.guardado
     if (guardado) {
         LaunchedEffect(guardado) {
@@ -264,10 +314,33 @@ private fun RutaDeEntrega(
     }
     EntregaContenido(
         state = state,
-        estadoDelPad = pad,
-        onLimpiarFirma = pad::limpiar,
         onPedirUbicacion = viewModel::pedirUbicacion,
-        onGuardar = { alcance.launch { viewModel.guardar(pad.aPng()) } },
+        onGuardar = viewModel::guardar,
+        onNoSePudoEntregar = onNoSePudoEntregar,
+        onAtras = onAtras
+    )
+}
+
+@Composable
+private fun RutaDeNoSePudoEntregar(
+    onAtras: () -> Unit,
+    onRegistrado: () -> Unit,
+    viewModel: NoSePudoEntregarViewModel = hiltViewModel()
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val registrado = state.registrado
+    if (registrado) {
+        LaunchedEffect(registrado) {
+            onRegistrado()
+            viewModel.registradoNavegado()
+        }
+    }
+    NoSePudoEntregarContenido(
+        subtitulo = viewModel.folioRef,
+        state = state,
+        onMotivo = viewModel::elegirMotivo,
+        onNota = viewModel::cambiarNota,
+        onRegistrar = viewModel::registrar,
         onAtras = onAtras
     )
 }

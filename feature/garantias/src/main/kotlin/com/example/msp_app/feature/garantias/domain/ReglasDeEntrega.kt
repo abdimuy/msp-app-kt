@@ -50,6 +50,12 @@ object ReglasDeEntrega {
     /** El tipo de la parte `firma` del multipart; fijo, nunca deducido. */
     const val MIME_DE_LA_FIRMA: String = "image/png"
 
+    /** Tiempo máximo (ms) esperando el GPS antes de permitir guardar sin ubicación (D7). */
+    const val TIMEOUT_UBICACION_MS: Long = 30_000L
+
+    /** En el flujo sin firma (D7), se puede guardar en cuanto terminó la espera de GPS. */
+    fun sePuedeEntregarSinFirma(pidiendoUbicacion: Boolean): Boolean = !pidiendoUbicacion
+
     /**
      * Todo lo que impide entregar, en el orden en que la pantalla lo muestra.
      * Lista vacía = se puede encolar.

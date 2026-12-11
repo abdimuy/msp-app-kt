@@ -4,6 +4,7 @@ import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,5 +92,18 @@ class ReglasDeEntregaTest {
     fun `el tipo de la firma es fijo y no se deduce del archivo`() {
         assertEquals("image/png", ReglasDeEntrega.MIME_DE_LA_FIRMA)
         assertEquals(ReglasDeEntrega.MIME_DE_LA_FIRMA, firmaValida.mime)
+    }
+
+    @Test
+    fun `entrega sin firma solo espera mientras se pide ubicacion`() {
+        assertFalse(ReglasDeEntrega.sePuedeEntregarSinFirma(pidiendoUbicacion = true))
+        assertTrue(ReglasDeEntrega.sePuedeEntregarSinFirma(pidiendoUbicacion = false))
+        assertEquals(30_000L, ReglasDeEntrega.TIMEOUT_UBICACION_MS)
+    }
+
+    @Test
+    fun `ubicacion conserva precision no negativa y descarta negativa`() {
+        assertEquals(9, Ubicacion.de(19.0, -99.0, precisionMetros = 9)?.precisionMetros)
+        assertNull(Ubicacion.de(19.0, -99.0, precisionMetros = -1)?.precisionMetros)
     }
 }

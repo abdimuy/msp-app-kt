@@ -5,6 +5,7 @@ import com.example.msp_app.core.database.dao.sale.SaleDao
 import com.example.msp_app.core.database.entities.SaleWithProductsEntity
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
+import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ClientesDeGarantiaPort
 import javax.inject.Inject
 
@@ -76,7 +77,22 @@ class ClientesDeGarantiaAdapter @Inject constructor(
                 EstadoDeCuenta.LIQUIDADA
             },
             calle = reciente?.CALLE.orEmpty(),
-            ciudad = reciente?.CIUDAD.orEmpty()
+            ciudad = reciente?.CIUDAD.orEmpty(),
+            ventas = ventasDelCliente
+                .sortedByDescending { it.DOCTO_CC_ID }
+                .map { venta ->
+                    VentaDeGarantia(
+                        ventaId = venta.DOCTO_CC_ID,
+                        folio = venta.FOLIO,
+                        fecha = venta.FECHA,
+                        total = venta.PRECIO_TOTAL,
+                        estadoDeCuenta = if (venta.SALDO_REST > TOLERANCIA_DE_CENTAVOS) {
+                            EstadoDeCuenta.SALDO_PENDIENTE
+                        } else {
+                            EstadoDeCuenta.LIQUIDADA
+                        }
+                    )
+                }
         )
     }
 

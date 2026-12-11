@@ -45,17 +45,16 @@ class LeerMisFolios @Inject constructor(
 
         val entradasLocales = locales.map { folio ->
             val comandos = cola.delFolio(folio.id)
+            val remoto = folio.folioId?.let { remotosPorId[it] }
             FolioEnBandeja(
                 folio = folio,
                 comandosPendientes = comandos.count { it.estado == EstadoDeComando.PENDIENTE },
                 fotosPendientes = fotosPorFolio[folio.id] ?: 0,
                 ultimoError = folio.ultimoError
                     ?: comandos.firstOrNull { it.estado == EstadoDeComando.RECHAZADO }?.ultimoError,
-                folioLegible = folio.folioId?.let {
-                    remotosPorId[it]?.folio?.takeIf(
-                        String::isNotBlank
-                    )
-                }
+                folioLegible = remoto?.folio?.takeIf(String::isNotBlank),
+                estadoRemoto = remoto?.estado?.takeIf(String::isNotBlank),
+                comandosDetenidos = comandos.count { it.estado == EstadoDeComando.DETENIDO }
             )
         }
 
@@ -82,6 +81,7 @@ class LeerMisFolios @Inject constructor(
         comandosPendientes = 0,
         fotosPendientes = 0,
         ultimoError = null,
-        folioLegible = folio.takeIf { it.isNotBlank() }
+        folioLegible = folio.takeIf { it.isNotBlank() },
+        estadoRemoto = estado.takeIf { it.isNotBlank() }
     )
 }

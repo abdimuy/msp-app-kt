@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.data.http
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
+import java.time.Instant
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartReader
@@ -120,8 +121,14 @@ class CuerpoDeGarantiaTest {
     }
 
     @Test
-    fun `un json de entrega sin firma no se puede leer`() {
-        assertNull(DatosDeEntrega.deJson("""{"device_created_at":"2026-11-13T10:00:00Z"}"""))
+    fun `un json de entrega sin firma ni ubicacion se lee con campos nulos y sin fecha falla`() {
+        val sinFirma = DatosDeEntrega.deJson("""{"device_created_at":"2026-11-13T10:00:00Z"}""")
+        assertEquals("2026-11-13T10:00:00Z", sinFirma?.deviceCreatedAt)
+        assertNull(sinFirma?.latitud)
+        assertNull(sinFirma?.longitud)
+        assertNull(sinFirma?.rutaDeLaFirma)
+
+        assertNull(DatosDeEntrega.deJson("""{}"""))
     }
 
     @Test
@@ -142,6 +149,27 @@ class CuerpoDeGarantiaTest {
         assertEquals("evidencia", foto.archivo)
         assertEquals("image/jpeg", foto.tipo)
         assertArrayEquals(bytes, foto.bytes)
+    }
+
+    @Test
+    fun `entrega sin firma arma multipart con o sin ubicacion`() {
+        val adaptador = CuerposDeCapturaAdapter()
+        val instante = Instant.parse("2026-11-13T10:00:00Z")
+
+        val cuerpoConGps = adaptador.entregaSinFirma(instante, ubicacion)
+        assertEquals(CuerpoDeGarantia.TIPO_MULTIPART, cuerpoConGps.tipoDeContenido)
+        val datosConGps = DatosDeEntrega.deJson(cuerpoConGps.texto)!!
+        val partesConGps = partes(CuerpoDeGarantia.entrega(datosConGps))
+        assertEquals(
+            listOf("device_created_at", "gps_lat", "gps_lon"),
+            partesConGps.map { it.nombre }
+        )
+
+        val cuerpoSinGps = adaptador.entregaSinFirma(instante, null)
+        assertEquals(CuerpoDeGarantia.TIPO_MULTIPART, cuerpoSinGps.tipoDeContenido)
+        val datosSinGps = DatosDeEntrega.deJson(cuerpoSinGps.texto)!!
+        val partesSinGps = partes(CuerpoDeGarantia.entrega(datosSinGps))
+        assertEquals(listOf("device_created_at"), partesSinGps.map { it.nombre })
     }
 
     /** Las partes del cuerpo, leídas por el mismo parser que usa el API. */

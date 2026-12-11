@@ -57,6 +57,15 @@ enum class FalloDeCaptura {
     /** La cámara devolvió un archivo que no es una imagen de las que el servidor acepta. */
     FOTO_NO_GUARDADA,
 
+    /** La recolección exige al menos una foto del artículo (D8). */
+    SIN_FOTOS,
+
+    /** "No se pudo entregar" requiere elegir un motivo del catálogo. */
+    SIN_MOTIVO,
+
+    /** La nota de "No se pudo entregar" supera los 500 caracteres. */
+    NOTA_MUY_LARGA,
+
     /** El PNG de la firma está vacío. */
     FIRMA_VACIA,
 

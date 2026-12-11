@@ -39,7 +39,13 @@ class UbicacionDeGarantiaAdapter @Inject constructor(
             cliente
                 .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancelacion.token)
                 .await()
-                ?.let { Ubicacion.de(it.latitude, it.longitude) }
+                ?.let {
+                    Ubicacion.de(
+                        latitud = it.latitude,
+                        longitud = it.longitude,
+                        precisionMetros = if (it.hasAccuracy()) it.accuracy.toInt() else null
+                    )
+                }
         } catch (cancelada: CancellationException) {
             throw cancelada
         } catch (_: Exception) {

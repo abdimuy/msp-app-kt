@@ -82,6 +82,7 @@ class DetalleDeFolioViewModelTest {
                 remotas = remotas
             ),
             remotas = remotas,
+            encolado = EncoladoFalso(),
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
             io = testDispatcher
         )

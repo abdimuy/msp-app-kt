@@ -20,10 +20,15 @@ data class FolioEnBandeja(
     val comandosPendientes: Int,
     val fotosPendientes: Int,
     val ultimoError: String?,
-    val folioLegible: String? = null
+    val folioLegible: String? = null,
+    val estadoRemoto: String? = null,
+    val comandosDetenidos: Int = 0
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
+
+    val tieneProblema: Boolean
+        get() = comandosDetenidos > 0 || ultimoError != null || rechazado
 
     val rechazado: Boolean
         get() = folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO

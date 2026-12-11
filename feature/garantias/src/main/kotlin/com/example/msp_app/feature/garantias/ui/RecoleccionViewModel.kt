@@ -41,6 +41,10 @@ import kotlinx.coroutines.withContext
  */
 data class RecoleccionUiState(
     val cargando: Boolean = true,
+    val subtitulo: String = "",
+    val articuloDescripcion: String = "",
+    val articuloClave: String = "",
+    val falla: String = "",
     val estadoDelFolio: String? = null,
     val etapa: String = ETAPA_INICIAL,
     val acciones: List<AccionDeGarantia> = emptyList(),
@@ -55,9 +59,9 @@ data class RecoleccionUiState(
     val falloTecnico: Boolean = false,
     val guardado: Boolean = false
 ) {
-    /** Sin acción elegida no hay etapa de destino y el servidor respondería 422. */
+    /** Exige acción elegida y al menos una foto del artículo (D8). */
     val sePuedeGuardar: Boolean
-        get() = accionElegida != null && !guardando
+        get() = accionElegida != null && fotos.isNotEmpty() && !guardando
 
     companion object {
         /**
@@ -134,8 +138,9 @@ class RecoleccionViewModel @Inject constructor(
             } catch (_: Exception) {
                 null
             }
-            val etapa = detalle?.articulos
+            val articulo = detalle?.articulos
                 ?.firstOrNull { it.articuloRef == articuloRef }
+            val etapa = articulo
                 ?.remoto?.etapa
                 ?.takeIf { it.isNotBlank() }
                 ?: RecoleccionUiState.ETAPA_INICIAL
@@ -146,8 +151,15 @@ class RecoleccionViewModel @Inject constructor(
             }
             val origen = detalle?.folio?.origen ?: OrigenDeFolio.PISO
             val acciones = AccionesDeRecoleccion.acciones(catalogoLeido, etapa, origen)
+            val folioTexto = detalle?.detalle?.folio
+                ?: detalle?.folio?.folioId
+                ?: detalle?.folio?.id.orEmpty()
             mutable.value = mutable.value.copy(
                 cargando = false,
+                subtitulo = folioTexto,
+                articuloDescripcion = articulo?.remoto?.descripcion.orEmpty(),
+                articuloClave = articulo?.remoto?.clave.orEmpty(),
+                falla = detalle?.detalle?.descripcion.orEmpty(),
                 estadoDelFolio = detalle?.detalle?.estado,
                 etapa = etapa,
                 acciones = acciones,

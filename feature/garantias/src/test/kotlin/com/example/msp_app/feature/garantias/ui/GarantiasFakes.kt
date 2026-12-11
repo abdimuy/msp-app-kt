@@ -263,6 +263,22 @@ internal class CuerposFalsos : CuerposDeComandoPort {
         tipoDeContenido = TIPO_MULTIPART
     )
 
+    override fun entregaSinFirma(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando =
+        CuerpoDeComando(
+            texto = """{"entrega":true,"conUbicacion":${ubicacion != null}}""",
+            tipoDeContenido = TIPO_JSON
+        )
+
+    override fun noEntregado(
+        motivo: String,
+        nota: String?,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion?
+    ): CuerpoDeComando = CuerpoDeComando(
+        texto = """{"motivo":"$motivo","nota":"${nota.orEmpty()}"}""",
+        tipoDeContenido = TIPO_JSON
+    )
+
     private companion object {
         const val TIPO_JSON = "application/json"
         const val TIPO_MULTIPART = "multipart/form-data; boundary=msp-garantias-v2-7d3f1a"

@@ -59,7 +59,11 @@ internal class CuerposDeLaCola @Inject constructor(
 
     private suspend fun cuerpoDeEntrega(texto: String): CuerpoDelComando {
         val datos = DatosDeEntrega.deJson(texto) ?: return CuerpoDelComando.SinCuerpo
-        val firma = archivos.leer(datos.rutaDeLaFirma) ?: return CuerpoDelComando.FirmaIlegible
+        val rutaFirma = datos.rutaDeLaFirma
+        if (rutaFirma.isNullOrBlank()) {
+            return CuerpoDelComando.Listo(CuerpoDeGarantia.entrega(datos, firma = null))
+        }
+        val firma = archivos.leer(rutaFirma) ?: return CuerpoDelComando.FirmaIlegible
         return CuerpoDelComando.Listo(CuerpoDeGarantia.entrega(datos, firma))
     }
 

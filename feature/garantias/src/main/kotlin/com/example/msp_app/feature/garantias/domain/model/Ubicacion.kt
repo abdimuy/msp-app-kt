@@ -17,7 +17,8 @@ package com.example.msp_app.feature.garantias.domain.model
  */
 data class Ubicacion(
     val latitud: Double,
-    val longitud: Double
+    val longitud: Double,
+    val precisionMetros: Int? = null
 ) {
     init {
         require(latitud.isFinite() && latitud in RANGO_LATITUD) {
@@ -38,10 +39,11 @@ data class Ubicacion(
          * valor inválido se descarta en el teléfono, no se manda para que el
          * servidor lo rechace.
          */
-        fun de(latitud: Double?, longitud: Double?): Ubicacion? {
+        fun de(latitud: Double?, longitud: Double?, precisionMetros: Int? = null): Ubicacion? {
             if (latitud == null || longitud == null) return null
             if (!latitud.isFinite() || !longitud.isFinite()) return null
-            return runCatching { Ubicacion(latitud, longitud) }.getOrNull()
+            val precision = precisionMetros?.takeIf { it >= 0 }
+            return runCatching { Ubicacion(latitud, longitud, precision) }.getOrNull()
         }
     }
 }

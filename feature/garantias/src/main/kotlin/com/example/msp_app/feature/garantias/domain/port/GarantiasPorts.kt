@@ -240,6 +240,10 @@ interface GarantiasRemotasPort {
     /** Los folios del servidor para completar la bandeja de "mis folios". */
     suspend fun listar(): List<FolioRemoto>
 
+    /** Los folios del servidor filtrados por usuario (`mios`) y `estado`. */
+    suspend fun listarPorEstado(mios: Boolean, estado: String): List<FolioRemoto> =
+        listar().filter { it.estado.equals(estado, ignoreCase = true) }
+
     /** El folio completo, con eventos e imágenes, tal como lo devuelve el API. */
     suspend fun detalle(folioId: String): DetalleDeGarantia
 
