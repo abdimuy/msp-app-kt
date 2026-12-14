@@ -13,6 +13,7 @@ import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeFoto
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
@@ -1122,6 +1123,11 @@ private class RemotasFalsas(
     }
 
     override suspend fun listar(): List<FolioRemoto> = emptyList()
+
+    override suspend fun listarPorEstado(
+        mios: Boolean,
+        estado: EstadoTerminalDeFolio
+    ): List<FolioRemoto> = emptyList()
 
     override suspend fun detalle(folioId: String): DetalleDeGarantia {
         if (fallo == FalloDeRed.AL_DETALLE) throw IOException("sin señal")

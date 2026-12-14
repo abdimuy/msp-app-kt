@@ -7,6 +7,7 @@ import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
@@ -240,9 +241,8 @@ interface GarantiasRemotasPort {
     /** Los folios del servidor para completar la bandeja de "mis folios". */
     suspend fun listar(): List<FolioRemoto>
 
-    /** Los folios del servidor filtrados por usuario (`mios`) y `estado`. */
-    suspend fun listarPorEstado(mios: Boolean, estado: String): List<FolioRemoto> =
-        listar().filter { it.estado.equals(estado, ignoreCase = true) }
+    /** Los folios del servidor filtrados por usuario (`mios`) y estado terminado. */
+    suspend fun listarPorEstado(mios: Boolean, estado: EstadoTerminalDeFolio): List<FolioRemoto>
 
     /** El folio completo, con eventos e imágenes, tal como lo devuelve el API. */
     suspend fun detalle(folioId: String): DetalleDeGarantia

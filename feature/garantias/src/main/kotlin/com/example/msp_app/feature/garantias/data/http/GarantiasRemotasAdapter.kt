@@ -4,6 +4,7 @@ import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
@@ -70,8 +71,12 @@ class GarantiasRemotasAdapter @Inject constructor(
         throw FalloDelServidor(fallo.code(), fallo)
     }
 
-    override suspend fun listarPorEstado(mios: Boolean, estado: String): List<FolioRemoto> = try {
-        api.listar("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$estado")
+    override suspend fun listarPorEstado(
+        mios: Boolean,
+        estado: EstadoTerminalDeFolio
+    ): List<FolioRemoto> = try {
+        val literal = EstadosDeFolioDelServidor.de(estado)
+        api.listar("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$literal")
             .items
             .orEmpty()
             .filter { !it.id.isNullOrBlank() }
