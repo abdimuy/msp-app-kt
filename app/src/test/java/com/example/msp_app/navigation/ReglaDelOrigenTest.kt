@@ -454,6 +454,28 @@ class ReglaDelOrigenTest {
         assertEquals(UbicacionRutas.LUGARES, ruta())
     }
 
+    /**
+     * **La ficha de la venta entra a garantías v2 con cliente y venta, o con
+     * el folio abierto.** Las dos rutas resuelven al único destino que `:app`
+     * registra; lo que hay adentro lo decide `:feature:garantias`.
+     */
+    @Test
+    fun `desde la ficha de la venta se llega a garantias v2`() {
+        nav.navigate(GarantiasV2Rutas.entradaAbrirDesdeVenta(24037, 118233))
+        assertEquals(GarantiasV2Rutas.ENTRADA, ruta())
+        assertEquals(
+            118233,
+            nav.currentBackStackEntry?.arguments?.getInt(GarantiasV2Rutas.ARG_VENTA)
+        )
+
+        nav.navigate(GarantiasV2Rutas.entradaVerFolio("8d0c6f0e-3b0a-4a77-9a55-2a8f5c1d7e10"))
+        assertEquals(GarantiasV2Rutas.ENTRADA, ruta())
+        assertEquals(
+            "8d0c6f0e-3b0a-4a77-9a55-2a8f5c1d7e10",
+            nav.currentBackStackEntry?.arguments?.getString(GarantiasV2Rutas.ARG_FOLIO_ID)
+        )
+    }
+
     // -----------------------------------------------------------------------
     // Ninguna ruta huérfana
     // -----------------------------------------------------------------------
@@ -485,12 +507,10 @@ class ReglaDelOrigenTest {
             UbicacionRutas.LUGARES,
             Screen.Forgiveness.route,
             // La captura de garantías v2 se registra sólo en devlocal
-            // (`BuildConfig.GARANTIAS_V2`) y todavía no tiene punto de entrada:
-            // la entrada GARANTIAS del menú sigue yendo al sistema legado, que
-            // es una decisión aparte del brief. Entra a esta lista el día que
-            // se registra, no el día que alguien navegue a ella — igual que el
-            // ticket de pago, que lleva estacionado desde la Task 20.
-            GarantiasV2Rutas.INICIO
+            // (`BuildConfig.GARANTIAS_V2`). Se entra desde la ficha de la
+            // venta ("Garantía" / "Ver folio"); la entrada GARANTIAS del menú
+            // sigue yendo al sistema legado, que es una decisión aparte.
+            GarantiasV2Rutas.ENTRADA
         ) + legados
         assertEquals(esperadas, registradas)
     }
