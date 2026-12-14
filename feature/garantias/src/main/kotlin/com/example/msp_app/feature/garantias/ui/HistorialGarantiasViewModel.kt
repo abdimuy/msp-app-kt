@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Los dos filtros del historial "Ver entregados y cerrados". */
-enum class FiltroHistorial(val estadoApi: String) {
+enum class FiltroHistorial(val wireValue: String) {
     ENTREGADOS("entregado"),
     CERRADOS("cerrado")
 }
@@ -45,7 +45,7 @@ class HistorialGarantiasViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val items = withContext(io) {
-                    remotas.listarPorEstado(mios = true, estado = filtro.estadoApi)
+                    remotas.listarPorEstado(mios = true, estado = filtro.wireValue)
                 }
                 mutable.value = mutable.value.copy(cargando = false, folios = items)
             } catch (cancelada: CancellationException) {
