@@ -2,8 +2,8 @@ package com.example.msp_app.feature.garantias.ui
 
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.FalloDeCaptura
+import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.domain.BloqueoDeEntrega
-import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
@@ -73,22 +73,18 @@ internal object TextosDeGarantias {
     const val NOMBRE_DEL_CLIENTE: String = "Nombre del cliente"
     const val SIN_CLIENTES: String = "Sin coincidencias"
     const val CLIENTE_ELEGIDO: String = "Cliente elegido"
-    const val SIN_VENTA: String = "Sin venta ligada"
-    const val ESTADO_DE_CUENTA: String = "Estado de cuenta"
-    const val CUENTA_LIQUIDADA: String = "Liquidada"
-    const val CUENTA_CON_SALDO: String = "Con saldo"
-    const val DOMICILIO: String = "Domicilio"
+    const val SIN_VENTAS: String = "Sin ventas"
+    const val CARGANDO_VENTAS: String = "Cargando ventas"
     const val CALLE: String = "Calle"
-    const val NUMERO: String = "Número"
-    const val COLONIA: String = "Colonia"
-    const val LOCALIDAD: String = "Localidad"
-    const val CIUDAD: String = "Ciudad"
-    const val CODIGO_POSTAL: String = "Código postal"
+    const val VER_FOLIO: String = "Ver folio"
+    const val GARANTIA: String = "Garantía"
+    const val VENTA_CON_GARANTIA_ABIERTA: String = "La venta ya tiene abierta la garantía"
+    const val VIGENTE_HASTA: String = "Garantía vigente hasta"
+    const val VENCIDA_EL: String = "Garantía vencida el"
     const val DESCRIPCION_DEL_FOLIO: String = "¿Qué le pasó?"
     const val DESCRIPCION_DEL_FOLIO_MARCADOR: String = "Falla reportada por el cliente"
     const val CLAVE_DEL_ARTICULO: String = "Clave del artículo"
     const val DESCRIPCION_DEL_ARTICULO: String = "Descripción del artículo"
-    const val VIGENCIA: String = "Vigencia (AAAA-MM-DD)"
     const val GUARDAR_FOLIO: String = "Abrir folio"
     const val GUARDANDO: String = "Guardando folio"
     const val PRIMER_ARTICULO: String = "Primer artículo"
@@ -182,12 +178,6 @@ internal object TextosDeGarantias {
         EstadoLocalDeFolio.RECHAZADO -> FOLIO_RECHAZADO
     }
 
-    /** El estado de cuenta del cliente. */
-    fun textoDe(estado: EstadoDeCuenta): String = when (estado) {
-        EstadoDeCuenta.LIQUIDADA -> CUENTA_LIQUIDADA
-        EstadoDeCuenta.SALDO_PENDIENTE -> CUENTA_CON_SALDO
-    }
-
     /** El aviso de la cabecera del detalle cuando el folio no está completo. */
     fun textoDe(estado: EstadoDeLaLectura): String = when (estado) {
         EstadoDeLaLectura.DISPONIBLE -> ""
@@ -231,7 +221,9 @@ internal object TextosDeGarantias {
         FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA -> "Clave demasiado larga"
         FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO -> "Falta describir el artículo"
         FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA -> "Descripción del artículo larga"
-        FalloDeCaptura.SIN_DATOS_DEL_CLIENTE -> "Faltan datos del cliente"
+        FalloDeCaptura.SIN_DATOS_DEL_CLIENTE -> "Elige cliente y venta"
+        FalloDeCaptura.SIN_ARTICULOS -> "Elige al menos un artículo"
+        FalloDeCaptura.SIN_CALLE -> "Falta la calle"
         FalloDeCaptura.FOLIO_DESCONOCIDO -> FOLIO_DESCONOCIDO
         FalloDeCaptura.FOLIO_RECHAZADO -> FOLIO_RECHAZADO
         FalloDeCaptura.SIN_ACCION -> SIN_ACCIONES
@@ -244,6 +236,14 @@ internal object TextosDeGarantias {
         FalloDeCaptura.SIN_FOTOS -> "Falta una foto"
         FalloDeCaptura.SIN_MOTIVO -> "Elige un motivo"
         FalloDeCaptura.NOTA_MUY_LARGA -> "Nota demasiado larga"
+    }
+
+    /** Por qué no se pudieron leer las ventas del cliente. */
+    fun textoDe(fallo: FalloDeVentas): String = when (fallo) {
+        FalloDeVentas.SIN_SENAL -> "Sin señal para leer las ventas"
+        FalloDeVentas.SIN_PERMISO -> SIN_PERMISO
+        FalloDeVentas.CLIENTE_NO_ENCONTRADO -> "Cliente no encontrado"
+        FalloDeVentas.OTRO -> "No se pudieron leer las ventas"
     }
 
     /** Por qué todavía no se puede entregar. */

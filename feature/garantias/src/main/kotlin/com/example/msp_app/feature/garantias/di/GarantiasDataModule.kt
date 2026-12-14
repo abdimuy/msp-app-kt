@@ -20,6 +20,7 @@ import com.example.msp_app.feature.garantias.data.files.CamaraDeGarantiaAdapter
 import com.example.msp_app.feature.garantias.data.files.FirmaDeConformidadAdapter
 import com.example.msp_app.feature.garantias.data.http.CuerposDeCapturaAdapter
 import com.example.msp_app.feature.garantias.data.http.GarantiasRemotasAdapter
+import com.example.msp_app.feature.garantias.data.http.VentasDelClienteAdapter
 import com.example.msp_app.feature.garantias.data.queue.ProcesadorDeLaCola
 import com.example.msp_app.feature.garantias.data.ubicacion.UbicacionDeGarantiaAdapter
 import com.example.msp_app.feature.garantias.domain.port.AperturasDeFolioPort
@@ -38,6 +39,7 @@ import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
 import com.example.msp_app.feature.garantias.domain.port.ProcesadorDeGarantias
 import com.example.msp_app.feature.garantias.domain.port.ResolucionDeReferenciasPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.VentasDelClientePort
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -174,4 +176,7 @@ internal abstract class GarantiasBindingsModule {
 
     @Binds
     abstract fun clientes(impl: ClientesDeGarantiaAdapter): ClientesDeGarantiaPort
+
+    @Binds
+    abstract fun ventasDelCliente(impl: VentasDelClienteAdapter): VentasDelClientePort
 }

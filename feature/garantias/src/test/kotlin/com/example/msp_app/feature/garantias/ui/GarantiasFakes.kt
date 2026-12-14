@@ -107,18 +107,26 @@ internal class AperturasFalsas : AperturasDeFolioPort {
     /** Una base que no abre al escribir: la transacción entera se revierte. */
     var falla = false
 
-    override suspend fun guardar(folio: FolioSeguido, abrir: ComandoNuevo, articulo: ComandoNuevo) {
+    override suspend fun guardar(
+        folio: FolioSeguido,
+        abrir: ComandoNuevo,
+        articulos: List<ComandoNuevo>
+    ) {
         check(!falla) { "la base no abre" }
-        guardadas += AperturaGuardada(folio = folio, abrir = abrir, articulo = articulo)
+        guardadas += AperturaGuardada(folio = folio, abrir = abrir, articulos = articulos)
     }
 }
 
-/** Las tres piezas que el alta escribe, para afirmar sobre ellas en bloque. */
+/** Las piezas que el alta escribe, para afirmar sobre ellas en bloque. */
 internal data class AperturaGuardada(
     val folio: FolioSeguido,
     val abrir: ComandoNuevo,
+    val articulos: List<ComandoNuevo>
+) {
+    /** El único artículo de un folio de piso. */
     val articulo: ComandoNuevo
-)
+        get() = articulos.single()
+}
 
 /** La cola de comandos: siembra filas para leer y registra lo que se encola. */
 internal class ColaFalsa(

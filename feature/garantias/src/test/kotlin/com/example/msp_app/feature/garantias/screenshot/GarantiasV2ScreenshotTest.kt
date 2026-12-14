@@ -7,14 +7,10 @@ import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
-import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.application.FolioEnBandeja
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
-import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
-import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
-import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
@@ -23,8 +19,6 @@ import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
-import com.example.msp_app.feature.garantias.ui.AbrirFolioContenido
-import com.example.msp_app.feature.garantias.ui.AbrirFolioUiState
 import com.example.msp_app.feature.garantias.ui.BandejaDeGarantiasContenido
 import com.example.msp_app.feature.garantias.ui.BandejaUiState
 import com.example.msp_app.feature.garantias.ui.DetalleDeFolioContenido
@@ -68,15 +62,6 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
         abiertoEn = instante,
         actualizadoEn = instante,
         ultimoError = "Sin permiso"
-    )
-
-    private val cliente = ClienteDeGarantia(
-        clienteId = 7,
-        nombre = "Juan Pérez",
-        ventaId = 21,
-        estadoDeCuenta = EstadoDeCuenta.LIQUIDADA,
-        calle = "Av. Reforma",
-        ciudad = "CDMX"
     )
 
     private val foto = FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg")
@@ -226,73 +211,6 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
             onAbrirFolio = {},
             onFolio = {},
             onRecargar = {}
-        )
-    }
-
-    @Test
-    fun `abrir folio origen piso en toda la matriz`() = matrizDe("garantias_abrir_piso") {
-        AbrirFolioContenido(
-            state = AbrirFolioUiState(origen = OrigenDeFolio.PISO),
-            onOrigen = {},
-            onBusqueda = {},
-            onCliente = {},
-            onDomicilio = { _, _ -> },
-            onDescripcion = {},
-            onClave = {},
-            onDescripcionDelArticulo = {},
-            onVigencia = {},
-            onGuardar = {},
-            onAtras = {}
-        )
-    }
-
-    @Test
-    fun `abrir folio origen cliente light normal`() = capture(
-        name = "garantias_abrir_cliente_light_1_0",
-        dark = false,
-        nivel = FontSizeLevel.NORMAL
-    ) {
-        AbrirFolioContenido(
-            state = AbrirFolioUiState(
-                origen = OrigenDeFolio.CLIENTE,
-                clienteElegido = cliente,
-                busquedaDeCliente = "Juan",
-                domicilio = DomicilioDeGarantia(calle = "Av. Reforma", ciudad = "CDMX")
-            ),
-            onOrigen = {},
-            onBusqueda = {},
-            onCliente = {},
-            onDomicilio = { _, _ -> },
-            onDescripcion = {},
-            onClave = {},
-            onDescripcionDelArticulo = {},
-            onVigencia = {},
-            onGuardar = {},
-            onAtras = {}
-        )
-    }
-
-    @Test
-    fun `abrir folio con fallo light normal`() = capture(
-        name = "garantias_abrir_fallo_light_1_0",
-        dark = false,
-        nivel = FontSizeLevel.NORMAL
-    ) {
-        AbrirFolioContenido(
-            state = AbrirFolioUiState(
-                origen = OrigenDeFolio.PISO,
-                fallo = FalloDeCaptura.SIN_DESCRIPCION
-            ),
-            onOrigen = {},
-            onBusqueda = {},
-            onCliente = {},
-            onDomicilio = { _, _ -> },
-            onDescripcion = {},
-            onClave = {},
-            onDescripcionDelArticulo = {},
-            onVigencia = {},
-            onGuardar = {},
-            onAtras = {}
         )
     }
 

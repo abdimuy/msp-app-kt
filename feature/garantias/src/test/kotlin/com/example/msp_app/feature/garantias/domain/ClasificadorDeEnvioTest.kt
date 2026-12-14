@@ -95,6 +95,32 @@ class ClasificadorDeEnvioTest {
     }
 
     @Test
+    fun `el 409 de venta con garantia abierta se rechaza con el mensaje del servidor`() {
+        val decision = clasificar(
+            Respuesta(
+                status = 409,
+                codigo = ClasificadorDeEnvio.VENTA_CON_GARANTIA_ABIERTA,
+                detalle = "la venta ya tiene abierta la garantía GA-002781"
+            )
+        )
+        assertEquals(
+            DecisionDeEnvio.Rechazado("La venta ya tiene abierta la garantía GA-002781"),
+            decision
+        )
+    }
+
+    @Test
+    fun `el 409 de venta con garantia abierta sin detalle se rechaza con texto propio`() {
+        val decision = clasificar(
+            Respuesta(status = 409, codigo = ClasificadorDeEnvio.VENTA_CON_GARANTIA_ABIERTA)
+        )
+        assertEquals(
+            DecisionDeEnvio.Rechazado("La venta ya tiene una garantía abierta"),
+            decision
+        )
+    }
+
+    @Test
     fun `cualquier otro 409 se reintenta`() {
         val decision = clasificar(
             Respuesta(

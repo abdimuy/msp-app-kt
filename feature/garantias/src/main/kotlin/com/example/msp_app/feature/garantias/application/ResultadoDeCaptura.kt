@@ -36,8 +36,17 @@ enum class FalloDeCaptura {
      */
     DESCRIPCION_DEL_ARTICULO_MUY_LARGA,
 
-    /** Un folio de cliente sin cliente, venta, estado de cuenta o domicilio. */
+    /** Un folio de cliente sin cliente o sin venta. */
     SIN_DATOS_DEL_CLIENTE,
+
+    /** No se eligió ningún artículo de la venta. */
+    SIN_ARTICULOS,
+
+    /**
+     * El cliente no tiene calle en Microsip y el cobrador no la escribió
+     * (`warranty_address_required`).
+     */
+    SIN_CALLE,
 
     /** El folio local ya no está: se borró o nunca existió en este teléfono. */
     FOLIO_DESCONOCIDO,

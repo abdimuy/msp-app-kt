@@ -1,30 +1,18 @@
 package com.example.msp_app.feature.garantias.domain.model
 
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
-import java.time.LocalDate
 
 /**
- * El estado de cuenta del cliente al abrir un folio de origen
- * [OrigenDeFolio.CLIENTE].
- *
- * Los dos literales son los que acepta `POST /v2/garantias`
- * (`estado_cuenta`). En un folio de piso no aplica: mandarlo es 422
- * (`warranty_account_state_not_allowed`).
- */
-enum class EstadoDeCuenta(val wireValue: String) {
-    LIQUIDADA("liquidada"),
-    SALDO_PENDIENTE("saldo_pendiente")
-}
-
-/**
- * El artículo con el que nace el folio. Se manda en el **segundo** comando de
- * la misma cola, después de que `abrir` devuelva el `id` del servidor (D4).
+ * Un artículo del folio. Cada uno se manda en su **propio** comando
+ * `agregar_articulo` de la misma cola, después de que `abrir` devuelva el `id`
+ * del servidor (D4).
  *
  * [clave] es la clave o identificador físico del artículo (máximo 50
  * caracteres en el contrato del servidor, `maxLength:"50"`); [articuloId] es el
- * id de Microsip cuando el teléfono lo conoce. La descripción es obligatoria
- * para el servidor (`warranty_article_description_required`) y admite hasta 500
- * caracteres.
+ * id de Microsip cuando el artículo sale de una venta. La descripción es
+ * obligatoria para el servidor (`warranty_article_description_required`) y
+ * admite hasta 500 caracteres. Un artículo de piso exige clave; uno de una
+ * venta puede no tenerla, porque Microsip no siempre la registra.
  */
 data class ArticuloNuevo(
     val clave: String,
@@ -35,28 +23,29 @@ data class ArticuloNuevo(
 /**
  * Lo que el cobrador capturó para abrir un folio.
  *
- * Un folio de [OrigenDeFolio.PISO] no lleva cliente, venta, estado de cuenta
- * ni domicilio; uno de [OrigenDeFolio.CLIENTE] los exige. El teléfono copia el
- * domicilio del cliente que ya tiene y **nunca** manda el GPS del cobrador como
- * si fuera la casa del cliente (D5).
+ * Un folio de [OrigenDeFolio.PISO] no lleva cliente ni venta. Uno de
+ * [OrigenDeFolio.CLIENTE] sólo manda `cliente_id` y `venta_id`: el servidor
+ * toma de la venta el estado de cuenta, la vigencia y el domicilio, e ignora
+ * esos campos si el teléfono los manda. La única excepción es [calle]: viaja
+ * sólo cuando el cliente no tiene calle en Microsip
+ * ([ClienteConVentas.requiereCalle]). El teléfono **nunca** manda el GPS del
+ * cobrador como si fuera la ubicación del cliente (D5).
  *
- * El folio y el primer artículo se encolan como **dos comandos** de la misma
- * cola: el segundo espera al `id` del primero (D4).
+ * El folio y cada artículo se encolan como comandos de la misma cola: los
+ * artículos esperan al `id` del folio (D4).
  */
 data class AperturaDeGarantia(
     val origen: OrigenDeFolio,
     val descripcion: String,
-    val primerArticulo: ArticuloNuevo,
+    val articulos: List<ArticuloNuevo>,
     val clienteId: Int? = null,
     val ventaId: Int? = null,
-    val estadoCuenta: EstadoDeCuenta? = null,
-    val domicilio: DomicilioDeGarantia? = null,
-    val vigenciaHasta: LocalDate? = null
+    val requiereCalle: Boolean = false,
+    val calle: String? = null
 ) {
-    /** Un folio de cliente sin sus datos no se puede encolar. */
+    /** Un folio de cliente sin cliente o sin venta no se puede encolar. */
     val datosDeClienteCompletos: Boolean
-        get() = origen == OrigenDeFolio.PISO ||
-            (clienteId != null && ventaId != null && estadoCuenta != null && domicilio != null)
+        get() = origen == OrigenDeFolio.PISO || (clienteId != null && ventaId != null)
 }
 
 /**

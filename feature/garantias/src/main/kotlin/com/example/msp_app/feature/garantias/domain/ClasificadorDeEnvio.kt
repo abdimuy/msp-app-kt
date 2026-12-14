@@ -1,5 +1,7 @@
 package com.example.msp_app.feature.garantias.domain
 
+import com.example.msp_app.core.common.time.BUSINESS_LOCALE
+
 /**
  * Lo que devolvió un intento de mandar un comando o una foto.
  *
@@ -88,7 +90,14 @@ object ClasificadorDeEnvio {
     /** La clave pertenece a otro folio: no se reintenta. */
     const val CLAVE_DE_OTRO_FOLIO: String = "warranty_idempotency_key_other_folio"
 
+    /**
+     * La venta ya tiene un folio que no está cerrado ni cancelado: el servidor
+     * no abre otro. Reintentar con los mismos bytes daría 409 para siempre.
+     */
+    const val VENTA_CON_GARANTIA_ABIERTA: String = "warranty_sale_has_open_folio"
+
     private const val SIN_PERMISO = "Sin permiso"
+    private const val RECHAZO_DE_VENTA_CON_GARANTIA = "La venta ya tiene una garantía abierta"
     private const val RECHAZO_GENERICO = "El servidor rechazó el envío"
     private const val RECHAZO_DE_CLAVE = "La clave ya se usó con otro contenido"
 
@@ -117,6 +126,13 @@ object ClasificadorDeEnvio {
         }
 
     /**
+     * El `detail` del servidor llega en minúscula ("la venta ya tiene abierta
+     * la garantía GA-002781"); el cobrador lo lee como aviso.
+     */
+    private fun String.conMayusculaInicial(): String =
+        replaceFirstChar { if (it.isLowerCase()) it.titlecase(BUSINESS_LOCALE) else it.toString() }
+
+    /**
      * El 409 sólo se rechaza cuando el código lo delata. Cualquier otro 409 es
      * la carrera de la clave duplicada (`warranty_idempotency_key_duplicate`),
      * que sí se resuelve reintentando: el servidor ya tiene el comando y la
@@ -126,6 +142,9 @@ object ClasificadorDeEnvio {
         when (respuesta.codigo) {
             CLAVE_CON_OTRO_CONTENIDO,
             CLAVE_DE_OTRO_FOLIO -> DecisionDeEnvio.Rechazado(respuesta.detalle ?: RECHAZO_DE_CLAVE)
+            VENTA_CON_GARANTIA_ABIERTA -> DecisionDeEnvio.Rechazado(
+                respuesta.detalle?.conMayusculaInicial() ?: RECHAZO_DE_VENTA_CON_GARANTIA
+            )
             else -> DecisionDeEnvio.Reintentar
         }
 }

@@ -3,11 +3,11 @@ package com.example.msp_app.feature.garantias.domain.port
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
 
 /**
- * El padrón de clientes que el teléfono ya sincronizó.
+ * El padrón de clientes que el teléfono ya sincronizó, para encontrar al
+ * cliente por nombre.
  *
- * Es un puerto y no una consulta directa a `ClienteDao` porque `application`
- * no conoce Room y porque la búsqueda combina dos tablas (cliente y venta) para
- * decidir el estado de cuenta. El adaptador vive en `data/clientes`.
+ * Sólo busca. Las ventas del cliente, con su estado de cuenta y su vigencia,
+ * vienen del servidor por [VentasDelClientePort]; el teléfono no las calcula.
  */
 interface ClientesDeGarantiaPort {
 

@@ -19,9 +19,10 @@ import javax.inject.Inject
  *
  * 1. La fila de "mis folios", que la bandeja muestra como "Pendiente de envío".
  * 2. El comando `abrir_folio`, que el trabajador enviará primero.
- * 3. El comando `agregar_articulo`, que espera la referencia local del folio.
+ * 3. Un comando `agregar_articulo` por artículo, en el orden elegido; cada uno
+ *    espera la referencia local del folio.
  *
- * Si cualquiera de las tres escrituras falla, Room revierte las otras dos. Antes
+ * Si cualquiera de las escrituras falla, Room revierte las demás. Antes
  * eran tres transacciones separadas: una muerte del proceso entre la primera y
  * la segunda dejaba un folio visible sin comando, o un `abrir` sin su artículo,
  * y el cobrador veía un folio que nunca iba a llegar al servidor.
@@ -39,12 +40,16 @@ class RoomAperturasDeFolioAdapter @Inject constructor(
     @GarantiasReloj private val reloj: AppClock
 ) : AperturasDeFolioPort {
 
-    override suspend fun guardar(folio: FolioSeguido, abrir: ComandoNuevo, articulo: ComandoNuevo) {
+    override suspend fun guardar(
+        folio: FolioSeguido,
+        abrir: ComandoNuevo,
+        articulos: List<ComandoNuevo>
+    ) {
         db.withTransaction {
             val ahora = AppTime.toWireFormat(reloj.now())
             folios.guardarSiFalta(folio.aEntidad())
             comandos.insertar(abrir.aEntidad(ahora))
-            comandos.insertar(articulo.aEntidad(ahora))
+            articulos.forEach { comandos.insertar(it.aEntidad(ahora)) }
         }
     }
 }

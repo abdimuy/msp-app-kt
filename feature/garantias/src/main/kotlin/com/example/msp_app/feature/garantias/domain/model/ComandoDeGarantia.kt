@@ -72,6 +72,9 @@ object RutasDeGarantia {
     const val IMAGENES: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes"
     const val IMAGEN: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes/$IMAGEN_PARAM"
 
+    /** Las ventas del cliente para abrir un folio desde una venta (lectura, no comando). */
+    fun ventasDelCliente(clienteId: Int): String = "v2/garantias/clientes/$clienteId/ventas"
+
     /**
      * Completa [plantilla] con los ids que ya conoce el servidor.
      *
