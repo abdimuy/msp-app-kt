@@ -6,9 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.application.ReintentarFolio
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
-import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -63,7 +63,7 @@ data class DetalleDeFolioUiState(
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
     private val remotas: GarantiasRemotasPort,
-    private val encolado: EncoladoDeGarantiasPort,
+    private val reintentarFolio: ReintentarFolio,
     savedStateHandle: SavedStateHandle,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
@@ -103,10 +103,12 @@ class DetalleDeFolioViewModel @Inject constructor(
         }
     }
 
-    /** Reencola el trabajador de envíos y vuelve a leer el detalle. */
+    /** Devuelve a la cola lo detenido o rechazado del folio y vuelve a leer el detalle. */
     fun reintentar() {
-        encolado.encolar()
-        cargar()
+        viewModelScope.launch {
+            runCatching { withContext(io) { reintentarFolio.ejecutar(folioRef) } }
+            cargar()
+        }
     }
 
     @Suppress("TooGenericExceptionCaught") // una imagen caída no tumba el detalle.

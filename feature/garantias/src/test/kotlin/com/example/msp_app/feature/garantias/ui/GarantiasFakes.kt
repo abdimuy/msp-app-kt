@@ -40,6 +40,7 @@ import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
+import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import java.io.IOException
 import java.time.Instant
@@ -304,6 +305,19 @@ internal class EncoladoFalso : EncoladoDeGarantiasPort {
 
     override fun encolar() {
         veces++
+    }
+}
+
+/** El reintento del folio: registra qué folio se pidió y en qué orden. */
+internal class ReintentoFalso(
+    private val bitacora: MutableList<String> = mutableListOf()
+) : ReintentoDeFolioPort {
+
+    val pedidos: List<String> get() = bitacora
+
+    override suspend fun reactivar(folioRef: String, ahora: Instant): Int {
+        bitacora += "reactivar:$folioRef"
+        return 1
     }
 }
 
