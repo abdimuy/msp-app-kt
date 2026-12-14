@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import kotlinx.coroutines.Dispatchers
@@ -46,9 +47,10 @@ class NoSePudoEntregarViewModelTest {
 
     private fun viewModel(
         catalogo: CatalogoDeGarantiasPort = CatalogoFalso(CON_MOTIVOS),
-        folios: List<FolioSeguido> = listOf(folioListo())
+        folios: List<FolioSeguido> = listOf(folioListo()),
+        fallaLaCola: Boolean = false
     ): NoEntregaMundo {
-        val cola = ColaFalsa()
+        val cola = ColaFalsa().apply { fallaAlEncolar = fallaLaCola }
         val encolado = EncoladoFalso()
         val vm = NoSePudoEntregarViewModel(
             registrar = RegistrarNoEntregado(
@@ -118,6 +120,90 @@ class NoSePudoEntregarViewModelTest {
         assertTrue(mundo.vm.state.value.cargando)
         assertFalse(mundo.vm.state.value.sinCatalogo)
         assertFalse(mundo.vm.state.value.sePuedeRegistrar)
+    }
+
+    @Test
+    fun `registrar encola el motivo elegido con la nota y avisa a la ruta`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel()
+            advanceUntilIdle()
+
+            mundo.vm.elegirMotivo("direccion_no_encontrada")
+            mundo.vm.cambiarNota("no hay número en la casa")
+            mundo.vm.registrar()
+            advanceUntilIdle()
+
+            val estado = mundo.vm.state.value
+            assertTrue(estado.registrado)
+            assertFalse(estado.guardando)
+            val comando = mundo.cola.encolados.single()
+            assertEquals(OperacionDeGarantia.NO_ENTREGADO, comando.operacion)
+            assertEquals(FOLIO, comando.folioRef)
+            assertEquals(
+                """{"motivo":"direccion_no_encontrada","nota":"no hay número en la casa"}""",
+                comando.cuerpo
+            )
+            assertEquals(1, mundo.encolado.veces)
+
+            mundo.vm.registradoNavegado()
+            assertFalse(mundo.vm.state.value.registrado)
+        }
+
+    @Test
+    fun `un folio rechazado se bloquea con su motivo y no encola`() = runTest(testDispatcher) {
+        val mundo = viewModel(
+            folios = listOf(folioListo().copy(estadoLocal = EstadoLocalDeFolio.RECHAZADO))
+        )
+        advanceUntilIdle()
+
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        val estado = mundo.vm.state.value
+        assertEquals(FalloDeCaptura.FOLIO_RECHAZADO, estado.fallo)
+        assertFalse(estado.registrado)
+        assertFalse(estado.guardando)
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
+
+    @Test
+    fun `una base que no escribe se anota como fallo tecnico`() = runTest(testDispatcher) {
+        val mundo = viewModel(fallaLaCola = true)
+        advanceUntilIdle()
+
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        val estado = mundo.vm.state.value
+        assertTrue(estado.falloTecnico)
+        assertFalse(estado.guardando)
+        assertFalse(estado.registrado)
+    }
+
+    @Test
+    fun `un doble toque mientras guarda encola una sola vez`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        mundo.vm.registrar()
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        assertEquals(1, mundo.cola.encolados.size)
+    }
+
+    @Test
+    fun `cambiar motivo o nota limpia el fallo anterior`() = runTest(testDispatcher) {
+        val mundo = viewModel(
+            folios = listOf(folioListo().copy(estadoLocal = EstadoLocalDeFolio.RECHAZADO))
+        )
+        advanceUntilIdle()
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        mundo.vm.elegirMotivo("otro")
+        assertNull(mundo.vm.state.value.fallo)
+        assertEquals("otro", mundo.vm.state.value.motivoElegido)
     }
 
     private fun folioListo(): FolioSeguido = GarantiasFixtures.folio(
