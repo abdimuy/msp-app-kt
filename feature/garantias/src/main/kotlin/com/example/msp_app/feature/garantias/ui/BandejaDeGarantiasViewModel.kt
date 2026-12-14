@@ -61,8 +61,12 @@ class BandejaDeGarantiasViewModel @Inject constructor(
         mutable.value = mutable.value.copy(cargando = true, fallo = false)
         viewModelScope.launch {
             try {
-                val folios = withContext(io) { leerMisFolios.ejecutar() }
-                mutable.value = BandejaUiState(cargando = false, folios = folios)
+                val resultado = withContext(io) { leerMisFolios.ejecutarConEstado() }
+                mutable.value = BandejaUiState(
+                    cargando = false,
+                    folios = resultado.folios,
+                    sinSenal = resultado.sinSenal
+                )
             } catch (_: Exception) {
                 mutable.value = BandejaUiState(cargando = false, fallo = true)
             }

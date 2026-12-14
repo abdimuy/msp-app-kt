@@ -272,16 +272,24 @@ private fun FilaDeFolio(folio: FolioEnBandeja, onClic: () -> Unit) {
             modifier = Modifier.padding(MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
         ) {
+            val codigoFolio = folio.folioLegible
+                ?: folio.folio.folioId
+                ?: folio.folio.id.take(LARGO_DEL_ID_LOCAL)
             Text(
-                text = folio.folioLegible
-                    ?: folio.folio.folioId
-                    ?: folio.folio.id.take(LARGO_DEL_ID_LOCAL),
+                text = folio.clienteNombre ?: codigoFolio,
                 style = MspTheme.type.listTitle,
                 color = MspTheme.colors.onSurface
             )
+            val subtitulo = listOfNotNull(
+                codigoFolio.takeIf { folio.clienteNombre != null },
+                folio.articuloPrincipal,
+                TextosDeGarantias.textoDe(folio.folio.origen).takeIf {
+                    folio.articuloPrincipal == null
+                },
+                AppTime.formatForDisplay(folio.folio.abiertoEn)
+            ).joinToString(" · ")
             Text(
-                text = "${TextosDeGarantias.textoDe(folio.folio.origen)} · " +
-                    AppTime.formatForDisplay(folio.folio.abiertoEn),
+                text = subtitulo,
                 style = MspTheme.type.caption,
                 color = MspTheme.colors.onSurfaceMuted
             )
@@ -312,10 +320,9 @@ private fun FilaDeFolio(folio: FolioEnBandeja, onClic: () -> Unit) {
     }
 }
 
-private fun FolioEnBandeja.grupo(): GrupoBandeja = when (estadoRemoto?.lowercase()) {
-    "listo_entrega", "listo", "por_entregar" -> GrupoBandeja.POR_ENTREGAR
-    "en_proceso", "en_revision", "en_taller", "con_proveedor", "en_oficina", "reparado" ->
-        GrupoBandeja.EN_OFICINA
+private fun FolioEnBandeja.grupo(): GrupoBandeja = when (grupoApp?.lowercase()) {
+    "por_entregar" -> GrupoBandeja.POR_ENTREGAR
+    "en_oficina" -> GrupoBandeja.EN_OFICINA
     else -> GrupoBandeja.POR_RECOLECTAR
 }
 

@@ -22,13 +22,17 @@ data class FolioEnBandeja(
     val ultimoError: String?,
     val folioLegible: String? = null,
     val estadoRemoto: String? = null,
-    val comandosDetenidos: Int = 0
+    val comandosDetenidos: Int = 0,
+    val clienteNombre: String? = null,
+    val grupoApp: String? = null,
+    val articuloPrincipal: String? = null,
+    val detenidoRemoto: Boolean = false
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
 
     val tieneProblema: Boolean
-        get() = comandosDetenidos > 0 || ultimoError != null || rechazado
+        get() = comandosDetenidos > 0 || ultimoError != null || rechazado || detenidoRemoto
 
     val rechazado: Boolean
         get() = folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO
@@ -107,9 +111,12 @@ data class DetalleDelFolio(
     val sePuedeEntregar: Boolean
         get() = tieneFolioLocal &&
             estado != EstadoDeLaLectura.RECHAZADO &&
-            detalle?.estaCerrado != true
+            detalle?.estaCerrado != true &&
+            detalle?.seguimiento?.siguientePaso?.accion == ACCION_ENTREGAR
 
     companion object {
+        private const val ACCION_ENTREGAR = "entregar"
+
         fun noEncontrado(): DetalleDelFolio =
             DetalleDelFolio(folio = null, estado = EstadoDeLaLectura.NO_ENCONTRADO)
     }

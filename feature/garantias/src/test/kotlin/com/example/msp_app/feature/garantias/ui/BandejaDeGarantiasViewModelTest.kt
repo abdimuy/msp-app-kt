@@ -209,4 +209,79 @@ class BandejaDeGarantiasViewModelTest {
             assertEquals("GA-002799", folios.single().folioLegible)
             assertEquals(1, folios.single().comandosPendientes)
         }
+
+    @Test
+    fun `sin senal al listar conserva folios locales y marca sinSenal`() = runTest(testDispatcher) {
+        val local = GarantiasFixtures.folio(
+            id = "local-1",
+            estadoLocal = EstadoLocalDeFolio.PENDIENTE_ENVIO
+        )
+        val folios = FoliosFalsos(mutableListOf(local))
+        val cola = ColaFalsa()
+        val fotos = FotosFalsas()
+        val remotas = RemotasFalsas(sinSenal = true)
+        val vm = BandejaDeGarantiasViewModel(
+            leerMisFolios = LeerMisFolios(
+                folios = folios,
+                cola = cola,
+                fotos = fotos,
+                remotas = remotas
+            ),
+            io = testDispatcher
+        )
+
+        vm.cargar()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.sinSenal)
+        assertFalse(vm.state.value.fallo)
+        assertEquals(1, vm.state.value.folios.size)
+    }
+
+    @Test
+    fun `folios terminados se excluyen y grupo_app y cliente_nombre se propagan`() =
+        runTest(testDispatcher) {
+            val entregar = FolioRemoto(
+                id = "f-entregar",
+                folio = "GA-1",
+                origen = OrigenDeFolio.CLIENTE,
+                clienteNombre = "María Torres",
+                estado = "listo_entrega",
+                abiertoPor = "cobrador",
+                creadoEn = GarantiasFixtures.AHORA,
+                actualizadoEn = GarantiasFixtures.AHORA,
+                seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
+                    grupoApp = com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta(
+                        "por_entregar",
+                        "Por entregar"
+                    ),
+                    articuloPrincipal = "Recámara Bali"
+                )
+            )
+            val terminado = FolioRemoto(
+                id = "f-cerrado",
+                folio = "GA-2",
+                origen = OrigenDeFolio.CLIENTE,
+                estado = "cerrado",
+                abiertoPor = "cobrador",
+                creadoEn = GarantiasFixtures.AHORA,
+                actualizadoEn = GarantiasFixtures.AHORA,
+                seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
+                    grupoApp = com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta(
+                        "terminado",
+                        "Entregados y cerrados"
+                    )
+                )
+            )
+            val vm = viewModel(remotos = listOf(entregar, terminado))
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            val resultado = vm.state.value.folios.single()
+            assertEquals("f-entregar", resultado.folio.id)
+            assertEquals("María Torres", resultado.clienteNombre)
+            assertEquals("por_entregar", resultado.grupoApp)
+            assertEquals("Recámara Bali", resultado.articuloPrincipal)
+        }
 }

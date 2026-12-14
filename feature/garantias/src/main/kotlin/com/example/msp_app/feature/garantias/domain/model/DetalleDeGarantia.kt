@@ -43,6 +43,66 @@ data class DomicilioDeGarantia(
  * [rol] distingue `original` de `reemplazo`; [reemplazaA] es el id del artículo
  * original cuando este vino a sustituirlo.
  */
+/** Par código/etiqueta devuelto por el servidor (p. ej. `grupo_app`). */
+data class CodigoEtiqueta(
+    val codigo: String,
+    val etiqueta: String
+)
+
+/** Paso simple de la app (1..5) calculado por el servidor (`paso_app`). */
+data class PasoApp(
+    val numero: Int,
+    val etiqueta: String
+)
+
+/** Siguiente acción válida que propone el servidor (`siguiente_paso`). */
+data class SiguientePaso(
+    val accion: String,
+    val etiqueta: String,
+    val articuloId: String? = null,
+    val etapaDestino: String? = null
+)
+
+/** Hito de la bitácora del seguimiento (`seguimiento.hitos`). */
+data class HitoDeSeguimiento(
+    val codigo: String,
+    val etiqueta: String,
+    val fecha: Instant? = null,
+    val estado: String
+)
+
+/** Resumen de seguimiento calculado por el API (`garantia.seguimiento`). */
+data class SeguimientoDeGarantia(
+    val fase: Int? = null,
+    val faseEtiqueta: String = "",
+    val enFaseDesde: Instant? = null,
+    val diasEnFase: Int = 0,
+    val detenido: Boolean = false,
+    val umbralDias: Int = 0,
+    val ultimoMovimiento: Instant? = null,
+    val diasSinMovimiento: Int = 0,
+    val siguientePaso: SiguientePaso? = null,
+    val grupoApp: CodigoEtiqueta? = null,
+    val pasoApp: PasoApp? = null,
+    val articuloPrincipal: String? = null,
+    val hitos: List<HitoDeSeguimiento> = emptyList()
+)
+
+/** Un paso dentro de `ruta_articulo.pasos`. */
+data class PasoDeRutaArticulo(
+    val codigo: String,
+    val etiqueta: String,
+    val fecha: Instant? = null,
+    val estado: String
+)
+
+/** Ruta de reparación de un artículo calculada por el API (`ruta_articulo`). */
+data class RutaDeArticulo(
+    val tipo: String,
+    val tipoEtiqueta: String,
+    val pasos: List<PasoDeRutaArticulo> = emptyList()
+)
+
 data class ArticuloDeGarantia(
     val id: String,
     val rol: String,
@@ -57,7 +117,9 @@ data class ArticuloDeGarantia(
     val desenlace: String? = null,
     val cerradoEn: Instant? = null,
     val creadoEn: Instant,
-    val actualizadoEn: Instant
+    val actualizadoEn: Instant,
+    val rutaArticulo: RutaDeArticulo? = null,
+    val siguientePaso: SiguientePaso? = null
 )
 
 /**
@@ -103,6 +165,7 @@ data class EventoDeGarantia(
     val claveIdempotencia: String,
     val distanciaEntregaM: Double? = null,
     val auditoriaGps: String? = null,
+    val motivo: String? = null,
     val imagenes: List<ImagenDeGarantia> = emptyList()
 )
 
@@ -122,6 +185,7 @@ data class DetalleDeGarantia(
     val folio: String,
     val origen: OrigenDeFolio,
     val clienteId: Int? = null,
+    val clienteNombre: String? = null,
     val ventaId: Int? = null,
     val estadoCuenta: String? = null,
     val estado: String,
@@ -134,7 +198,8 @@ data class DetalleDeGarantia(
     val creadoEn: Instant,
     val actualizadoEn: Instant,
     val articulos: List<ArticuloDeGarantia> = emptyList(),
-    val eventos: List<EventoDeGarantia> = emptyList()
+    val eventos: List<EventoDeGarantia> = emptyList(),
+    val seguimiento: SeguimientoDeGarantia? = null
 ) {
     val estaCerrado: Boolean
         get() = cerradoEn != null

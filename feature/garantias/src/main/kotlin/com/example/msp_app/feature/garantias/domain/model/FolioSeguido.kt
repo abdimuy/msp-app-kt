@@ -69,9 +69,11 @@ data class FolioRemoto(
     val folio: String,
     val origen: OrigenDeFolio,
     val clienteId: Int? = null,
+    val clienteNombre: String? = null,
     val ventaId: Int? = null,
     val estado: String,
     val abiertoPor: String,
     val creadoEn: Instant,
-    val actualizadoEn: Instant
+    val actualizadoEn: Instant,
+    val seguimiento: SeguimientoDeGarantia? = null
 )

@@ -1,13 +1,22 @@
+@file:Suppress("TooManyFunctions") // traductores por DTO del contrato v2.
+
 package com.example.msp_app.feature.garantias.data.http
 
 import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
+import com.example.msp_app.feature.garantias.domain.model.HitoDeSeguimiento
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
+import com.example.msp_app.feature.garantias.domain.model.PasoApp
+import com.example.msp_app.feature.garantias.domain.model.PasoDeRutaArticulo
+import com.example.msp_app.feature.garantias.domain.model.RutaDeArticulo
+import com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.SiguientePaso
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.google.gson.annotations.SerializedName
 import java.time.Instant
@@ -40,6 +49,7 @@ data class GarantiaDto(
     @SerializedName("folio") val folio: String? = null,
     @SerializedName("origen") val origen: String? = null,
     @SerializedName("cliente_id") val clienteId: Int? = null,
+    @SerializedName("cliente_nombre") val clienteNombre: String? = null,
     @SerializedName("venta_id") val ventaId: Int? = null,
     @SerializedName("estado_cuenta") val estadoCuenta: String? = null,
     @SerializedName("estado") val estado: String? = null,
@@ -57,7 +67,8 @@ data class GarantiaDto(
     @SerializedName("cerrado_en") val cerradoEn: String? = null,
     @SerializedName("created_at") val creadoEn: String? = null,
     @SerializedName("updated_at") val actualizadoEn: String? = null,
-    @SerializedName("articulos") val articulos: List<ArticuloDto>? = null
+    @SerializedName("articulos") val articulos: List<ArticuloDto>? = null,
+    @SerializedName("seguimiento") val seguimiento: SeguimientoDto? = null
 )
 
 data class ArticuloDto(
@@ -75,7 +86,9 @@ data class ArticuloDto(
     @SerializedName("desenlace") val desenlace: String? = null,
     @SerializedName("cerrado_en") val cerradoEn: String? = null,
     @SerializedName("created_at") val creadoEn: String? = null,
-    @SerializedName("updated_at") val actualizadoEn: String? = null
+    @SerializedName("updated_at") val actualizadoEn: String? = null,
+    @SerializedName("ruta_articulo") val rutaArticulo: RutaArticuloDto? = null,
+    @SerializedName("siguiente_paso") val siguientePaso: SiguientePasoDto? = null
 )
 
 data class EventoDto(
@@ -95,6 +108,7 @@ data class EventoDto(
     @SerializedName("clave_idempotencia") val claveIdempotencia: String? = null,
     @SerializedName("distancia_entrega_m") val distanciaEntregaM: Double? = null,
     @SerializedName("auditoria_gps") val auditoriaGps: String? = null,
+    @SerializedName("motivo") val motivo: String? = null,
     @SerializedName("imagenes") val imagenes: List<ImagenDto>? = null
 )
 
@@ -107,17 +121,72 @@ data class ImagenDto(
     @SerializedName("url") val url: String? = null
 )
 
+data class CodigoEtiquetaDto(
+    @SerializedName("codigo") val codigo: String? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null
+)
+
+data class PasoAppDto(
+    @SerializedName("numero") val numero: Int? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null
+)
+
+data class SiguientePasoDto(
+    @SerializedName("accion") val accion: String? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null,
+    @SerializedName("articulo_id") val articuloId: String? = null,
+    @SerializedName("etapa_destino") val etapaDestino: String? = null
+)
+
+data class HitoDto(
+    @SerializedName("codigo") val codigo: String? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null,
+    @SerializedName("fecha") val fecha: String? = null,
+    @SerializedName("estado") val estado: String? = null
+)
+
+data class SeguimientoDto(
+    @SerializedName("fase") val fase: Int? = null,
+    @SerializedName("fase_etiqueta") val faseEtiqueta: String? = null,
+    @SerializedName("en_fase_desde") val enFaseDesde: String? = null,
+    @SerializedName("dias_en_fase") val diasEnFase: Int? = null,
+    @SerializedName("detenido") val detenido: Boolean? = null,
+    @SerializedName("umbral_dias") val umbralDias: Int? = null,
+    @SerializedName("ultimo_movimiento") val ultimoMovimiento: String? = null,
+    @SerializedName("dias_sin_movimiento") val diasSinMovimiento: Int? = null,
+    @SerializedName("siguiente_paso") val siguientePaso: SiguientePasoDto? = null,
+    @SerializedName("grupo_app") val grupoApp: CodigoEtiquetaDto? = null,
+    @SerializedName("paso_app") val pasoApp: PasoAppDto? = null,
+    @SerializedName("articulo_principal") val articuloPrincipal: String? = null,
+    @SerializedName("hitos") val hitos: List<HitoDto>? = null
+)
+
+data class PasoRutaArticuloDto(
+    @SerializedName("codigo") val codigo: String? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null,
+    @SerializedName("fecha") val fecha: String? = null,
+    @SerializedName("estado") val estado: String? = null
+)
+
+data class RutaArticuloDto(
+    @SerializedName("tipo") val tipo: String? = null,
+    @SerializedName("tipo_etiqueta") val tipoEtiqueta: String? = null,
+    @SerializedName("pasos") val pasos: List<PasoRutaArticuloDto>? = null
+)
+
 /** Traduce un elemento de `GET /v2/garantias` al modelo remoto de bandeja. */
 fun GarantiaDto.toFolioRemoto(): FolioRemoto = FolioRemoto(
     id = id.orEmpty(),
     folio = folio.orEmpty(),
     origen = origenDe(origen),
     clienteId = clienteId,
+    clienteNombre = clienteNombre,
     ventaId = ventaId,
     estado = estado.orEmpty(),
     abiertoPor = abiertoPor.orEmpty(),
     creadoEn = creadoEn.aInstant(),
-    actualizadoEn = actualizadoEn.aInstant()
+    actualizadoEn = actualizadoEn.aInstant(),
+    seguimiento = seguimiento?.toDomain()
 )
 
 /** Traduce la respuesta del detalle al modelo de dominio de sólo lectura. */
@@ -128,6 +197,7 @@ fun DetalleDeGarantiaDto.toDomain(): DetalleDeGarantia {
         folio = folio.folio.orEmpty(),
         origen = origenDe(folio.origen),
         clienteId = folio.clienteId,
+        clienteNombre = folio.clienteNombre,
         ventaId = folio.ventaId,
         estadoCuenta = folio.estadoCuenta,
         estado = folio.estado.orEmpty(),
@@ -140,7 +210,8 @@ fun DetalleDeGarantiaDto.toDomain(): DetalleDeGarantia {
         creadoEn = folio.creadoEn.aInstant(),
         actualizadoEn = folio.actualizadoEn.aInstant(),
         articulos = folio.articulos.orEmpty().map { it.toDomain() },
-        eventos = eventos.orEmpty().map { it.toDomain() }
+        eventos = eventos.orEmpty().map { it.toDomain() },
+        seguimiento = folio.seguimiento?.toDomain()
     )
 }
 
@@ -167,7 +238,9 @@ private fun ArticuloDto.toDomain(): ArticuloDeGarantia = ArticuloDeGarantia(
     desenlace = desenlace,
     cerradoEn = AppTime.parseWireFormatOrNull(cerradoEn),
     creadoEn = creadoEn.aInstant(),
-    actualizadoEn = actualizadoEn.aInstant()
+    actualizadoEn = actualizadoEn.aInstant(),
+    rutaArticulo = rutaArticulo?.toDomain(),
+    siguientePaso = siguientePaso?.toDomain()
 )
 
 private fun EventoDto.toDomain(): EventoDeGarantia = EventoDeGarantia(
@@ -185,7 +258,51 @@ private fun EventoDto.toDomain(): EventoDeGarantia = EventoDeGarantia(
     claveIdempotencia = claveIdempotencia.orEmpty(),
     distanciaEntregaM = distanciaEntregaM,
     auditoriaGps = auditoriaGps,
+    motivo = motivo,
     imagenes = imagenes.orEmpty().map { it.toDomain() }
+)
+
+private fun SeguimientoDto.toDomain(): SeguimientoDeGarantia = SeguimientoDeGarantia(
+    fase = fase,
+    faseEtiqueta = faseEtiqueta.orEmpty(),
+    enFaseDesde = AppTime.parseWireFormatOrNull(enFaseDesde),
+    diasEnFase = diasEnFase ?: 0,
+    detenido = detenido ?: false,
+    umbralDias = umbralDias ?: 0,
+    ultimoMovimiento = AppTime.parseWireFormatOrNull(ultimoMovimiento),
+    diasSinMovimiento = diasSinMovimiento ?: 0,
+    siguientePaso = siguientePaso?.toDomain(),
+    grupoApp = grupoApp?.let { CodigoEtiqueta(it.codigo.orEmpty(), it.etiqueta.orEmpty()) },
+    pasoApp = pasoApp?.let { PasoApp(it.numero ?: 0, it.etiqueta.orEmpty()) },
+    articuloPrincipal = articuloPrincipal,
+    hitos = hitos.orEmpty().map {
+        HitoDeSeguimiento(
+            codigo = it.codigo.orEmpty(),
+            etiqueta = it.etiqueta.orEmpty(),
+            fecha = AppTime.parseWireFormatOrNull(it.fecha),
+            estado = it.estado.orEmpty()
+        )
+    }
+)
+
+private fun SiguientePasoDto.toDomain(): SiguientePaso = SiguientePaso(
+    accion = accion.orEmpty(),
+    etiqueta = etiqueta.orEmpty(),
+    articuloId = articuloId,
+    etapaDestino = etapaDestino
+)
+
+private fun RutaArticuloDto.toDomain(): RutaDeArticulo = RutaDeArticulo(
+    tipo = tipo.orEmpty(),
+    tipoEtiqueta = tipoEtiqueta.orEmpty(),
+    pasos = pasos.orEmpty().map {
+        PasoDeRutaArticulo(
+            codigo = it.codigo.orEmpty(),
+            etiqueta = it.etiqueta.orEmpty(),
+            fecha = AppTime.parseWireFormatOrNull(it.fecha),
+            estado = it.estado.orEmpty()
+        )
+    }
 )
 
 private fun ImagenDto.toDomain(): ImagenDeGarantia = ImagenDeGarantia(

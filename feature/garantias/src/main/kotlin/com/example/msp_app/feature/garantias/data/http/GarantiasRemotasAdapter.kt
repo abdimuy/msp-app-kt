@@ -61,7 +61,7 @@ class GarantiasRemotasAdapter @Inject constructor(
     ): ResultadoDeLaLlamada = llamar(clave, ruta, cuerpo)
 
     override suspend fun listar(): List<FolioRemoto> = try {
-        api.listar(RutasDeGarantia.LISTAR)
+        api.listar("${RutasDeGarantia.LISTAR}?mios=true")
             .items
             .orEmpty()
             .filter { !it.id.isNullOrBlank() }

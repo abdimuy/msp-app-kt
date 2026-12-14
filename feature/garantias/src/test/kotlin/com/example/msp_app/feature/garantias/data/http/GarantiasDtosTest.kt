@@ -177,6 +177,85 @@ class GarantiasDtosTest {
         assertTrue(detalle.eventos.isEmpty())
     }
 
+    @Test
+    fun `traduce seguimiento y cliente_nombre del folio`() {
+        val dto = DetalleDeGarantiaDto(
+            garantia = GarantiaDto(
+                id = "g-1",
+                folio = "GA-100",
+                origen = "cliente",
+                clienteNombre = "Martha Cisneros",
+                estado = "listo_entrega",
+                seguimiento = SeguimientoDto(
+                    fase = 3,
+                    faseEtiqueta = "Listo para entrega",
+                    diasEnFase = 4,
+                    detenido = true,
+                    umbralDias = 3,
+                    grupoApp = CodigoEtiquetaDto("por_entregar", "Por entregar"),
+                    pasoApp = PasoAppDto(4, "Listo para entregar"),
+                    siguientePaso = SiguientePasoDto("entregar", "Entregar"),
+                    articuloPrincipal = "Sala",
+                    hitos = listOf(
+                        HitoDto("folio_abierto", "Folio abierto", "2026-12-01T10:00:00Z", "hecho")
+                    )
+                )
+            )
+        )
+
+        val dominio = dto.toDomain()
+
+        assertEquals("Martha Cisneros", dominio.clienteNombre)
+        assertEquals("por_entregar", dominio.seguimiento?.grupoApp?.codigo)
+        assertEquals(4, dominio.seguimiento?.pasoApp?.numero)
+        assertEquals("entregar", dominio.seguimiento?.siguientePaso?.accion)
+        assertTrue(dominio.seguimiento?.detenido == true)
+        assertEquals(1, dominio.seguimiento?.hitos?.size)
+    }
+
+    @Test
+    fun `traduce ruta_articulo, siguiente_paso y motivo de evento`() {
+        val dto = DetalleDeGarantiaDto(
+            garantia = GarantiaDto(
+                id = "g-1",
+                articulos = listOf(
+                    ArticuloDto(
+                        id = "a-1",
+                        clave = "SAL-1",
+                        descripcion = "Sala",
+                        rutaArticulo = RutaArticuloDto(
+                            tipo = "taller",
+                            tipoEtiqueta = "Taller",
+                            pasos = listOf(
+                                PasoRutaArticuloDto(
+                                    "en_taller",
+                                    "En taller",
+                                    "2026-12-02T15:00:00Z",
+                                    "actual"
+                                )
+                            )
+                        ),
+                        siguientePaso = SiguientePasoDto(
+                            "avanzar_articulo",
+                            "Reparado",
+                            "a-1",
+                            "reparado_taller"
+                        )
+                    )
+                )
+            ),
+            eventos = listOf(
+                EventoDto(id = "e-1", tipo = "entrega_fallida", motivo = "no_habia_nadie")
+            )
+        )
+
+        val dominio = dto.toDomain()
+
+        assertEquals("Taller", dominio.articulos.single().rutaArticulo?.tipoEtiqueta)
+        assertEquals("reparado_taller", dominio.articulos.single().siguientePaso?.etapaDestino)
+        assertEquals("no_habia_nadie", dominio.eventos.single().motivo)
+    }
+
     private fun detalleCompleto(): DetalleDeGarantiaDto = DetalleDeGarantiaDto(
         garantia = GarantiaDto(
             id = "folio-servidor-1",

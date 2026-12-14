@@ -195,7 +195,7 @@ class GarantiasRemotasAdapterTest {
 
         val folios = adaptador.listar()
 
-        assertEquals(RutasDeGarantia.LISTAR, api.ultimaRuta)
+        assertEquals("${RutasDeGarantia.LISTAR}?mios=true", api.ultimaRuta)
         assertEquals(1, folios.size)
         assertEquals("folio-remoto-1", folios.single().id)
         assertEquals("GA-002800", folios.single().folio)

@@ -12,6 +12,7 @@ import com.example.msp_app.feature.garantias.application.FolioEnBandeja
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
@@ -22,6 +23,9 @@ import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
+import com.example.msp_app.feature.garantias.domain.model.PasoApp
+import com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.SiguientePaso
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.ui.AbrirFolioContenido
 import com.example.msp_app.feature.garantias.ui.AbrirFolioUiState
@@ -116,13 +120,19 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
         id = "folio-servidor-1",
         folio = "G-0001",
         origen = OrigenDeFolio.PISO,
-        estado = "abierto",
+        clienteNombre = "María Guadalupe Torres",
+        estado = "listo_entrega",
         descripcion = "Bocina que no enciende",
         abiertoPor = "agente",
         creadoEn = instante,
         actualizadoEn = instante,
         articulos = listOf(articuloRemoto),
-        eventos = listOf(evento)
+        eventos = listOf(evento),
+        seguimiento = SeguimientoDeGarantia(
+            grupoApp = CodigoEtiqueta("por_entregar", "Por entregar"),
+            pasoApp = PasoApp(4, "Listo para entregar"),
+            siguientePaso = SiguientePaso(accion = "entregar", etiqueta = "Entregar")
+        )
     )
 
     /**
@@ -167,7 +177,10 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                         folio = folioAbierto,
                         comandosPendientes = 0,
                         fotosPendientes = 0,
-                        ultimoError = null
+                        ultimoError = null,
+                        clienteNombre = "María Guadalupe Torres",
+                        grupoApp = "por_entregar",
+                        articuloPrincipal = "Recámara Bali"
                     ),
                     FolioEnBandeja(
                         folio = folioRechazado,

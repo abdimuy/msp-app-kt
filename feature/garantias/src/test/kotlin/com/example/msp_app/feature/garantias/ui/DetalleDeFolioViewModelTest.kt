@@ -382,6 +382,35 @@ class DetalleDeFolioViewModelTest {
         val pintado = checkNotNull(vm.state.value.detalle)
         assertEquals(EstadoDeLaLectura.DISPONIBLE, pintado.estado)
         assertEquals("folio-otro-aparato", pintado.folio?.folioId)
+        assertFalse("sin siguiente_paso=entregar no muestra Entregar", pintado.sePuedeEntregar)
+    }
+
+    @Test
+    fun `entregar solo se habilita cuando siguiente_paso es entregar`() = runTest(testDispatcher) {
+        val folioLocal = GarantiasFixtures.folio(
+            id = FOLIO,
+            folioId = "folio-servidor-1",
+            estadoLocal = EstadoLocalDeFolio.ABIERTO
+        )
+        val abierto = GarantiasFixtures.detalle(id = "folio-servidor-1")
+        val vmAbierto = viewModel(foliosIniciales = listOf(folioLocal), detalle = abierto)
+        vmAbierto.cargar()
+        advanceUntilIdle()
+        assertFalse(checkNotNull(vmAbierto.state.value.detalle).sePuedeEntregar)
+
+        val listo = abierto.copy(
+            estado = "listo_entrega",
+            seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
+                siguientePaso = com.example.msp_app.feature.garantias.domain.model.SiguientePaso(
+                    accion = "entregar",
+                    etiqueta = "Entregar"
+                )
+            )
+        )
+        val vmListo = viewModel(foliosIniciales = listOf(folioLocal), detalle = listo)
+        vmListo.cargar()
+        advanceUntilIdle()
+        assertTrue(checkNotNull(vmListo.state.value.detalle).sePuedeEntregar)
     }
 
     private companion object {

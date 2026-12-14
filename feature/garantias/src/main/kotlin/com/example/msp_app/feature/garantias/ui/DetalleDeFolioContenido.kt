@@ -186,6 +186,14 @@ private fun CabeceraDelFolio(state: DetalleDeFolioUiState) {
         if (detalle.estado != EstadoDeLaLectura.DISPONIBLE) {
             AvisoDeGarantia(texto = TextosDeGarantias.textoDe(detalle.estado))
         }
+        val clienteNombre = detalle.detalle?.clienteNombre?.takeIf { it.isNotBlank() }
+        if (clienteNombre != null) {
+            Text(
+                text = clienteNombre,
+                style = MspTheme.type.cardTitle,
+                color = MspTheme.colors.onSurface
+            )
+        }
         val folio = detalle.folio
         if (folio != null) {
             FilaDeDato(
@@ -213,27 +221,13 @@ private val PASOS_GARANTIA = listOf(
 )
 
 private const val PASO_ABIERTO_IDX = 0
-private const val PASO_RECOLECTADO_IDX = 1
-private const val PASO_EN_OFICINA_IDX = 2
-private const val PASO_LISTO_IDX = 3
 private const val PASO_ENTREGADO_IDX = 4
 
 private fun pasoDeProgreso(
     detalle: com.example.msp_app.feature.garantias.application.DetalleDelFolio
 ): Int {
-    val estadoRemoto = detalle.detalle?.estado?.lowercase().orEmpty()
-    val etapasArticulos = detalle.articulos.mapNotNull { it.remoto?.etapa?.lowercase() }
-    return when {
-        estadoRemoto in setOf("cerrado", "entregado") -> PASO_ENTREGADO_IDX
-        estadoRemoto in setOf("listo_entrega", "listo", "por_entregar") -> PASO_LISTO_IDX
-        etapasArticulos.any {
-            it in setOf("en_revision", "en_taller", "con_proveedor", "en_oficina", "reparado")
-        } -> PASO_EN_OFICINA_IDX
-        estadoRemoto == "en_proceso" ||
-            etapasArticulos.any { it in setOf("en_transito", "recolectado") } ->
-            PASO_RECOLECTADO_IDX
-        else -> PASO_ABIERTO_IDX
-    }
+    val numero = detalle.detalle?.seguimiento?.pasoApp?.numero ?: return PASO_ABIERTO_IDX
+    return (numero - 1).coerceIn(PASO_ABIERTO_IDX, PASO_ENTREGADO_IDX)
 }
 
 @Composable
@@ -331,6 +325,13 @@ private fun FilaDeEvento(evento: EventoDeGarantia, imagenes: Map<String, EstadoD
                 style = MspTheme.type.caption,
                 color = MspTheme.colors.onSurfaceMuted
             )
+            evento.motivo?.takeIf { it.isNotBlank() }?.let { motivo ->
+                Text(
+                    text = motivo.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+            }
             TransicionDelEvento(evento = evento)
             if (evento.imagenes.isNotEmpty()) {
                 Text(
@@ -467,6 +468,9 @@ private fun FilaDeArticulo(
                 valor = articulo.remoto.clave
             )
             FilaDeDato(etiqueta = TextosDeGarantias.ETAPA, valor = articulo.remoto.etapa)
+            articulo.remoto.rutaArticulo?.tipoEtiqueta?.takeIf { it.isNotBlank() }?.let { tipo ->
+                FilaDeDato(etiqueta = "Ruta", valor = tipo)
+            }
             if (!soloLectura && referencia != null) {
                 MspPrimaryFieldButton(
                     text = TextosDeGarantias.RECOLECTAR,
