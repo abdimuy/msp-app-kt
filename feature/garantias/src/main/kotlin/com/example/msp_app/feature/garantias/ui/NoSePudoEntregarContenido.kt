@@ -31,6 +31,7 @@ private val ALTO_MINIMO_FILA = 50.dp
  *
  * Pinta los motivos del catálogo `motivos_no_entrega`, una nota opcional y
  * el botón "Registrar", que encola `POST /v2/garantias/{id}/no-entregado`.
+ * Sin catálogo lo dice y el botón queda apagado.
  */
 @Composable
 fun NoSePudoEntregarContenido(
@@ -65,32 +66,10 @@ fun NoSePudoEntregarContenido(
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
         ) {
             EtiquetaDeSeccion(texto = TextosDeGarantias.QUE_PASO)
-            MspCard {
-                Column {
-                    state.motivos.forEach { motivo ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = ALTO_MINIMO_FILA)
-                                .clickable(enabled = !state.guardando) {
-                                    onMotivo(motivo.codigo)
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-                        ) {
-                            RadioButton(
-                                selected = state.motivoElegido == motivo.codigo,
-                                onClick = { onMotivo(motivo.codigo) },
-                                enabled = !state.guardando
-                            )
-                            Text(
-                                text = motivo.etiqueta,
-                                style = MspTheme.type.body,
-                                color = MspTheme.colors.onSurface
-                            )
-                        }
-                    }
-                }
+            if (state.sinCatalogo) {
+                AvisoDeGarantia(texto = TextosDeGarantias.SIN_CATALOGO, esError = true)
+            } else {
+                ListaDeMotivos(state = state, onMotivo = onMotivo)
             }
             EtiquetaDeSeccion(texto = TextosDeGarantias.NOTA_NO_ENTREGADO)
             OutlinedTextField(
@@ -116,10 +95,15 @@ fun NoSePudoEntregarContenido(
                 )
             }
         }
+        val colorDelBoton = if (state.sePuedeRegistrar) {
+            MspTheme.colors.danger
+        } else {
+            MspTheme.colors.onSurfaceMuted
+        }
         OutlinedButton(
             onClick = onRegistrar,
-            enabled = !state.guardando,
-            border = BorderStroke(1.dp, MspTheme.colors.danger),
+            enabled = state.sePuedeRegistrar,
+            border = BorderStroke(1.dp, colorDelBoton),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = ALTO_MINIMO_FILA)
@@ -127,8 +111,39 @@ fun NoSePudoEntregarContenido(
             Text(
                 text = TextosDeGarantias.REGISTRAR,
                 style = MspTheme.type.buttonSmall,
-                color = MspTheme.colors.danger
+                color = colorDelBoton
             )
+        }
+    }
+}
+
+@Composable
+private fun ListaDeMotivos(state: NoSePudoEntregarUiState, onMotivo: (String) -> Unit) {
+    MspCard {
+        Column {
+            state.motivos.forEach { motivo ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = ALTO_MINIMO_FILA)
+                        .clickable(enabled = !state.guardando) {
+                            onMotivo(motivo.codigo)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
+                ) {
+                    RadioButton(
+                        selected = state.motivoElegido == motivo.codigo,
+                        onClick = { onMotivo(motivo.codigo) },
+                        enabled = !state.guardando
+                    )
+                    Text(
+                        text = motivo.etiqueta,
+                        style = MspTheme.type.body,
+                        color = MspTheme.colors.onSurface
+                    )
+                }
+            }
         }
     }
 }

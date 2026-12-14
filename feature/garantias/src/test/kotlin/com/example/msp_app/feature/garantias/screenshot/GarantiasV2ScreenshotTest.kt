@@ -467,10 +467,8 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
             state = RecoleccionUiState(
                 cargando = false,
                 etapa = "registrado",
-                acciones = listOf(
-                    AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Marcar recolectado")
-                ),
-                accionElegida = "recolectado",
+                acciones = emptyList(),
+                accionElegida = null,
                 catalogoVacio = true,
                 fotos = listOf(foto),
                 ubicacion = ubicacion,

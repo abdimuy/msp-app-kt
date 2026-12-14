@@ -35,10 +35,10 @@ import org.junit.Test
 /**
  * La recolección de un artículo (prueba 7 del brief).
  *
- * Lo que estas pruebas protegen: que las acciones salgan del catálogo del
- * servidor y no de una tabla paralela, que el respaldo visible exista sólo en
- * las etapas que el servidor admite, y que la recolección se guarde **igual**
- * sin GPS, con sus fotos y su clave generada una sola vez.
+ * Lo que estas pruebas protegen: que las acciones salgan **sólo** del catálogo
+ * del servidor (sin catálogo no hay acciones ni se guarda), y que la
+ * recolección se guarde **igual** sin GPS, con sus fotos y su clave generada
+ * una sola vez.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecoleccionViewModelTest {
@@ -60,7 +60,7 @@ class RecoleccionViewModelTest {
         foliosIniciales: List<FolioSeguido> = listOf(folioAbierto()),
         comandos: List<ComandoDeGarantia> = emptyList(),
         detalle: DetalleDeGarantia? = null,
-        catalogo: CatalogoDeGarantias = CatalogoDeGarantias.SIN_CATALOGO,
+        catalogo: CatalogoDeGarantias = TRONCO_DEL_SERVIDOR,
         ubicacion: Ubicacion? = Ubicacion(latitud = 19.4326, longitud = -99.1332),
         foto: FotoDeCaptura? = FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg")
     ): RecoleccionMundo {
@@ -100,20 +100,42 @@ class RecoleccionViewModelTest {
     }
 
     @Test
-    fun `sin catalogo ofrece el respaldo y lo preselecciona`() = runTest(testDispatcher) {
-        // El folio por defecto es de piso: en `registrado` el respaldo lo manda a
-        // revisión, no a recolección (el tronco de cliente no aplica).
-        val mundo = viewModel()
+    fun `sin catalogo no ofrece acciones ni deja guardar`() = runTest(testDispatcher) {
+        val mundo = viewModel(catalogo = CatalogoDeGarantias.SIN_CATALOGO)
 
         mundo.vm.cargar()
+        advanceUntilIdle()
+        mundo.vm.tomarFoto()
+        mundo.vm.fotoTomada()
         advanceUntilIdle()
 
         val estado = mundo.vm.state.value
         assertFalse(estado.cargando)
-        assertEquals("en_revision", estado.acciones.single().etapaDestino)
-        assertEquals("en_revision", estado.accionElegida)
         assertTrue(estado.catalogoVacio)
+        assertTrue(estado.acciones.isEmpty())
+        assertNull(estado.accionElegida)
+        assertFalse(estado.sePuedeGuardar)
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(FalloDeCaptura.SIN_ACCION, mundo.vm.state.value.fallo)
+        assertTrue(mundo.cola.encolados.isEmpty())
     }
+
+    @Test
+    fun `un folio de piso en registrado ofrece lo que el catalogo dice`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel()
+
+            mundo.vm.cargar()
+            advanceUntilIdle()
+
+            val estado = mundo.vm.state.value
+            assertEquals("en_revision", estado.acciones.single().etapaDestino)
+            assertEquals("en_revision", estado.accionElegida)
+            assertFalse(estado.catalogoVacio)
+        }
 
     @Test
     fun `un folio de cliente en registrado ofrece programar la recoleccion`() =
@@ -313,5 +335,27 @@ class RecoleccionViewModelTest {
     private companion object {
         const val FOLIO = "folio-local-1"
         const val ARTICULO = "articulo-local-1"
+
+        /**
+         * Las tres aristas del tronco de recolección tal como las publica
+         * `SiguientesPorAvanzar` en el servidor, con las etiquetas de
+         * `etapas_detalle`. Es un dato de prueba, no una tabla del teléfono.
+         */
+        val TRONCO_DEL_SERVIDOR = CatalogoDeGarantias(
+            porEtapaYOrigen = mapOf(
+                EtapaYOrigen("registrado", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(etapaDestino = "en_revision", etiqueta = "En revisión")
+                ),
+                EtapaYOrigen("registrado", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "pendiente_recoleccion",
+                        etiqueta = "Pendiente de recolección"
+                    )
+                ),
+                EtapaYOrigen("pendiente_recoleccion", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Recolectado")
+                )
+            )
+        )
     }
 }

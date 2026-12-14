@@ -134,7 +134,7 @@ internal object TextosDeGarantias {
     const val GUARDAR_RECOLECCION: String = "Marcar recolectado"
     const val GUARDANDO_RECOLECCION: String = "Guardando recolección"
     const val PIE_RECOLECCION: String = "Al guardar pasa a oficina; sin señal se envía después"
-    const val SIN_CATALOGO: String = "Sin catálogo disponible"
+    const val SIN_CATALOGO: String = "Sin catálogo. Conéctate para descargarlo"
     const val SIN_ACCIONES: String = "Sin acciones disponibles"
     const val QUITAR: String = "Quitar"
     const val ACCION: String = "Acción"

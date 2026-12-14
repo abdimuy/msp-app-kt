@@ -199,13 +199,12 @@ interface FoliosSeguidosPort {
 }
 
 /**
- * La tabla de acciones válidas que publica el servidor.
+ * El catálogo que publica el servidor (`GET /v2/garantias/catalogos`):
+ * acciones válidas por etapa y origen, y motivos de no-entrega.
  *
- * Hoy devuelve [CatalogoDeGarantias.SIN_CATALOGO] porque
- * `GET /v2/garantias/catalogos` **no existe todavía** en `msp-api`. La pieza es
- * intercambiable: el día que exista, su adaptador lee la caché de Room o el
- * endpoint y **ninguna pantalla cambia** (D2). Mientras tanto, la pantalla de
- * recolección no ofrece acciones y lo dice.
+ * Lee el servidor y, sin señal, la última copia local. Sin servidor y sin copia
+ * devuelve [CatalogoDeGarantias.SIN_CATALOGO]: el teléfono no tiene valores de
+ * respaldo (D2) y las pantallas no dejan capturar.
  */
 interface CatalogoDeGarantiasPort {
     suspend fun leer(): CatalogoDeGarantias

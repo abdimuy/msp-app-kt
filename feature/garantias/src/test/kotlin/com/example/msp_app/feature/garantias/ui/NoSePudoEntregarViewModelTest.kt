@@ -1,0 +1,147 @@
+package com.example.msp_app.feature.garantias.ui
+
+import androidx.lifecycle.SavedStateHandle
+import com.example.msp_app.core.testing.time.FakeClock
+import com.example.msp_app.feature.garantias.application.FalloDeCaptura
+import com.example.msp_app.feature.garantias.application.RegistrarNoEntregado
+import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
+import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
+import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
+import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * "No se pudo entregar": los motivos salen **sólo** del catálogo del servidor.
+ * Sin catálogo la pantalla lo dice y no registra nada (D2).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NoSePudoEntregarViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(
+        catalogo: CatalogoDeGarantiasPort = CatalogoFalso(CON_MOTIVOS),
+        folios: List<FolioSeguido> = listOf(folioListo())
+    ): NoEntregaMundo {
+        val cola = ColaFalsa()
+        val encolado = EncoladoFalso()
+        val vm = NoSePudoEntregarViewModel(
+            registrar = RegistrarNoEntregado(
+                folios = FoliosFalsos(folios.toMutableList()),
+                cola = cola,
+                cuerpos = CuerposFalsos(),
+                claves = ClavesFalsas(),
+                encolado = encolado,
+                reloj = FakeClock(GarantiasFixtures.AHORA)
+            ),
+            catalogo = catalogo,
+            ubicacionPort = UbicacionFalsa(),
+            savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to FOLIO)),
+            io = testDispatcher
+        )
+        return NoEntregaMundo(vm = vm, cola = cola, encolado = encolado)
+    }
+
+    @Test
+    fun `los motivos salen del catalogo y se preselecciona el primero`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        val estado = mundo.vm.state.value
+        assertFalse(estado.cargando)
+        assertEquals(CON_MOTIVOS.motivosNoEntrega, estado.motivos)
+        assertEquals("no_habia_nadie", estado.motivoElegido)
+        assertFalse(estado.sinCatalogo)
+        assertTrue(estado.sePuedeRegistrar)
+    }
+
+    @Test
+    fun `sin catalogo no hay motivos ni se registra`() = runTest(testDispatcher) {
+        val mundo = viewModel(catalogo = CatalogoFalso(CatalogoDeGarantias.SIN_CATALOGO))
+        advanceUntilIdle()
+
+        val estado = mundo.vm.state.value
+        assertTrue(estado.motivos.isEmpty())
+        assertNull(estado.motivoElegido)
+        assertTrue(estado.sinCatalogo)
+        assertFalse(estado.sePuedeRegistrar)
+
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        assertEquals(FalloDeCaptura.SIN_MOTIVO, mundo.vm.state.value.fallo)
+        assertTrue(mundo.cola.encolados.isEmpty())
+        assertEquals(0, mundo.encolado.veces)
+    }
+
+    @Test
+    fun `un catalogo que revienta se trata como sin catalogo`() = runTest(testDispatcher) {
+        val roto = object : CatalogoDeGarantiasPort {
+            override suspend fun leer(): CatalogoDeGarantias = error("la base no abre")
+        }
+        val mundo = viewModel(catalogo = roto)
+        advanceUntilIdle()
+
+        assertTrue(mundo.vm.state.value.sinCatalogo)
+        assertFalse(mundo.vm.state.value.sePuedeRegistrar)
+    }
+
+    @Test
+    fun `mientras carga no se declara sin catalogo`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+
+        assertTrue(mundo.vm.state.value.cargando)
+        assertFalse(mundo.vm.state.value.sinCatalogo)
+        assertFalse(mundo.vm.state.value.sePuedeRegistrar)
+    }
+
+    private fun folioListo(): FolioSeguido = GarantiasFixtures.folio(
+        id = FOLIO,
+        folioId = "folio-servidor-1",
+        origen = OrigenDeFolio.CLIENTE,
+        estadoLocal = EstadoLocalDeFolio.ABIERTO
+    )
+
+    private data class NoEntregaMundo(
+        val vm: NoSePudoEntregarViewModel,
+        val cola: ColaFalsa,
+        val encolado: EncoladoFalso
+    )
+
+    private companion object {
+        const val FOLIO = "folio-local-1"
+
+        val CON_MOTIVOS = CatalogoDeGarantias(
+            motivosNoEntrega = listOf(
+                MotivoNoEntrega("no_habia_nadie", "No había nadie"),
+                MotivoNoEntrega("direccion_no_encontrada", "No encontré la dirección"),
+                MotivoNoEntrega("otro", "Otro motivo")
+            )
+        )
+    }
+}

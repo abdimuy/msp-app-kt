@@ -12,7 +12,7 @@ import com.example.msp_app.feature.garantias.data.adapter.RoomEstadoDeLasFotosAd
 import com.example.msp_app.feature.garantias.data.adapter.RoomFoliosSeguidosAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomFotosDeGarantiaAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomResolucionDeReferenciasAdapter
-import com.example.msp_app.feature.garantias.data.catalogo.CatalogoSinServidor
+import com.example.msp_app.feature.garantias.data.catalogo.CatalogoDelServidor
 import com.example.msp_app.feature.garantias.data.claves.GeneradorDeClavesAdapter
 import com.example.msp_app.feature.garantias.data.clientes.ClientesDeGarantiaAdapter
 import com.example.msp_app.feature.garantias.data.files.ArchivosDeGarantiaAdapter
@@ -149,7 +149,7 @@ internal abstract class GarantiasBindingsModule {
     abstract fun procesador(impl: ProcesadorDeLaCola): ProcesadorDeGarantias
 
     @Binds
-    abstract fun catalogo(impl: CatalogoSinServidor): CatalogoDeGarantiasPort
+    abstract fun catalogo(impl: CatalogoDelServidor): CatalogoDeGarantiasPort
 
     @Binds
     abstract fun remotas(impl: GarantiasRemotasAdapter): GarantiasRemotasPort
