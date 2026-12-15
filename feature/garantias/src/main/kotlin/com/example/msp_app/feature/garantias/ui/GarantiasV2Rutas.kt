@@ -1,7 +1,10 @@
 package com.example.msp_app.feature.garantias.ui
 
+import android.net.Uri
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 
 /**
  * Las rutas de `:feature:garantias` (captura de garantías v2).
@@ -10,13 +13,16 @@ import androidx.navigation.compose.composable
  * (`features/guarantees`, rutas `garantias/nueva`, sin `Idempotency-Key`).
  * Ese sigue funcionando como hoy y esta pantalla no lee ni escribe sus tablas.
  *
- * ## Sólo [INICIO] entra al grafo de `:app`
+ * ## Sólo [ENTRADA] entra al grafo de `:app`
  *
- * El grafo de `:app` registra un único destino de garantías v2 (`INICIO`); las
- * cuatro pantallas internas viven en el `NavHost` **anidado** que arma
+ * El grafo de `:app` registra un único destino de garantías v2 ([ENTRADA]);
+ * las pantallas internas viven en el `NavHost` **anidado** que arma
  * [GarantiasV2Screen]. No es capricho: `ReglaDelOrigenTest` fija el conjunto
  * exacto de destinos de `:app` y una ruta nueva registrada ahí lo pone rojo.
- * Las constantes de abajo sólo viajan dentro del `NavHost` anidado.
+ * [ENTRADA] lleva dos argumentos opcionales para que la ficha del cliente abra
+ * directo "abrir folio" con cliente y venta ([entradaAbrirDesdeVenta]) o el
+ * detalle de un folio ([entradaVerFolio]); sin argumentos abre la bandeja. Las
+ * demás constantes sólo viajan dentro del `NavHost` anidado.
  *
  * Se expone como extensión de [NavGraphBuilder] —igual que
  * `destinoDeRegistrarVisita`— para que `:app` cablee el grafo sin conocer los
@@ -29,6 +35,28 @@ object GarantiasV2Rutas {
 
     /** El alta de un folio nuevo. */
     const val ABRIR: String = "garantias-v2/abrir"
+
+    /** El cliente con el que "abrir folio" arranca (opcional, `-1` sin él). */
+    const val ARG_CLIENTE: String = "clienteId"
+
+    /** La venta con la que "abrir folio" arranca (opcional, `-1` sin ella). */
+    const val ARG_VENTA: String = "ventaId"
+
+    /** El `id` del servidor de un folio a abrir directo (opcional). */
+    const val ARG_FOLIO_ID: String = "folioId"
+
+    /**
+     * El patrón con que se registra "abrir folio": [ABRIR] sin argumentos
+     * también lo resuelve, porque los dos son opcionales.
+     */
+    const val ABRIR_CON_VENTA: String = "$ABRIR?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}"
+
+    /** El destino que registra `:app`; sin argumentos abre la bandeja. */
+    const val ENTRADA: String =
+        "$INICIO/entrada?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}&$ARG_FOLIO_ID={$ARG_FOLIO_ID}"
+
+    /** Valor de [ARG_CLIENTE] y [ARG_VENTA] cuando no vienen. */
+    const val SIN_ID: Int = -1
 
     /** El nombre del argumento con la referencia **local** del folio. */
     const val ARG_FOLIO: String = "folioRef"
@@ -70,12 +98,94 @@ object GarantiasV2Rutas {
 
     /** La ruta para abrir un folio preseleccionando cliente y venta desde la ficha. */
     fun abrirDesdeVenta(clienteId: Int, ventaId: Int): String =
-        "$ABRIR?clienteId=$clienteId&ventaId=$ventaId"
+        "$ABRIR?$ARG_CLIENTE=$clienteId&$ARG_VENTA=$ventaId"
+
+    /** Desde `:app`: "abrir folio" con cliente y venta ya elegidos. */
+    fun entradaAbrirDesdeVenta(clienteId: Int, ventaId: Int): String =
+        "$INICIO/entrada?$ARG_CLIENTE=$clienteId&$ARG_VENTA=$ventaId"
+
+    /** Desde `:app`: el detalle del folio [folioId] (el `id` del servidor). */
+    fun entradaVerFolio(folioId: String): String =
+        "$INICIO/entrada?$ARG_FOLIO_ID=${Uri.encode(folioId)}"
+}
+
+/** Dónde arranca la captura cuando se entra desde fuera de la bandeja. */
+sealed interface EntradaDeGarantias {
+    data object Bandeja : EntradaDeGarantias
+    data class AbrirDesdeVenta(val clienteId: Int, val ventaId: Int) : EntradaDeGarantias
+    data class VerFolio(val folioId: String) : EntradaDeGarantias
 }
 
 /** Registra el destino de la captura de garantías v2 en el grafo de navegación. */
 fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit) {
-    composable(route = GarantiasV2Rutas.INICIO) {
-        GarantiasV2Screen(onAtras = onAtras)
+    composable(
+        route = GarantiasV2Rutas.ENTRADA,
+        arguments = listOf(
+            navArgument(GarantiasV2Rutas.ARG_CLIENTE) {
+                type = NavType.IntType
+                defaultValue = GarantiasV2Rutas.SIN_ID
+            },
+            navArgument(GarantiasV2Rutas.ARG_VENTA) {
+                type = NavType.IntType
+                defaultValue = GarantiasV2Rutas.SIN_ID
+            },
+            navArgument(GarantiasV2Rutas.ARG_FOLIO_ID) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            }
+        )
+    ) { entrada ->
+        val args = entrada.arguments
+        GarantiasV2Screen(
+            onAtras = onAtras,
+            entrada = entradaDe(
+                clienteId = args?.getInt(GarantiasV2Rutas.ARG_CLIENTE) ?: GarantiasV2Rutas.SIN_ID,
+                ventaId = args?.getInt(GarantiasV2Rutas.ARG_VENTA) ?: GarantiasV2Rutas.SIN_ID,
+                folioId = args?.getString(GarantiasV2Rutas.ARG_FOLIO_ID)
+            )
+        )
     }
 }
+
+/** Traduce los argumentos de [GarantiasV2Rutas.ENTRADA] a dónde arrancar. */
+internal fun entradaDe(clienteId: Int, ventaId: Int, folioId: String?): EntradaDeGarantias = when {
+    !folioId.isNullOrBlank() -> EntradaDeGarantias.VerFolio(folioId)
+    clienteId > 0 && ventaId > 0 -> EntradaDeGarantias.AbrirDesdeVenta(clienteId, ventaId)
+    else -> EntradaDeGarantias.Bandeja
+}
+
+/**
+ * Dónde arranca el `NavHost` anidado. En navigation 2.7 un destino inicial con
+ * argumentos los toma de sus `defaultValue`, que [argumentosDeAbrir] y
+ * [argumentosDelFolio] llenan con los de [entrada].
+ */
+internal fun inicioDe(entrada: EntradaDeGarantias): String = when (entrada) {
+    EntradaDeGarantias.Bandeja -> GarantiasV2Rutas.INICIO
+    is EntradaDeGarantias.AbrirDesdeVenta -> GarantiasV2Rutas.ABRIR_CON_VENTA
+    is EntradaDeGarantias.VerFolio -> GarantiasV2Rutas.FOLIO
+}
+
+internal fun argumentosDeAbrir(entrada: EntradaDeGarantias) = listOf(
+    navArgument(GarantiasV2Rutas.ARG_CLIENTE) {
+        type = NavType.IntType
+        defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVenta)?.clienteId
+            ?: GarantiasV2Rutas.SIN_ID
+    },
+    navArgument(GarantiasV2Rutas.ARG_VENTA) {
+        type = NavType.IntType
+        defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVenta)?.ventaId
+            ?: GarantiasV2Rutas.SIN_ID
+    }
+)
+
+internal fun argumentosDelFolio(entrada: EntradaDeGarantias) = listOf(
+    navArgument(GarantiasV2Rutas.ARG_FOLIO) {
+        type = NavType.StringType
+        (entrada as? EntradaDeGarantias.VerFolio)?.let { defaultValue = it.folioId }
+    },
+    navArgument(GarantiasV2Rutas.ARG_SOLO_LECTURA) {
+        type = NavType.BoolType
+        defaultValue = false
+    }
+)

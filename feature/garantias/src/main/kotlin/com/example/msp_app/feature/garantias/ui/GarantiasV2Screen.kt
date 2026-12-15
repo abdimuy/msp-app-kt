@@ -48,7 +48,11 @@ import com.example.msp_app.core.designsystem.theme.rememberMspReducedMotion
  * ventana del sistema queda encima y se come los taps del encabezado.
  */
 @Composable
-fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
+fun GarantiasV2Screen(
+    onAtras: () -> Unit,
+    modifier: Modifier = Modifier,
+    entrada: EntradaDeGarantias = EntradaDeGarantias.Bandeja
+) {
     MspThemeRevealHost(
         onToggleTheme = {},
         reducedMotion = rememberMspReducedMotion(),
@@ -63,9 +67,14 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                 .statusBarsPadding()
         ) {
             val nav = rememberNavController()
+            // La primera pantalla de la pila no tiene a dónde volver dentro
+            // de este NavHost: "Volver" sale a la pantalla de `:app` que entró.
+            val volver: () -> Unit = {
+                if (nav.previousBackStackEntry != null) nav.popBackStack() else onAtras()
+            }
             NavHost(
                 navController = nav,
-                startDestination = GarantiasV2Rutas.INICIO,
+                startDestination = inicioDe(entrada),
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(GarantiasV2Rutas.INICIO) {
@@ -78,18 +87,25 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 composable(GarantiasV2Rutas.HISTORIAL) {
                     RutaDeHistorial(
-                        onAtras = { nav.popBackStack() },
+                        onAtras = volver,
                         onFolio = { folioRef ->
                             nav.navigate(GarantiasV2Rutas.folio(folioRef, soloLectura = true))
                         }
                     )
                 }
-                composable(GarantiasV2Rutas.ABRIR) {
+                composable(
+                    route = GarantiasV2Rutas.ABRIR_CON_VENTA,
+                    arguments = argumentosDeAbrir(entrada)
+                ) { pila ->
                     RutaDeAbrirFolio(
-                        onAtras = { nav.popBackStack() },
+                        clienteId = pila.arguments?.getInt(GarantiasV2Rutas.ARG_CLIENTE)
+                            ?: GarantiasV2Rutas.SIN_ID,
+                        ventaId = pila.arguments?.getInt(GarantiasV2Rutas.ARG_VENTA)
+                            ?: GarantiasV2Rutas.SIN_ID,
+                        onAtras = volver,
                         onFolioCreado = { folioRef ->
                             nav.navigate(GarantiasV2Rutas.folio(folioRef)) {
-                                popUpTo(GarantiasV2Rutas.ABRIR) { inclusive = true }
+                                popUpTo(GarantiasV2Rutas.ABRIR_CON_VENTA) { inclusive = true }
                             }
                         },
                         onVerFolio = { folioId -> nav.navigate(GarantiasV2Rutas.folio(folioId)) }
@@ -97,16 +113,10 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 composable(
                     route = GarantiasV2Rutas.FOLIO,
-                    arguments = listOf(
-                        navArgument(GarantiasV2Rutas.ARG_FOLIO) { type = NavType.StringType },
-                        navArgument(GarantiasV2Rutas.ARG_SOLO_LECTURA) {
-                            type = NavType.BoolType
-                            defaultValue = false
-                        }
-                    )
+                    arguments = argumentosDelFolio(entrada)
                 ) {
                     RutaDeDetalleDeFolio(
-                        onAtras = { nav.popBackStack() },
+                        onAtras = volver,
                         onRecolectar = { folioRef, articuloRef ->
                             nav.navigate(GarantiasV2Rutas.recolectar(folioRef, articuloRef))
                         },
@@ -123,7 +133,7 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                     )
                 ) {
                     RutaDeRecoleccion(
-                        onAtras = { nav.popBackStack() },
+                        onAtras = volver,
                         onGuardado = { nav.popBackStack() }
                     )
                 }
@@ -136,7 +146,7 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                     val folioRef =
                         entrada.arguments?.getString(GarantiasV2Rutas.ARG_FOLIO).orEmpty()
                     RutaDeEntrega(
-                        onAtras = { nav.popBackStack() },
+                        onAtras = volver,
                         onGuardado = { nav.popBackStack() },
                         onNoSePudoEntregar = {
                             nav.navigate(GarantiasV2Rutas.noEntregado(folioRef))
@@ -150,7 +160,7 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                     )
                 ) {
                     RutaDeNoSePudoEntregar(
-                        onAtras = { nav.popBackStack() },
+                        onAtras = volver,
                         onRegistrado = {
                             nav.popBackStack(GarantiasV2Rutas.FOLIO, inclusive = false)
                         }
@@ -199,14 +209,22 @@ private fun RutaDeHistorial(
     )
 }
 
-/** El alta de un folio; al encolarse navega a su detalle. */
+/**
+ * El alta de un folio; al encolarse navega a su detalle. Con [clienteId] y
+ * [ventaId] (desde la ficha del cliente) arranca con los dos ya elegidos.
+ */
 @Composable
 private fun RutaDeAbrirFolio(
+    clienteId: Int,
+    ventaId: Int,
     onAtras: () -> Unit,
     onFolioCreado: (String) -> Unit,
     onVerFolio: (String) -> Unit,
     viewModel: AbrirFolioViewModel = hiltViewModel()
 ) {
+    LaunchedEffect(clienteId, ventaId) {
+        if (clienteId > 0 && ventaId > 0) viewModel.abrirDesdeVenta(clienteId, ventaId)
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val creado = state.folioCreado
     if (creado != null) {

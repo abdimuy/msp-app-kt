@@ -38,10 +38,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
+import com.example.msp_app.BuildConfig
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.core.utils.ResultState
 import com.example.msp_app.data.models.sale.Sale
+import com.example.msp_app.feature.garantias.ui.GarantiasV2Rutas
+import com.example.msp_app.feature.garantias.ui.components.SeccionGarantiasDeVenta
 import com.example.msp_app.features.products.viewmodels.ProductsViewModel
 import com.example.msp_app.features.sales.SaleIdSpaces
 import com.example.msp_app.features.sales.components.CustomMap
@@ -249,6 +252,7 @@ fun SaleDetailsContent(sale: Sale, navController: NavController, openDrawer: () 
                             },
                             navController = navController
                         )
+                        GarantiaDeLaVenta(saleItem.CLIENTE_ID, saleItem.FOLIO, navController)
                     }
                 }
             }
@@ -311,6 +315,8 @@ fun SaleDetailsContent(sale: Sale, navController: NavController, openDrawer: () 
             sale,
             navController
         )
+
+        GarantiaDeLaVenta(sale.CLIENTE_ID, sale.FOLIO, navController)
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -405,4 +411,25 @@ fun formatElapsedTime(lastPaymentDateIso: String, clock: AppClock = AppClock.Sys
     }
 
     return "Hace $elapsed"
+}
+
+/**
+ * "Garantía" / "Ver folio" de garantías v2 en una venta. La sección y lo que
+ * decide viven en `:feature:garantias`; aquí sólo se coloca y se navega. La
+ * captura v2 sólo está registrada en devlocal (`BuildConfig.GARANTIAS_V2`).
+ */
+@Composable
+private fun GarantiaDeLaVenta(clienteId: Int, folio: String, navController: NavController) {
+    if (!BuildConfig.GARANTIAS_V2) return
+    SeccionGarantiasDeVenta(
+        clienteId = clienteId,
+        folio = folio,
+        onAbrirGarantia = { cliente, venta ->
+            navController.navigate(GarantiasV2Rutas.entradaAbrirDesdeVenta(cliente, venta))
+        },
+        onVerFolio = { folioId ->
+            navController.navigate(GarantiasV2Rutas.entradaVerFolio(folioId))
+        },
+        modifier = Modifier.fillMaxWidth(0.92f)
+    )
 }
