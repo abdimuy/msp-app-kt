@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.application
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
@@ -16,25 +17,27 @@ import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
 import javax.inject.Inject
 
 /**
- * Abre un folio de garantía: `POST /v2/garantias` y, en la misma cola, el primer
- * artículo (`POST /v2/garantias/{id}/articulos`).
+ * Abre un folio de garantía: `POST /v2/garantias` y, en la misma cola, un
+ * `POST /v2/garantias/{id}/articulos` por cada artículo elegido.
  *
- * ## Dos comandos, un folio
+ * ## Varios comandos, un folio
  *
- * El `id` del folio lo genera el servidor, así que el artículo se encola con la
- * **referencia local** del folio y la cola lo resuelve cuando `abrir` responde
- * (D4). La fila de "mis folios", el `abrir` y el `agregar` se guardan en **una
- * sola transacción** ([AperturasDeFolioPort]): si el proceso muere a mitad, no
- * queda un folio visible sin comando ni un `abrir` sin su artículo.
+ * El `id` del folio lo genera el servidor, así que cada artículo se encola con
+ * la **referencia local** del folio y la cola lo resuelve cuando `abrir`
+ * responde (D4). La fila de "mis folios", el `abrir` y los `agregar` se guardan
+ * en **una sola transacción** ([AperturasDeFolioPort]): si el proceso muere a
+ * mitad, no queda un folio visible sin comando ni un `abrir` sin artículos.
  *
  * ## Lo que no se manda
  *
- * En un folio de piso no viaja una sola llave de cliente ni de domicilio; en uno
- * de cliente, el domicilio se copia del cliente que el teléfono ya tiene y
- * **nunca** se usa el GPS del cobrador como si fuera la casa (D5). Las
- * validaciones de acá son las que el servidor aplicaría igual
- * (`warranty_description_required`, `warranty_article_description_required`),
- * pero aplicadas antes de encolar para que el cobrador las corrija en pantalla.
+ * En un folio de piso no viaja una sola llave de cliente ni de domicilio. En
+ * uno de cliente viajan `cliente_id` y `venta_id`; el estado de cuenta, la
+ * vigencia y el domicilio los toma el servidor de la venta, y la calle sólo
+ * viaja cuando Microsip no la tiene. **Nunca** se usa el GPS del cobrador como
+ * la ubicación del cliente (D5). Las validaciones de acá son las que el
+ * servidor aplicaría igual (`warranty_description_required`,
+ * `warranty_article_description_required`, `warranty_address_required`), pero
+ * aplicadas antes de encolar para que el cobrador las corrija en pantalla.
  */
 class AbrirFolioDeGarantia @Inject constructor(
     private val aperturas: AperturasDeFolioPort,
@@ -50,9 +53,31 @@ class AbrirFolioDeGarantia @Inject constructor(
 
         val ahora = reloj.now()
         val folioRef = claves.nueva()
-        val articuloRef = claves.nueva()
         val cuerpoDelFolio = cuerpos.apertura(apertura, ahora)
-        val cuerpoDelArticulo = cuerpos.articulo(apertura.primerArticulo, ahora)
+        val abrir = ComandoNuevo(
+            clave = claves.nueva(),
+            operacion = OperacionDeGarantia.ABRIR_FOLIO,
+            metodo = METODO_POST,
+            ruta = RutasDeGarantia.ABRIR,
+            cuerpo = cuerpoDelFolio.texto,
+            contentType = cuerpoDelFolio.tipoDeContenido,
+            deviceCreatedAt = ahora,
+            folioRef = folioRef
+        )
+        val articulos = apertura.articulos.map { articulo ->
+            val cuerpoDelArticulo = cuerpos.articulo(articulo, ahora)
+            ComandoNuevo(
+                clave = claves.nueva(),
+                operacion = OperacionDeGarantia.AGREGAR_ARTICULO,
+                metodo = METODO_POST,
+                ruta = RutasDeGarantia.AGREGAR_ARTICULO,
+                cuerpo = cuerpoDelArticulo.texto,
+                contentType = cuerpoDelArticulo.tipoDeContenido,
+                deviceCreatedAt = ahora,
+                folioRef = folioRef,
+                articuloRef = claves.nueva()
+            )
+        }
 
         aperturas.guardar(
             folio = FolioSeguido(
@@ -64,27 +89,8 @@ class AbrirFolioDeGarantia @Inject constructor(
                 abiertoEn = ahora,
                 actualizadoEn = ahora
             ),
-            abrir = ComandoNuevo(
-                clave = claves.nueva(),
-                operacion = OperacionDeGarantia.ABRIR_FOLIO,
-                metodo = METODO_POST,
-                ruta = RutasDeGarantia.ABRIR,
-                cuerpo = cuerpoDelFolio.texto,
-                contentType = cuerpoDelFolio.tipoDeContenido,
-                deviceCreatedAt = ahora,
-                folioRef = folioRef
-            ),
-            articulo = ComandoNuevo(
-                clave = claves.nueva(),
-                operacion = OperacionDeGarantia.AGREGAR_ARTICULO,
-                metodo = METODO_POST,
-                ruta = RutasDeGarantia.AGREGAR_ARTICULO,
-                cuerpo = cuerpoDelArticulo.texto,
-                contentType = cuerpoDelArticulo.tipoDeContenido,
-                deviceCreatedAt = ahora,
-                folioRef = folioRef,
-                articuloRef = articuloRef
-            )
+            abrir = abrir,
+            articulos = articulos
         )
 
         encolado.encolar()
@@ -102,14 +108,27 @@ class AbrirFolioDeGarantia @Inject constructor(
     private fun primerFallo(apertura: AperturaDeGarantia): FalloDeCaptura? = when {
         apertura.origen == OrigenDeFolio.CLIENTE && !apertura.datosDeClienteCompletos ->
             FalloDeCaptura.SIN_DATOS_DEL_CLIENTE
+        apertura.articulos.isEmpty() -> FalloDeCaptura.SIN_ARTICULOS
+        apertura.origen == OrigenDeFolio.CLIENTE &&
+            apertura.requiereCalle &&
+            apertura.calle.isNullOrBlank() -> FalloDeCaptura.SIN_CALLE
         apertura.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION
         apertura.descripcion.length > MAX_DESCRIPCION -> FalloDeCaptura.DESCRIPCION_MUY_LARGA
-        apertura.primerArticulo.clave.isBlank() -> FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO
-        apertura.primerArticulo.clave.length > MAX_CLAVE_DEL_ARTICULO ->
+        else -> apertura.articulos.firstNotNullOfOrNull { falloDelArticulo(it) }
+    }
+
+    /**
+     * La clave sólo es obligatoria en un artículo sin `articulo_id` (el de
+     * piso): uno que sale de una venta puede no tenerla en Microsip, y el
+     * servidor lo acepta.
+     */
+    private fun falloDelArticulo(articulo: ArticuloNuevo): FalloDeCaptura? = when {
+        articulo.articuloId == null && articulo.clave.isBlank() ->
+            FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO
+        articulo.clave.length > MAX_CLAVE_DEL_ARTICULO ->
             FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA
-        apertura.primerArticulo.descripcion.isBlank() ->
-            FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
-        apertura.primerArticulo.descripcion.length > MAX_DESCRIPCION ->
+        articulo.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
+        articulo.descripcion.length > MAX_DESCRIPCION ->
             FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA
         else -> null
     }

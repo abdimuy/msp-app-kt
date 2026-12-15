@@ -91,7 +91,8 @@ fun GarantiasV2Screen(onAtras: () -> Unit, modifier: Modifier = Modifier) {
                             nav.navigate(GarantiasV2Rutas.folio(folioRef)) {
                                 popUpTo(GarantiasV2Rutas.ABRIR) { inclusive = true }
                             }
-                        }
+                        },
+                        onVerFolio = { folioId -> nav.navigate(GarantiasV2Rutas.folio(folioId)) }
                     )
                 }
                 composable(
@@ -203,6 +204,7 @@ private fun RutaDeHistorial(
 private fun RutaDeAbrirFolio(
     onAtras: () -> Unit,
     onFolioCreado: (String) -> Unit,
+    onVerFolio: (String) -> Unit,
     viewModel: AbrirFolioViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -218,16 +220,17 @@ private fun RutaDeAbrirFolio(
         onOrigen = viewModel::elegirOrigen,
         onBusqueda = viewModel::cambiarBusqueda,
         onCliente = viewModel::elegirCliente,
-        onDomicilio = viewModel::cambiarDomicilio,
         onDescripcion = viewModel::cambiarDescripcion,
         onClave = viewModel::cambiarClaveDelArticulo,
         onDescripcionDelArticulo = viewModel::cambiarDescripcionDelArticulo,
-        onVigencia = viewModel::cambiarVigencia,
         onGuardar = viewModel::guardar,
         onAtras = onAtras,
         onCambiarCliente = viewModel::cambiarCliente,
         onVenta = viewModel::elegirVenta,
-        onAlternarArticulo = viewModel::alternarArticulo
+        onAlternarArticulo = viewModel::alternarArticulo,
+        onCalle = viewModel::cambiarCalle,
+        onRecargarVentas = viewModel::recargarVentas,
+        onVerFolio = onVerFolio
     )
 }
 

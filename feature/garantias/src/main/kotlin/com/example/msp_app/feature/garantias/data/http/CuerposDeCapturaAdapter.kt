@@ -4,7 +4,6 @@ import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
 import com.example.msp_app.feature.garantias.domain.model.CuerpoDeComando
-import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.CuerposDeComandoPort
@@ -27,8 +26,9 @@ import javax.inject.Inject
  *
  * Un folio de [com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio.PISO]
  * no lleva una sola llave de cliente ni de domicilio: el servidor responde 422
- * (`warranty_customer_not_allowed`) si las recibe. El adaptador escribe cada
- * campo opcional **sólo** cuando tiene valor.
+ * (`warranty_customer_not_allowed`) si las recibe. Uno de cliente lleva
+ * `cliente_id` y `venta_id`, y `calle` sólo cuando Microsip no la tiene. El
+ * adaptador escribe cada campo opcional **sólo** cuando tiene valor.
  *
  * Las coordenadas del cobrador no se mueven: la apertura no las manda nunca
  * (D5) y el avance sólo las manda si la captura las tiene.
@@ -42,11 +42,12 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
             addProperty("description", apertura.descripcion)
             apertura.clienteId?.let { addProperty("cliente_id", it) }
             apertura.ventaId?.let { addProperty("venta_id", it) }
-            apertura.estadoCuenta?.let { addProperty("estado_cuenta", it.wireValue) }
-            apertura.vigenciaHasta?.let {
-                addProperty("vigencia_hasta", AppTime.toWireFormat(AppTime.startOfDay(it)))
+            // El servidor toma de la venta el estado de cuenta, la vigencia y
+            // el domicilio, e ignora esos campos si llegan. La calle es la
+            // única excepción: viaja sólo si Microsip no la tiene.
+            if (apertura.requiereCalle && !apertura.calle.isNullOrBlank()) {
+                addProperty("calle", apertura.calle.trim())
             }
-            apertura.domicilio?.let { escribirDomicilio(it) }
         }
         return CuerpoDeComando(cuerpo.toString(), CuerpoDeGarantia.TIPO_JSON)
     }
@@ -128,18 +129,5 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
             }
         }
         return CuerpoDeComando(cuerpo.toString(), CuerpoDeGarantia.TIPO_JSON)
-    }
-
-    private fun JsonObject.escribirDomicilio(domicilio: DomicilioDeGarantia) {
-        if (domicilio.calle.isNotBlank()) addProperty("calle", domicilio.calle)
-        if (domicilio.numeroExterior.isNotBlank()) {
-            addProperty("numero_exterior", domicilio.numeroExterior)
-        }
-        if (domicilio.colonia.isNotBlank()) addProperty("colonia", domicilio.colonia)
-        if (domicilio.localidad.isNotBlank()) addProperty("localidad", domicilio.localidad)
-        if (domicilio.ciudad.isNotBlank()) addProperty("ciudad", domicilio.ciudad)
-        if (domicilio.codigoPostal.isNotBlank()) {
-            addProperty("codigo_postal", domicilio.codigoPostal)
-        }
     }
 }

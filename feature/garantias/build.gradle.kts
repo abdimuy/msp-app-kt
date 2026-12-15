@@ -92,4 +92,7 @@ dependencies {
     testImplementation(project(":core:testing")) // fakes + Turbine + Robolectric + roborazzi (api)
     testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.okhttp.mockwebserver)
+    // El JSON del contrato pasa por el mismo `GsonConverterFactory` que usa
+    // `RetrofitClientFactory` en producción.
+    testImplementation(libs.retrofit.converter.gson)
 }

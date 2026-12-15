@@ -44,7 +44,7 @@ class RoomAperturasDeFolioAdapterTest : RoomTestBase() {
 
     @Test
     fun `guarda el folio, el abrir y el articulo en la misma transaccion`() = runTest {
-        aperturas.guardar(folio(), abrir(), articulo())
+        aperturas.guardar(folio(), abrir(), listOf(articulo()))
 
         val guardado = checkNotNull(db.garantiaFolioDao().porId("folio-local-1"))
         assertEquals(EstadoLocalDeFolio.PENDIENTE_ENVIO.wireValue, guardado.ESTADO_LOCAL)
@@ -64,12 +64,29 @@ class RoomAperturasDeFolioAdapterTest : RoomTestBase() {
     }
 
     @Test
+    fun `guarda un agregar por articulo en el orden elegido`() = runTest {
+        val segundo = articulo().copy(clave = "clave-articulo-2", articuloRef = "articulo-local-2")
+
+        aperturas.guardar(folio(), abrir(), listOf(articulo(), segundo))
+
+        val comandos = db.garantiaComandoDao().delFolio("folio-local-1")
+        assertEquals(
+            listOf("clave-abrir", "clave-articulo", "clave-articulo-2"),
+            comandos.map { it.CLAVE }
+        )
+        assertEquals(
+            listOf("articulo-local-1", "articulo-local-2"),
+            comandos.drop(1).map { it.ARTICULO_REF }
+        )
+    }
+
+    @Test
     fun `si la tercera escritura falla no queda ni el folio ni el abrir`() = runTest {
         // La clave del artículo ya existe: el índice único la rechaza dentro de
         // la transacción y Room revierte el folio y el `abrir` que iban antes.
         db.garantiaComandoDao().insertar(articulo().aEntidad("2026-11-13T12:00:00Z"))
 
-        val intento = runCatching { aperturas.guardar(folio(), abrir(), articulo()) }
+        val intento = runCatching { aperturas.guardar(folio(), abrir(), listOf(articulo())) }
 
         assertTrue("la clave repetida tiene que fallar", intento.isFailure)
 
@@ -86,7 +103,7 @@ class RoomAperturasDeFolioAdapterTest : RoomTestBase() {
         )
         db.garantiaFolioDao().guardar(enVuelo.aEntidad())
 
-        aperturas.guardar(folio(), abrir(), articulo())
+        aperturas.guardar(folio(), abrir(), listOf(articulo()))
 
         val guardado = checkNotNull(db.garantiaFolioDao().porId("folio-local-1"))
         assertEquals("folio-servidor-1", guardado.FOLIO_ID)

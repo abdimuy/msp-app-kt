@@ -1,17 +1,13 @@
 package com.example.msp_app.feature.garantias.data.http
 
-import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
-import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
-import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuenta
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.time.Instant
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -22,10 +18,10 @@ import org.junit.Test
  * ## Qué protege
  *
  * Un folio de piso no puede llevar una sola llave de cliente ni de domicilio
- * (`warranty_customer_not_allowed` es 422); uno de cliente los lleva todos. El
- * adaptador escribe cada campo opcional **sólo** cuando tiene valor, y la prueba
- * lo fija llave por llave. La vigencia viaja como medianoche de la zona del
- * negocio, no como la hora del reloj.
+ * (`warranty_customer_not_allowed` es 422). Uno de cliente sólo lleva
+ * `cliente_id` y `venta_id`: el estado de cuenta, la vigencia y el domicilio los
+ * toma el servidor de la venta (`docs/garantias-contrato-diseno.md`, punto 4) y
+ * la calle viaja únicamente cuando Microsip no la tiene.
  */
 class CuerposDeCapturaAdapterTest {
 
@@ -38,7 +34,7 @@ class CuerposDeCapturaAdapterTest {
             apertura = AperturaDeGarantia(
                 origen = OrigenDeFolio.PISO,
                 descripcion = "equipo en mostrador",
-                primerArticulo = ArticuloNuevo(clave = "CLAVE-01", descripcion = "bocina")
+                articulos = listOf(ArticuloNuevo(clave = "CLAVE-01", descripcion = "bocina"))
             ),
             deviceCreatedAt = ahora
         )
@@ -55,82 +51,56 @@ class CuerposDeCapturaAdapterTest {
     }
 
     @Test
-    fun `una apertura de cliente lleva cliente venta estado y domicilio`() {
+    fun `una apertura de cliente solo lleva cliente y venta`() {
         val cuerpo = adapter.apertura(
             apertura = AperturaDeGarantia(
                 origen = OrigenDeFolio.CLIENTE,
-                descripcion = "bocina rota",
-                primerArticulo = ArticuloNuevo(clave = "CLAVE-01", descripcion = "bocina"),
-                clienteId = 30144,
-                ventaId = 91027,
-                estadoCuenta = EstadoDeCuenta.SALDO_PENDIENTE,
-                domicilio = DomicilioDeGarantia(
-                    calle = "Av. Reforma",
-                    numeroExterior = "123",
-                    colonia = "Centro",
-                    localidad = "Cuauhtemoc",
-                    ciudad = "CDMX",
-                    codigoPostal = "06000"
-                ),
-                vigenciaHasta = LocalDate.parse("2026-12-31")
+                descripcion = "Costura abierta en el respaldo",
+                articulos = listOf(articuloDeVenta),
+                clienteId = 24037,
+                ventaId = 118233,
+                requiereCalle = false,
+                calle = "AV 15 DE MAYO OTE"
             ),
             deviceCreatedAt = ahora
         )
 
         val json = json(cuerpo.texto)
         assertEquals("cliente", json.get("origen").asString)
-        assertEquals(30144, json.get("cliente_id").asInt)
-        assertEquals(91027, json.get("venta_id").asInt)
-        assertEquals("saldo_pendiente", json.get("estado_cuenta").asString)
-        assertEquals("Av. Reforma", json.get("calle").asString)
-        assertEquals("123", json.get("numero_exterior").asString)
-        assertEquals("Centro", json.get("colonia").asString)
-        assertEquals("Cuauhtemoc", json.get("localidad").asString)
-        assertEquals("CDMX", json.get("ciudad").asString)
-        assertEquals("06000", json.get("codigo_postal").asString)
-    }
-
-    @Test
-    fun `la vigencia viaja como medianoche de la zona del negocio`() {
-        val cuerpo = adapter.apertura(
-            apertura = AperturaDeGarantia(
-                origen = OrigenDeFolio.CLIENTE,
-                descripcion = "bocina rota",
-                primerArticulo = ArticuloNuevo(clave = "CLAVE-01", descripcion = "bocina"),
-                clienteId = 1,
-                ventaId = 2,
-                estadoCuenta = EstadoDeCuenta.LIQUIDADA,
-                domicilio = DomicilioDeGarantia(calle = "x"),
-                vigenciaHasta = LocalDate.parse("2026-12-31")
-            ),
-            deviceCreatedAt = ahora
+        assertEquals(24037, json.get("cliente_id").asInt)
+        assertEquals(118233, json.get("venta_id").asInt)
+        assertEquals("Costura abierta en el respaldo", json.get("description").asString)
+        // El servidor toma de la venta el estado de cuenta, la vigencia y el
+        // domicilio; mandarlos es ruido que ignora. Con calle en Microsip, la
+        // calle capturada tampoco viaja.
+        for (llave in LLAVES_QUE_DECIDE_EL_SERVIDOR) {
+            assertFalse("cliente no debe mandar $llave", json.has(llave))
+        }
+        assertEquals(
+            setOf("origen", "description", "cliente_id", "venta_id", "device_created_at"),
+            json.keySet()
         )
-
-        val esperado = AppTime.toWireFormat(AppTime.startOfDay(LocalDate.parse("2026-12-31")))
-        assertEquals(esperado, json(cuerpo.texto).get("vigencia_hasta").asString)
     }
 
     @Test
-    fun `un domicilio parcial solo escribe las lineas capturadas`() {
+    fun `sin calle en microsip la calle capturada viaja recortada`() {
         val cuerpo = adapter.apertura(
             apertura = AperturaDeGarantia(
                 origen = OrigenDeFolio.CLIENTE,
-                descripcion = "bocina rota",
-                primerArticulo = ArticuloNuevo(clave = "CLAVE-01", descripcion = "bocina"),
-                clienteId = 1,
-                ventaId = 2,
-                estadoCuenta = EstadoDeCuenta.LIQUIDADA,
-                domicilio = DomicilioDeGarantia(calle = "Av. Reforma", ciudad = "CDMX")
+                descripcion = "No enciende",
+                articulos = listOf(articuloDeVenta),
+                clienteId = 24037,
+                ventaId = 118233,
+                requiereCalle = true,
+                calle = "  Callejón del Sauce  "
             ),
             deviceCreatedAt = ahora
         )
 
         val json = json(cuerpo.texto)
-        assertEquals("Av. Reforma", json.get("calle").asString)
-        assertEquals("CDMX", json.get("ciudad").asString)
-        for (llave in listOf("numero_exterior", "colonia", "localidad", "codigo_postal")) {
-            assertFalse("sin valor no se escribe $llave", json.has(llave))
-        }
+        assertEquals("Callejón del Sauce", json.get("calle").asString)
+        assertFalse(json.has("estado_cuenta"))
+        assertFalse(json.has("vigencia_hasta"))
     }
 
     @Test
@@ -225,7 +195,24 @@ class CuerposDeCapturaAdapterTest {
 
     private fun json(texto: String): JsonObject = JsonParser.parseString(texto).asJsonObject
 
+    private val articuloDeVenta = ArticuloNuevo(
+        clave = "SALA-TOS",
+        descripcion = "SALA MODULAR TOSCANA",
+        articuloId = 5012
+    )
+
     private companion object {
+        val LLAVES_QUE_DECIDE_EL_SERVIDOR = listOf(
+            "estado_cuenta",
+            "vigencia_hasta",
+            "calle",
+            "numero_exterior",
+            "colonia",
+            "localidad",
+            "ciudad",
+            "codigo_postal"
+        )
+
         val LLAVES_DE_CLIENTE = listOf(
             "cliente_id",
             "venta_id",

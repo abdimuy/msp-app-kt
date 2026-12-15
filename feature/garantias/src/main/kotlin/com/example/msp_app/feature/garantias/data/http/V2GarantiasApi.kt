@@ -71,4 +71,11 @@ interface V2GarantiasApi {
      */
     @GET
     suspend fun descargarImagen(@Url ruta: String): ResponseBody
+
+    /**
+     * Las ventas del cliente para abrir un folio desde una venta
+     * (`GET /v2/garantias/clientes/{cliente_id}/ventas`).
+     */
+    @GET
+    suspend fun ventasDelCliente(@Url ruta: String): VentasDelClienteDto
 }

@@ -350,6 +350,9 @@ class GarantiasRemotasAdapterTest {
             return detalleDto
         }
 
+        override suspend fun ventasDelCliente(ruta: String): VentasDelClienteDto =
+            error("la ficha del folio no lee ventas del cliente")
+
         override suspend fun descargarImagen(ruta: String): ResponseBody {
             ultimaRuta = ruta
             if (fallar) throw IOException("sin señal")
