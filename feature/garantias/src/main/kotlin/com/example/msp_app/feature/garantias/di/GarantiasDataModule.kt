@@ -11,8 +11,9 @@ import com.example.msp_app.feature.garantias.data.adapter.RoomColaDeComandosAdap
 import com.example.msp_app.feature.garantias.data.adapter.RoomEstadoDeLasFotosAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomFoliosSeguidosAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomFotosDeGarantiaAdapter
+import com.example.msp_app.feature.garantias.data.adapter.RoomReintentoDeFolioAdapter
 import com.example.msp_app.feature.garantias.data.adapter.RoomResolucionDeReferenciasAdapter
-import com.example.msp_app.feature.garantias.data.catalogo.CatalogoSinServidor
+import com.example.msp_app.feature.garantias.data.catalogo.CatalogoDelServidor
 import com.example.msp_app.feature.garantias.data.claves.GeneradorDeClavesAdapter
 import com.example.msp_app.feature.garantias.data.clientes.ClientesDeGarantiaAdapter
 import com.example.msp_app.feature.garantias.data.files.ArchivosDeGarantiaAdapter
@@ -36,6 +37,7 @@ import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
 import com.example.msp_app.feature.garantias.domain.port.ProcesadorDeGarantias
+import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.ResolucionDeReferenciasPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import dagger.Binds
@@ -137,6 +139,9 @@ internal abstract class GarantiasBindingsModule {
     ): ResolucionDeReferenciasPort
 
     @Binds
+    abstract fun reintentoDeFolio(impl: RoomReintentoDeFolioAdapter): ReintentoDeFolioPort
+
+    @Binds
     abstract fun fotosDeGarantia(impl: RoomFotosDeGarantiaAdapter): FotosDeGarantiaPort
 
     @Binds
@@ -149,7 +154,7 @@ internal abstract class GarantiasBindingsModule {
     abstract fun procesador(impl: ProcesadorDeLaCola): ProcesadorDeGarantias
 
     @Binds
-    abstract fun catalogo(impl: CatalogoSinServidor): CatalogoDeGarantiasPort
+    abstract fun catalogo(impl: CatalogoDelServidor): CatalogoDeGarantiasPort
 
     @Binds
     abstract fun remotas(impl: GarantiasRemotasAdapter): GarantiasRemotasPort

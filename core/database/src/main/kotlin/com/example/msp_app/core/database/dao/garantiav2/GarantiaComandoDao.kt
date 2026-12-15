@@ -78,6 +78,19 @@ interface GarantiaComandoDao {
     suspend fun anotarIntento(id: Long, error: String, ahora: String)
 
     /**
+     * "Reintentar" del detalle: los comandos `detenido` o `rechazado` del folio
+     * vuelven a `pendiente` y se limpia su error. Sólo toca estado (D3): la
+     * clave, el cuerpo y la ruta siguen congelados, así que el reenvío es el
+     * mismo comando para el servidor. El orden lo sigue dando el `ID`.
+     */
+    @Query(
+        "UPDATE garantia_comandos_pendientes " +
+            "SET ESTADO = 'pendiente', ULTIMO_ERROR = NULL, ACTUALIZADO_EN = :ahora " +
+            "WHERE FOLIO_REF = :folioRef AND ESTADO IN ('detenido', 'rechazado')"
+    )
+    suspend fun reactivarDelFolio(folioRef: String, ahora: String): Int
+
+    /**
      * Propaga el `id` del servidor a todos los comandos que esperaban el folio
      * local [folioRef]. Sólo escribe donde todavía está en `NULL`, para que un
      * reintento no pueda cambiar un id ya resuelto.

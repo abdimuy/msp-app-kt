@@ -2,6 +2,7 @@ package com.example.msp_app.di
 
 import android.content.Context
 import com.example.msp_app.data.api.V2ApiProvider
+import com.example.msp_app.feature.garantias.data.catalogo.V2CatalogosDeGarantiasApi
 import com.example.msp_app.feature.garantias.data.http.V2GarantiasApi
 import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
 import com.example.msp_app.workmanager.enqueuePendingGarantiasV2Worker
@@ -20,7 +21,7 @@ import dagger.hilt.components.SingletonComponent
  * puertos en `GarantiasBindingsModule`. Acá quedan sólo las dos piezas que
  * dependen del composition root:
  *
- * 1. **El servicio Retrofit**, construido con [V2ApiProvider] para heredar la
+ * 1. **Los servicios Retrofit**, construido con [V2ApiProvider] para heredar la
  *    baseURL v2 del flavor y el token de la sesión. La interfaz vive en el
  *    módulo; acá sólo se le da el `Retrofit` ya armado.
  * 2. **El encolado real** de WorkManager, porque el módulo no depende de `:app`
@@ -36,6 +37,11 @@ object GarantiasPortsModule {
 
     @Provides
     fun provideV2GarantiasApi(): V2GarantiasApi = V2ApiProvider.create(V2GarantiasApi::class.java)
+
+    /** `GET /v2/garantias/catalogos`, con la misma baseURL y el mismo token. */
+    @Provides
+    fun provideV2CatalogosDeGarantiasApi(): V2CatalogosDeGarantiasApi =
+        V2ApiProvider.create(V2CatalogosDeGarantiasApi::class.java)
 
     /**
      * El encolado real es una sola línea de traducción a WorkManager, así que

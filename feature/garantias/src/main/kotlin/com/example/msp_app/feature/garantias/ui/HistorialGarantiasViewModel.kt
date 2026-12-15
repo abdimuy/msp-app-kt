@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,10 +16,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Los dos filtros del historial "Ver entregados y cerrados". */
-enum class FiltroHistorial(val estadoApi: String) {
-    ENTREGADOS("entregado"),
-    CERRADOS("cerrado")
+/**
+ * Los dos filtros del historial "Ver entregados y cerrados".
+ *
+ * El literal que viaja al servidor no vive aquí: la pantalla sólo dice qué
+ * estado terminado pide y la capa de datos lo traduce al contrato.
+ */
+enum class FiltroHistorial(val estado: EstadoTerminalDeFolio) {
+    ENTREGADOS(EstadoTerminalDeFolio.ENTREGADO),
+    CERRADOS(EstadoTerminalDeFolio.CERRADO)
 }
 
 data class HistorialGarantiasUiState(
@@ -45,7 +51,7 @@ class HistorialGarantiasViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val items = withContext(io) {
-                    remotas.listarPorEstado(mios = true, estado = filtro.estadoApi)
+                    remotas.listarPorEstado(mios = true, estado = filtro.estado)
                 }
                 mutable.value = mutable.value.copy(cargando = false, folios = items)
             } catch (cancelada: CancellationException) {

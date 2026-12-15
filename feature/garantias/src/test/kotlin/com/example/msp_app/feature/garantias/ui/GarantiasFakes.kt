@@ -15,6 +15,7 @@ import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeFoto
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
@@ -39,6 +40,7 @@ import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
+import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import java.io.IOException
 import java.time.Instant
@@ -210,6 +212,17 @@ internal class RemotasFalsas(
         return listado
     }
 
+    /** Lo que pidió el historial, en orden: `mios` y el estado terminado. */
+    val pedidosPorEstado = mutableListOf<Pair<Boolean, EstadoTerminalDeFolio>>()
+
+    override suspend fun listarPorEstado(
+        mios: Boolean,
+        estado: EstadoTerminalDeFolio
+    ): List<FolioRemoto> {
+        pedidosPorEstado += mios to estado
+        return listar()
+    }
+
     override suspend fun detalle(folioId: String): DetalleDeGarantia {
         if (sinSenal) throw IOException("sin señal")
         statusDeFallo?.let { throw FalloDelServidor(it) }
@@ -292,6 +305,19 @@ internal class EncoladoFalso : EncoladoDeGarantiasPort {
 
     override fun encolar() {
         veces++
+    }
+}
+
+/** El reintento del folio: registra qué folio se pidió y en qué orden. */
+internal class ReintentoFalso(
+    private val bitacora: MutableList<String> = mutableListOf()
+) : ReintentoDeFolioPort {
+
+    val pedidos: List<String> get() = bitacora
+
+    override suspend fun reactivar(folioRef: String, ahora: Instant): Int {
+        bitacora += "reactivar:$folioRef"
+        return 1
     }
 }
 

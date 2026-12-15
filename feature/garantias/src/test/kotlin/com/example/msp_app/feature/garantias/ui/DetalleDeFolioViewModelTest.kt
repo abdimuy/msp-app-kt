@@ -1,9 +1,11 @@
 package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.application.ReintentarFolio
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -82,7 +84,11 @@ class DetalleDeFolioViewModelTest {
                 remotas = remotas
             ),
             remotas = remotas,
-            encolado = EncoladoFalso(),
+            reintentarFolio = ReintentarFolio(
+                ReintentoFalso(),
+                EncoladoFalso(),
+                FakeClock(GarantiasFixtures.AHORA)
+            ),
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
             io = testDispatcher
         )

@@ -8,7 +8,6 @@ import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.RecolectarGarantia
 import com.example.msp_app.feature.garantias.application.ResultadoDeCaptura
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
-import com.example.msp_app.feature.garantias.domain.AccionesDeRecoleccion
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
@@ -31,10 +30,9 @@ import kotlinx.coroutines.withContext
 /**
  * Lo que pinta la recolección de un artículo.
  *
- * [acciones] sale del catálogo del servidor o del respaldo de la captura
- * ([AccionesDeRecoleccion]); [accionElegida] es la etapa de destino que el
- * cobrador tocó. [catalogoVacio] sólo cambia el texto: con catálogo se dice qué
- * se puede hacer, sin catálogo se declara que el servidor todavía no lo publica.
+ * [acciones] sale **sólo** del catálogo del servidor (D2); [accionElegida] es
+ * la etapa de destino que el cobrador tocó. [catalogoVacio] dice que el
+ * teléfono nunca pudo descargar el catálogo: no hay acciones y no se guarda.
  *
  * [ubicacion] puede ser `null` sin bloquear: a diferencia de la entrega, la
  * recolección sin GPS se guarda igual (D5).
@@ -67,8 +65,7 @@ data class RecoleccionUiState(
         /**
          * La etapa con la que arranca la pantalla cuando el detalle remoto no se
          * puede leer. Es la primera etapa del servidor
-         * (`internal/garantias/domain/transiciones.go`) y la única de la que el
-         * respaldo ofrece salida.
+         * (`internal/garantias/domain/transiciones.go`).
          */
         const val ETAPA_INICIAL: String = "registrado"
     }
@@ -125,9 +122,8 @@ class RecoleccionViewModel @Inject constructor(
      * Lee la etapa del artículo y las acciones que el catálogo ofrece.
      *
      * Una base o una red que fallan no dejan la pantalla en blanco: sin detalle
-     * remoto se cae a la etapa inicial, que es la única de la que el respaldo
-     * sabe salir. Tampoco se inventan acciones: si el catálogo está vacío, el
-     * respaldo de la captura es el que decide.
+     * remoto se cae a la etapa inicial. No se inventan acciones: si no hay
+     * catálogo, la pantalla lo dice y no deja guardar.
      */
     @Suppress("TooGenericExceptionCaught") // el detalle remoto es un adorno; la captura sigue.
     fun cargar() {
@@ -150,7 +146,7 @@ class RecoleccionViewModel @Inject constructor(
                 CatalogoDeGarantias.SIN_CATALOGO
             }
             val origen = detalle?.folio?.origen ?: OrigenDeFolio.PISO
-            val acciones = AccionesDeRecoleccion.acciones(catalogoLeido, etapa, origen)
+            val acciones = catalogoLeido.accionesPara(etapa, origen)
             val folioTexto = detalle?.detalle?.folio
                 ?: detalle?.folio?.folioId
                 ?: detalle?.folio?.id.orEmpty()

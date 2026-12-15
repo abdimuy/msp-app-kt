@@ -5,6 +5,7 @@ import com.example.msp_app.core.network.BearerAuthInterceptor
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import java.io.IOException
@@ -241,10 +242,20 @@ class GarantiasRemotasAdapterTest {
         )
         val adaptador = GarantiasRemotasAdapter(api)
 
-        val res = adaptador.listarPorEstado(mios = true, estado = "entregado")
+        val res = adaptador.listarPorEstado(mios = true, estado = EstadoTerminalDeFolio.ENTREGADO)
 
         assertEquals("v2/garantias?mios=true&estado=entregado", api.ultimaRuta)
         assertEquals(listOf("f-1"), res.map { it.id })
+    }
+
+    @Test
+    fun `listarPorEstado manda cerrado con el literal del contrato`() = runTest {
+        val api = ApiFalsa(listaDto = ListaDeGarantiasDto(items = emptyList()))
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        adaptador.listarPorEstado(mios = true, estado = EstadoTerminalDeFolio.CERRADO)
+
+        assertEquals("v2/garantias?mios=true&estado=cerrado", api.ultimaRuta)
     }
 
     @Test

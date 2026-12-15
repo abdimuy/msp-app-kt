@@ -7,6 +7,7 @@ import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
@@ -198,13 +199,12 @@ interface FoliosSeguidosPort {
 }
 
 /**
- * La tabla de acciones válidas que publica el servidor.
+ * El catálogo que publica el servidor (`GET /v2/garantias/catalogos`):
+ * acciones válidas por etapa y origen, y motivos de no-entrega.
  *
- * Hoy devuelve [CatalogoDeGarantias.SIN_CATALOGO] porque
- * `GET /v2/garantias/catalogos` **no existe todavía** en `msp-api`. La pieza es
- * intercambiable: el día que exista, su adaptador lee la caché de Room o el
- * endpoint y **ninguna pantalla cambia** (D2). Mientras tanto, la pantalla de
- * recolección no ofrece acciones y lo dice.
+ * Lee el servidor y, sin señal, la última copia local. Sin servidor y sin copia
+ * devuelve [CatalogoDeGarantias.SIN_CATALOGO]: el teléfono no tiene valores de
+ * respaldo (D2) y las pantallas no dejan capturar.
  */
 interface CatalogoDeGarantiasPort {
     suspend fun leer(): CatalogoDeGarantias
@@ -240,9 +240,8 @@ interface GarantiasRemotasPort {
     /** Los folios del servidor para completar la bandeja de "mis folios". */
     suspend fun listar(): List<FolioRemoto>
 
-    /** Los folios del servidor filtrados por usuario (`mios`) y `estado`. */
-    suspend fun listarPorEstado(mios: Boolean, estado: String): List<FolioRemoto> =
-        listar().filter { it.estado.equals(estado, ignoreCase = true) }
+    /** Los folios del servidor filtrados por usuario (`mios`) y estado terminado. */
+    suspend fun listarPorEstado(mios: Boolean, estado: EstadoTerminalDeFolio): List<FolioRemoto>
 
     /** El folio completo, con eventos e imágenes, tal como lo devuelve el API. */
     suspend fun detalle(folioId: String): DetalleDeGarantia

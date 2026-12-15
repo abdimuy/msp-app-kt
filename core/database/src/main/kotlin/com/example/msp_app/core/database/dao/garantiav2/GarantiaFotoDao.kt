@@ -85,6 +85,24 @@ interface GarantiaFotoDao {
         ahora: String
     ): Int
 
+    /**
+     * Las fotos rechazadas del folio vuelven a `pendiente` junto con sus
+     * comandos: las del propio folio y las que cuelgan de un comando o de un
+     * evento del folio (una foto de recolección puede no llevar `FOLIO_REF`).
+     * Sin esto, un comando reactivado subiría sin sus fotos.
+     */
+    @Query(
+        "UPDATE garantia_fotos_pendientes " +
+            "SET ESTADO = 'pendiente', ULTIMO_ERROR = NULL, ACTUALIZADO_EN = :ahora " +
+            "WHERE ESTADO = 'rechazada' AND (" +
+            "FOLIO_REF = :folioRef " +
+            "OR COMANDO_ID IN (SELECT ID FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef) " +
+            "OR EVENTO_REF IN (SELECT EVENTO_REF FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef AND EVENTO_REF IS NOT NULL))"
+    )
+    suspend fun reactivarDelFolio(folioRef: String, ahora: String): Int
+
     /** Las rutas que alguna fila todavía referencia; el barrido no las toca. */
     @Query("SELECT RUTA_ARCHIVO FROM garantia_fotos_pendientes")
     suspend fun rutasVivas(): List<String>
