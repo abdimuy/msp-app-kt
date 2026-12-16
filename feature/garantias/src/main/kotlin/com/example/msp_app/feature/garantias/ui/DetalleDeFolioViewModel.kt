@@ -9,6 +9,7 @@ import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -48,7 +49,8 @@ data class DetalleDeFolioUiState(
     val detalle: DetalleDelFolio? = null,
     val fallo: Boolean = false,
     val soloLectura: Boolean = false,
-    val imagenes: Map<String, EstadoDeImagen> = emptyMap()
+    val imagenes: Map<String, EstadoDeImagen> = emptyMap(),
+    val motivosNoEntrega: Map<String, String> = emptyMap()
 )
 
 /**
@@ -60,10 +62,12 @@ data class DetalleDeFolioUiState(
  * parámetros del Composable porque el `NavHost` anidado ya la entrega por acá.
  */
 @HiltViewModel
+@Suppress("LongParameterList") // lectura, red, catálogo, reintento, argumento y dispatcher.
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
     private val remotas: GarantiasRemotasPort,
     private val reintentarFolio: ReintentarFolio,
+    private val catalogo: CatalogoDeGarantiasPort,
     savedStateHandle: SavedStateHandle,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
@@ -91,7 +95,15 @@ class DetalleDeFolioViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val detalle = withContext(io) { leerDetalle.ejecutar(folioRef) }
-                mutable.value = mutable.value.copy(cargando = false, detalle = detalle)
+                val motivos = runCatching {
+                    withContext(io) { catalogo.leer() }.motivosNoEntrega
+                        .associate { it.codigo to it.etiqueta }
+                }.getOrDefault(emptyMap())
+                mutable.value = mutable.value.copy(
+                    cargando = false,
+                    detalle = detalle,
+                    motivosNoEntrega = motivos
+                )
                 if (detalle.estado == EstadoDeLaLectura.DISPONIBLE) {
                     descargarImagenes(detalle)
                 }

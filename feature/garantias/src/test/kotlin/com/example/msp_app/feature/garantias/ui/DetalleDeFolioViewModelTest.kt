@@ -7,6 +7,7 @@ import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
@@ -14,6 +15,7 @@ import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +66,8 @@ class DetalleDeFolioViewModelTest {
         sinSenal: Boolean = false,
         statusDeFallo: Int? = null,
         fallaImagen: Throwable? = null,
-        fallaAlLeer: Boolean = false
+        fallaAlLeer: Boolean = false,
+        catalogo: CatalogoDeGarantias = CatalogoDeGarantias.SIN_CATALOGO
     ): DetalleDeFolioViewModel {
         val folios = FoliosFalsos(foliosIniciales.toMutableList()).apply { falla = fallaAlLeer }
         val cola = ColaFalsa(comandos.toMutableList())
@@ -89,6 +92,7 @@ class DetalleDeFolioViewModelTest {
                 EncoladoFalso(),
                 FakeClock(GarantiasFixtures.AHORA)
             ),
+            catalogo = CatalogoFalso(catalogo = catalogo),
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
             io = testDispatcher
         )
@@ -417,6 +421,18 @@ class DetalleDeFolioViewModelTest {
         vmListo.cargar()
         advanceUntilIdle()
         assertTrue(checkNotNull(vmListo.state.value.detalle).sePuedeEntregar)
+    }
+
+    @Test
+    fun `motivosNoEntrega se carga del catalogo`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            catalogo = CatalogoDeGarantias(
+                motivosNoEntrega = listOf(MotivoNoEntrega("no_habia_nadie", "No había nadie"))
+            )
+        )
+        vm.cargar()
+        advanceUntilIdle()
+        assertEquals(mapOf("no_habia_nadie" to "No había nadie"), vm.state.value.motivosNoEntrega)
     }
 
     private companion object {

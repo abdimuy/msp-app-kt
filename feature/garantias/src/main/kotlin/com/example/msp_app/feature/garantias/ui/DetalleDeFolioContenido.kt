@@ -123,7 +123,11 @@ private fun ColumnScope.CuerpoDelDetalle(
             onRecolectar = onRecolectar,
             soloLectura = state.soloLectura
         )
-        LineaDeTiempo(eventos = detalle.eventos, imagenes = state.imagenes)
+        LineaDeTiempo(
+            eventos = detalle.eventos,
+            imagenes = state.imagenes,
+            motivosNoEntrega = state.motivosNoEntrega
+        )
     }
     if (!state.soloLectura && detalle.sePuedeEntregar) {
         MspPrimaryFieldButton(
@@ -292,7 +296,11 @@ private fun Detenidos(detenidos: List<ComandoDetenido>) {
 
 /** La línea de tiempo del folio, con el metadato de cada evento. */
 @Composable
-private fun LineaDeTiempo(eventos: List<EventoDeGarantia>, imagenes: Map<String, EstadoDeImagen>) {
+private fun LineaDeTiempo(
+    eventos: List<EventoDeGarantia>,
+    imagenes: Map<String, EstadoDeImagen>,
+    motivosNoEntrega: Map<String, String> = emptyMap()
+) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.LINEA_DE_TIEMPO)
         if (eventos.isEmpty()) {
@@ -302,14 +310,24 @@ private fun LineaDeTiempo(eventos: List<EventoDeGarantia>, imagenes: Map<String,
                 color = MspTheme.colors.onSurfaceMuted
             )
         } else {
-            eventos.forEach { evento -> FilaDeEvento(evento = evento, imagenes = imagenes) }
+            eventos.forEach { evento ->
+                FilaDeEvento(
+                    evento = evento,
+                    imagenes = imagenes,
+                    motivosNoEntrega = motivosNoEntrega
+                )
+            }
         }
     }
 }
 
 /** Una entrada de la línea de tiempo. */
 @Composable
-private fun FilaDeEvento(evento: EventoDeGarantia, imagenes: Map<String, EstadoDeImagen>) {
+private fun FilaDeEvento(
+    evento: EventoDeGarantia,
+    imagenes: Map<String, EstadoDeImagen>,
+    motivosNoEntrega: Map<String, String>
+) {
     MspCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),
@@ -327,7 +345,7 @@ private fun FilaDeEvento(evento: EventoDeGarantia, imagenes: Map<String, EstadoD
             )
             evento.motivo?.takeIf { it.isNotBlank() }?.let { motivo ->
                 Text(
-                    text = motivo.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                    text = motivosNoEntrega[motivo] ?: motivo,
                     style = MspTheme.type.caption,
                     color = MspTheme.colors.onSurfaceMuted
                 )
