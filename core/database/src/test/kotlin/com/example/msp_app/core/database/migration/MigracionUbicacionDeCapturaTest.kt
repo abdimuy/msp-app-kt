@@ -115,7 +115,8 @@ class MigracionUbicacionDeCapturaTest : RobolectricTestBase() {
             .build()
         try {
             val db = abierta.openHelper.readableDatabase
-            assertEquals(VERSION_NUEVA, db.version)
+            // Desde garantías v2 la configuración real sigue hasta la 40 (la 39→40).
+            assertTrue(db.version >= VERSION_NUEVA)
             assertEquals(antes, volcado(db, "Visit", antes.first().keys.filter { it != "rowid" }))
             assertTrue(tablasDeUsuario(db).containsAll(TABLAS_NUEVAS))
         } finally {

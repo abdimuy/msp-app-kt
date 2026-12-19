@@ -20,7 +20,7 @@ import org.junit.Test
 private const val MIGRATION_DB = "migration-29-a-33-test.db"
 private const val V29 = 29
 private const val V33 = 33
-private const val ULTIMA_VERSION = 39
+private const val ULTIMA_VERSION = 40
 
 private const val SEEDED_SALE_ID = "sale-migracion-29-a-33"
 private const val SEEDED_PRODUCT_ARTICULO_ID = 4821

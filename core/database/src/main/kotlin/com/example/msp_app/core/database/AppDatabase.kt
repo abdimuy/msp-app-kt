@@ -10,6 +10,10 @@ import com.example.msp_app.core.database.dao.captura.CapturaEnCursoDao
 import com.example.msp_app.core.database.dao.clientprofile.ClientProfileDao
 import com.example.msp_app.core.database.dao.cobranzasync.CobranzaSyncStateDao
 import com.example.msp_app.core.database.dao.enviodiagnostico.EnvioDiagnosticoDao
+import com.example.msp_app.core.database.dao.garantiav2.GarantiaCatalogoDao
+import com.example.msp_app.core.database.dao.garantiav2.GarantiaComandoDao
+import com.example.msp_app.core.database.dao.garantiav2.GarantiaFolioDao
+import com.example.msp_app.core.database.dao.garantiav2.GarantiaFotoDao
 import com.example.msp_app.core.database.dao.guarantee.GuaranteeDao
 import com.example.msp_app.core.database.dao.localsale.LocalSaleComboDao
 import com.example.msp_app.core.database.dao.localsale.LocalSaleDao
@@ -59,6 +63,10 @@ import com.example.msp_app.core.database.entities.VisitImageEntity
 import com.example.msp_app.core.database.entities.VisitRecommendationEntity
 import com.example.msp_app.core.database.entities.VisitaZonaEntity
 import com.example.msp_app.core.database.entities.VisitasSyncStateEntity
+import com.example.msp_app.core.database.entities.garantiav2.GarantiaCatalogoCacheEntity
+import com.example.msp_app.core.database.entities.garantiav2.GarantiaComandoPendienteEntity
+import com.example.msp_app.core.database.entities.garantiav2.GarantiaFolioSeguidoEntity
+import com.example.msp_app.core.database.entities.garantiav2.GarantiaFotoPendienteEntity
 import com.example.msp_app.core.database.migrations.MIGRATION_20_21
 import com.example.msp_app.core.database.migrations.MIGRATION_21_22
 import com.example.msp_app.core.database.migrations.MIGRATION_22_23
@@ -77,6 +85,7 @@ import com.example.msp_app.core.database.migrations.MIGRATION_34_35
 import com.example.msp_app.core.database.migrations.MIGRATION_35_36
 import com.example.msp_app.core.database.migrations.MIGRATION_36_37
 import com.example.msp_app.core.database.migrations.MIGRATION_38_39
+import com.example.msp_app.core.database.migrations.MIGRATION_39_40
 import com.example.msp_app.core.database.migrations.MIGRATION_P3
 
 @Database(
@@ -110,10 +119,14 @@ import com.example.msp_app.core.database.migrations.MIGRATION_P3
         AvisoEmitidoEntity::class,
         AvisoProgramadoEntity::class,
         UbicacionDeCapturaEntity::class,
-        PlazoDeEnvioEntity::class
+        PlazoDeEnvioEntity::class,
+        GarantiaFolioSeguidoEntity::class,
+        GarantiaComandoPendienteEntity::class,
+        GarantiaFotoPendienteEntity::class,
+        GarantiaCatalogoCacheEntity::class
     ],
     views = [OverduePaymentsEntity::class],
-    version = 39,
+    version = 40,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -167,6 +180,18 @@ abstract class AppDatabase : RoomDatabase() {
 
     /** `plazo_de_envio` — hasta cuando el worker puede retener el envio de una captura (E-APP-145). */
     abstract fun plazoDeEnvioDao(): PlazoDeEnvioDao
+
+    /** `garantia_folios_seguidos` — la bandeja de "mis folios" (Task 11). */
+    abstract fun garantiaFolioDao(): GarantiaFolioDao
+
+    /** `garantia_comandos_pendientes` — la cola de comandos (Task 11). */
+    abstract fun garantiaComandoDao(): GarantiaComandoDao
+
+    /** `garantia_fotos_pendientes` — las fotos en espera de subir (Task 11). */
+    abstract fun garantiaFotoDao(): GarantiaFotoDao
+
+    /** `garantia_catalogos_cache` — el catálogo de acciones sin señal (Task 11). */
+    abstract fun garantiaCatalogoDao(): GarantiaCatalogoDao
 
     companion object {
         @Volatile
@@ -222,7 +247,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_35_36,
                     MIGRATION_36_37,
                     MIGRATION_P3,
-                    MIGRATION_38_39
+                    MIGRATION_38_39,
+                    MIGRATION_39_40
                 )
                 .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
         }
