@@ -1,6 +1,9 @@
 package com.example.msp_app.feature.garantias.domain
 
+import com.example.msp_app.feature.garantias.domain.model.AccionesDelServidor
+import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 
 /**
@@ -73,6 +76,17 @@ object ReglasDeEntrega {
     /** ¿Se puede encolar? Azúcar sobre [bloqueosDe], para que nadie lo repita. */
     fun sePuedeEntregar(ubicacion: Ubicacion?, firma: FirmaDeConformidad?): Boolean =
         bloqueosDe(ubicacion, firma).isEmpty()
+
+    /**
+     * Se ofrece "Entregar" y "No se pudo entregar" sólo cuando el servidor lista
+     * `entregar` en las `acciones_disponibles` del folio **y** el folio es de
+     * cliente. Un folio de piso nunca se entrega a un cliente aunque el servidor
+     * acepte su `entregar`. Sin detalle (sin señal, servidor viejo sin la lista)
+     * no se ofrece: el teléfono no arma la regla por su cuenta.
+     */
+    fun seOfreceEntregar(detalle: DetalleDeGarantia?): Boolean = detalle != null &&
+        detalle.origen == OrigenDeFolio.CLIENTE &&
+        detalle.admite(AccionesDelServidor.ENTREGAR)
 
     /** Los bytes del PNG son una firma que el servidor aceptaría. */
     fun firmaValida(bytes: ByteArray): Boolean =

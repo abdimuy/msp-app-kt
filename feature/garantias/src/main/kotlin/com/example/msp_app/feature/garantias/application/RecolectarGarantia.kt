@@ -4,6 +4,7 @@ import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
+import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
@@ -44,8 +45,8 @@ import javax.inject.Inject
  *
  * ## La etapa la decide el servidor
  *
- * [RecoleccionDeGarantia.etapaDestino] llega del catálogo o del respaldo de la
- * captura, nunca se deduce acá de la etapa actual (D2).
+ * [RecoleccionDeGarantia.etapaDestino] llega de las `acciones_disponibles` del
+ * artículo que publica el servidor, nunca se deduce acá de la etapa actual (D2).
  */
 class RecolectarGarantia @Inject constructor(
     private val folios: FoliosSeguidosPort,
@@ -60,8 +61,12 @@ class RecolectarGarantia @Inject constructor(
         val fallo = validar(recoleccion)
         if (fallo != null) return ResultadoDeCaptura.Bloqueado(fallo)
 
-        val ahora = reloj.now()
         val comandosDelFolio = cola.delFolio(recoleccion.folioRef)
+        if (yaHayRecoleccionPendiente(recoleccion, comandosDelFolio)) {
+            return ResultadoDeCaptura.Encolado(recoleccion.folioRef)
+        }
+
+        val ahora = reloj.now()
         encolarInicioDeProcesoSiHaceFalta(recoleccion, comandosDelFolio, ahora)
 
         val eventoRef = claves.nueva()
@@ -105,6 +110,23 @@ class RecolectarGarantia @Inject constructor(
             recoleccion.fotos.isEmpty() -> FalloDeCaptura.SIN_FOTOS
             else -> null
         }
+    }
+
+    /**
+     * Un avance del mismo artículo que todavía no sale. Un doble toque, o volver
+     * a la pantalla antes de que la cola lo mande, no encola un segundo avance:
+     * el segundo llegaría al servidor como una transición imposible (el
+     * artículo ya avanzó) y detendría el folio con un rechazo. Se responde
+     * [ResultadoDeCaptura.Encolado] porque lo que pidió el cobrador ya está en
+     * la cola.
+     */
+    private fun yaHayRecoleccionPendiente(
+        recoleccion: RecoleccionDeGarantia,
+        comandosDelFolio: List<ComandoDeGarantia>
+    ): Boolean = comandosDelFolio.any {
+        it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO &&
+            it.estado == EstadoDeComando.PENDIENTE &&
+            it.articuloRef == recoleccion.articuloRef
     }
 
     /**

@@ -77,7 +77,9 @@ class EntregarGarantiaTest {
 
         val resultado = m.caso.ejecutar(FOLIO, null)
 
-        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.ENTREGA_YA_EN_COLA), resultado)
+        // La entrega que pidió el cobrador ya está en la cola: se responde
+        // Encolado (vuelve al detalle) sin encolar otra.
+        assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
         assertTrue("no se encoló una segunda clave", m.cola.encolados.isEmpty())
         assertEquals(0, m.encolado.veces)
     }

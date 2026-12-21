@@ -18,6 +18,8 @@ import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGaranti
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.SiguientePaso
 import com.example.msp_app.feature.garantias.domain.port.DescarteDeFolio
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -267,10 +269,15 @@ class DetalleDeFolioViewModelTest {
                     articuloId = "articulo-servidor-1"
                 )
             ),
-            detalle = GarantiasFixtures.detalle(
-                articulos = listOf(GarantiasFixtures.articulo()),
-                eventos = listOf(GarantiasFixtures.evento(id = "evento-1"))
-            )
+            detalle = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "en_proceso",
+                etapa = "pendiente_recoleccion",
+                ubicacion = "domicilio_cliente",
+                accionesDelArticulo =
+                RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_PENDIENTE_RECOLECCION,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
+            ).copy(eventos = listOf(GarantiasFixtures.evento(id = "evento-1")))
         )
 
         vm.cargar()
@@ -285,7 +292,63 @@ class DetalleDeFolioViewModelTest {
         assertFalse(pintado.soloRemoto)
         assertEquals(1, checkNotNull(pintado.detalle).eventos.size)
         assertTrue(pintado.articulos.single().sePuedeRecolectar)
+        assertEquals("Recolectar", pintado.articulos.single().recoleccion?.etiqueta)
     }
+
+    @Test
+    fun `un articulo local en una etapa de oficina no ofrece recolectar`() =
+        runTest(testDispatcher) {
+            val articuloLocal = GarantiasFixtures.comando(
+                id = 1,
+                estado = EstadoDeComando.ENVIADO,
+                articuloRef = "articulo-local-1",
+                articuloId = "articulo-servidor-1",
+                operacion = OperacionDeGarantia.AGREGAR_ARTICULO
+            )
+            val enTaller = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "en_proceso",
+                etapa = "en_taller",
+                ubicacion = "taller",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_EN_TALLER,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
+            )
+            val registradoDeCliente = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "en_proceso",
+                etapa = "registrado",
+                ubicacion = "domicilio_cliente",
+                accionesDelArticulo =
+                RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
+            )
+            val sinLista = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "en_proceso",
+                etapa = "pendiente_recoleccion",
+                ubicacion = "domicilio_cliente",
+                accionesDelArticulo = null,
+                accionesDelFolio = null
+            )
+            listOf(enTaller, registradoDeCliente, sinLista).forEach { detalle ->
+                val vm = viewModel(
+                    foliosIniciales = listOf(
+                        GarantiasFixtures.folio(
+                            folioId = "folio-servidor-1",
+                            estadoLocal = EstadoLocalDeFolio.ABIERTO
+                        )
+                    ),
+                    comandos = listOf(articuloLocal),
+                    detalle = detalle
+                )
+                vm.cargar()
+                advanceUntilIdle()
+
+                val articulo = checkNotNull(vm.state.value.detalle).articulos.single()
+                assertEquals("articulo-local-1", articulo.articuloRef)
+                assertFalse("etapa ${articulo.remoto.etapa}", articulo.sePuedeRecolectar)
+            }
+        }
 
     @Test
     fun `un folio que solo existe en el servidor queda marcado como soloRemoto`() =
@@ -549,32 +612,58 @@ class DetalleDeFolioViewModelTest {
     }
 
     @Test
-    fun `entregar solo se habilita cuando siguiente_paso es entregar`() = runTest(testDispatcher) {
-        val folioLocal = GarantiasFixtures.folio(
-            id = FOLIO,
-            folioId = "folio-servidor-1",
-            estadoLocal = EstadoLocalDeFolio.ABIERTO
-        )
-        val abierto = GarantiasFixtures.detalle(id = "folio-servidor-1")
-        val vmAbierto = viewModel(foliosIniciales = listOf(folioLocal), detalle = abierto)
-        vmAbierto.cargar()
-        advanceUntilIdle()
-        assertFalse(checkNotNull(vmAbierto.state.value.detalle).sePuedeEntregar)
+    fun `entregar solo se ofrece con entregar en las acciones de un folio de cliente`() =
+        runTest(testDispatcher) {
+            val folioLocal = GarantiasFixtures.folio(
+                id = FOLIO,
+                folioId = "folio-servidor-1",
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            fun sePuedeEntregar(detalle: DetalleDeGarantia): Boolean {
+                val vm = viewModel(foliosIniciales = listOf(folioLocal), detalle = detalle)
+                vm.cargar()
+                testDispatcher.scheduler.advanceUntilIdle()
+                return checkNotNull(vm.state.value.detalle).sePuedeEntregar
+            }
+            val listoDeCliente = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "listo_entrega",
+                etapa = "listo_entrega",
+                ubicacion = "almacen_revision",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_LISTO_ENTREGA,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_LISTO_ENTREGA
+            )
+            assertTrue(sePuedeEntregar(listoDeCliente))
 
-        val listo = abierto.copy(
-            estado = "listo_entrega",
-            seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
-                siguientePaso = com.example.msp_app.feature.garantias.domain.model.SiguientePaso(
-                    accion = "entregar",
-                    etiqueta = "Entregar"
+            val listoDePiso = RespuestasDelServidorMedidas.detalle(
+                origen = "piso",
+                estado = "listo_entrega",
+                etapa = "reingresado_inventario",
+                ubicacion = "almacen_revision",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_PISO_REINGRESADO,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_LISTO_ENTREGA
+            )
+            assertFalse("piso nunca se entrega a un cliente", sePuedeEntregar(listoDePiso))
+
+            // `siguiente_paso` es sólo la sugerencia: sin la acción en la lista no se ofrece.
+            val soloSugerencia = listoDeCliente.copy(
+                accionesDisponibles = emptyList(),
+                seguimiento = SeguimientoDeGarantia(
+                    siguientePaso = SiguientePaso(accion = "entregar", etiqueta = "Entregar")
                 )
             )
-        )
-        val vmListo = viewModel(foliosIniciales = listOf(folioLocal), detalle = listo)
-        vmListo.cargar()
-        advanceUntilIdle()
-        assertTrue(checkNotNull(vmListo.state.value.detalle).sePuedeEntregar)
-    }
+            assertFalse(sePuedeEntregar(soloSugerencia))
+
+            val enProceso = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "en_proceso",
+                etapa = "en_taller",
+                ubicacion = "taller",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_EN_TALLER,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
+            )
+            assertFalse(sePuedeEntregar(enProceso))
+        }
 
     @Test
     fun `motivosNoEntrega se carga del catalogo`() = runTest(testDispatcher) {

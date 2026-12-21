@@ -482,7 +482,10 @@ private fun Articulos(
     }
 }
 
-/** Un artículo con su clave, su descripción, su etapa y su botón de recolección. */
+/**
+ * Un artículo con su clave, su descripción, su etapa y, si el servidor lo lista
+ * en `acciones_disponibles`, su botón de recolección con la etiqueta del servidor.
+ */
 @Composable
 private fun FilaDeArticulo(
     articulo: ArticuloDelFolio,
@@ -508,9 +511,10 @@ private fun FilaDeArticulo(
             articulo.remoto.rutaArticulo?.tipoEtiqueta?.takeIf { it.isNotBlank() }?.let { tipo ->
                 FilaDeDato(etiqueta = "Ruta", valor = tipo)
             }
-            if (!soloLectura && referencia != null) {
+            val recoleccion = articulo.recoleccion
+            if (!soloLectura && referencia != null && recoleccion != null) {
                 MspPrimaryFieldButton(
-                    text = TextosDeGarantias.RECOLECTAR,
+                    text = recoleccion.etiqueta.ifBlank { TextosDeGarantias.RECOLECTAR },
                     onClick = { onRecolectar(referencia) },
                     modifier = Modifier.fillMaxWidth()
                 )

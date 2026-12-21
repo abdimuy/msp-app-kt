@@ -3,6 +3,7 @@
 package com.example.msp_app.feature.garantias.data.http
 
 import com.example.msp_app.core.common.time.AppTime
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -68,7 +69,9 @@ data class GarantiaDto(
     @SerializedName("created_at") val creadoEn: String? = null,
     @SerializedName("updated_at") val actualizadoEn: String? = null,
     @SerializedName("articulos") val articulos: List<ArticuloDto>? = null,
-    @SerializedName("seguimiento") val seguimiento: SeguimientoDto? = null
+    @SerializedName("seguimiento") val seguimiento: SeguimientoDto? = null,
+    @SerializedName("acciones_disponibles")
+    val accionesDisponibles: List<AccionDisponibleDto>? = null
 )
 
 data class ArticuloDto(
@@ -88,7 +91,9 @@ data class ArticuloDto(
     @SerializedName("created_at") val creadoEn: String? = null,
     @SerializedName("updated_at") val actualizadoEn: String? = null,
     @SerializedName("ruta_articulo") val rutaArticulo: RutaArticuloDto? = null,
-    @SerializedName("siguiente_paso") val siguientePaso: SiguientePasoDto? = null
+    @SerializedName("siguiente_paso") val siguientePaso: SiguientePasoDto? = null,
+    @SerializedName("acciones_disponibles")
+    val accionesDisponibles: List<AccionDisponibleDto>? = null
 )
 
 data class EventoDto(
@@ -135,6 +140,16 @@ data class SiguientePasoDto(
     @SerializedName("accion") val accion: String? = null,
     @SerializedName("etiqueta") val etiqueta: String? = null,
     @SerializedName("articulo_id") val articuloId: String? = null,
+    @SerializedName("etapa_destino") val etapaDestino: String? = null
+)
+
+/**
+ * Una entrada de `acciones_disponibles` (folio o artículo). `etapa_destino`
+ * sólo viene con `avanzar_articulo`.
+ */
+data class AccionDisponibleDto(
+    @SerializedName("accion") val accion: String? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null,
     @SerializedName("etapa_destino") val etapaDestino: String? = null
 )
 
@@ -186,7 +201,8 @@ fun GarantiaDto.toFolioRemoto(): FolioRemoto = FolioRemoto(
     abiertoPor = abiertoPor.orEmpty(),
     creadoEn = creadoEn.aInstant(),
     actualizadoEn = actualizadoEn.aInstant(),
-    seguimiento = seguimiento?.toDomain()
+    seguimiento = seguimiento?.toDomain(),
+    accionesDisponibles = accionesDisponibles.aDominio()
 )
 
 /** Traduce la respuesta del detalle al modelo de dominio de sólo lectura. */
@@ -211,7 +227,8 @@ fun DetalleDeGarantiaDto.toDomain(): DetalleDeGarantia {
         actualizadoEn = folio.actualizadoEn.aInstant(),
         articulos = folio.articulos.orEmpty().map { it.toDomain() },
         eventos = eventos.orEmpty().map { it.toDomain() },
-        seguimiento = folio.seguimiento?.toDomain()
+        seguimiento = folio.seguimiento?.toDomain(),
+        accionesDisponibles = folio.accionesDisponibles.aDominio()
     )
 }
 
@@ -240,7 +257,8 @@ private fun ArticuloDto.toDomain(): ArticuloDeGarantia = ArticuloDeGarantia(
     creadoEn = creadoEn.aInstant(),
     actualizadoEn = actualizadoEn.aInstant(),
     rutaArticulo = rutaArticulo?.toDomain(),
-    siguientePaso = siguientePaso?.toDomain()
+    siguientePaso = siguientePaso?.toDomain(),
+    accionesDisponibles = accionesDisponibles.aDominio()
 )
 
 private fun EventoDto.toDomain(): EventoDeGarantia = EventoDeGarantia(
@@ -291,6 +309,20 @@ private fun SiguientePasoDto.toDomain(): SiguientePaso = SiguientePaso(
     articuloId = articuloId,
     etapaDestino = etapaDestino
 )
+
+/**
+ * Lista ausente (servidor viejo) = lista vacía. Una entrada sin `accion` no
+ * dice qué comando es y se descarta: no se ofrece un botón sin nombre.
+ */
+private fun List<AccionDisponibleDto>?.aDominio(): List<AccionDisponible> = orEmpty()
+    .filter { !it.accion.isNullOrBlank() }
+    .map {
+        AccionDisponible(
+            accion = it.accion.orEmpty(),
+            etiqueta = it.etiqueta.orEmpty(),
+            etapaDestino = it.etapaDestino?.takeIf(String::isNotBlank)
+        )
+    }
 
 private fun RutaArticuloDto.toDomain(): RutaDeArticulo = RutaDeArticulo(
     tipo = tipo.orEmpty(),

@@ -120,6 +120,41 @@ class RecolectarGarantiaTest {
             )
         }
 
+    @Test
+    fun `con un avance pendiente del mismo articulo no encola un segundo`() = runTest {
+        val mundo = Mundo(
+            comandos = listOf(
+                GarantiasFixtures.comando(id = 1, folioRef = FOLIO, articuloRef = ARTICULO)
+            )
+        )
+
+        val resultado = mundo.recolectar.ejecutar(recoleccion())
+
+        assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
+
+    @Test
+    fun `un avance ya enviado del mismo articulo no impide recolectar`() = runTest {
+        val mundo = Mundo(
+            comandos = listOf(
+                GarantiasFixtures.comando(
+                    id = 1,
+                    folioRef = FOLIO,
+                    articuloRef = ARTICULO,
+                    estado = EstadoDeComando.ENVIADO
+                )
+            )
+        )
+
+        mundo.recolectar.ejecutar(recoleccion())
+
+        assertEquals(
+            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+            mundo.cola.encolados.map { it.operacion }
+        )
+    }
+
     private fun recoleccion(): RecoleccionDeGarantia = RecoleccionDeGarantia(
         folioRef = FOLIO,
         articuloRef = ARTICULO,

@@ -9,14 +9,11 @@ import com.example.msp_app.feature.garantias.application.RecolectarGarantia
 import com.example.msp_app.feature.garantias.application.ResultadoDeCaptura
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
-import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
-import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.RecoleccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CamaraDeGarantiaPort
-import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -30,9 +27,10 @@ import kotlinx.coroutines.withContext
 /**
  * Lo que pinta la recolección de un artículo.
  *
- * [acciones] sale **sólo** del catálogo del servidor (D2); [accionElegida] es
- * la etapa de destino que el cobrador tocó. [catalogoVacio] dice que el
- * teléfono nunca pudo descargar el catálogo: no hay acciones y no se guarda.
+ * [acciones] sale **sólo** de las `acciones_disponibles` del artículo que manda
+ * el servidor, filtradas a `avanzar_articulo` hacia una etapa de recolección en
+ * campo, con la etiqueta del servidor. [accionElegida] es la etapa de destino
+ * que el cobrador tocó. Sin acciones no se guarda.
  *
  * [ubicacion] puede ser `null` sin bloquear: a diferencia de la entrega, la
  * recolección sin GPS se guarda igual (D5).
@@ -47,7 +45,6 @@ data class RecoleccionUiState(
     val etapa: String = ETAPA_INICIAL,
     val acciones: List<AccionDeGarantia> = emptyList(),
     val accionElegida: String? = null,
-    val catalogoVacio: Boolean = true,
     val fotos: List<FotoDeCaptura> = emptyList(),
     val destinoDeFoto: String? = null,
     val ubicacion: Ubicacion? = null,
@@ -57,9 +54,9 @@ data class RecoleccionUiState(
     val falloTecnico: Boolean = false,
     val guardado: Boolean = false
 ) {
-    /** Exige acción elegida y al menos una foto del artículo (D8). */
+    /** Exige acción elegida y al menos una foto del artículo (D8), y nada ya encolado. */
     val sePuedeGuardar: Boolean
-        get() = accionElegida != null && fotos.isNotEmpty() && !guardando
+        get() = accionElegida != null && fotos.isNotEmpty() && !guardando && !guardado
 
     companion object {
         /**
@@ -73,7 +70,7 @@ data class RecoleccionUiState(
 
 /**
  * La recolección de un artículo: fotos, GPS opcional y la acción que el
- * catálogo declara válida.
+ * servidor lista en `acciones_disponibles` del artículo.
  *
  * ## La cámara vive acá y se lanza desde la ruta
  *
@@ -95,7 +92,6 @@ data class RecoleccionUiState(
 ) // colaboradores del puerto + una función por control.
 class RecoleccionViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
-    private val catalogo: CatalogoDeGarantiasPort,
     private val recolectar: RecolectarGarantia,
     private val camara: CamaraDeGarantiaPort,
     private val ubicacionPort: UbicacionDeGarantiaPort,
@@ -119,11 +115,20 @@ class RecoleccionViewModel @Inject constructor(
     val state: StateFlow<RecoleccionUiState> = mutable.asStateFlow()
 
     /**
-     * Lee la etapa del artículo y las acciones que el catálogo ofrece.
+     * Ya se encoló una recolección desde esta pantalla. No vuelve a `false`
+     * (a diferencia de [RecoleccionUiState.guardado], que la ruta suelta al
+     * navegar): un segundo toque nunca encola un segundo avance.
+     */
+    private var yaEncolado = false
+
+    /**
+     * Lee la etapa del artículo y las acciones de recolección que el servidor
+     * acepta para él.
      *
      * Una base o una red que fallan no dejan la pantalla en blanco: sin detalle
-     * remoto se cae a la etapa inicial. No se inventan acciones: si no hay
-     * catálogo, la pantalla lo dice y no deja guardar.
+     * remoto se cae a la etapa inicial. No se inventan acciones: sin la lista
+     * del servidor no hay acción y no se deja guardar. La etapa destino nunca
+     * se elige localmente a partir del catálogo.
      */
     @Suppress("TooGenericExceptionCaught") // el detalle remoto es un adorno; la captura sigue.
     fun cargar() {
@@ -140,13 +145,11 @@ class RecoleccionViewModel @Inject constructor(
                 ?.remoto?.etapa
                 ?.takeIf { it.isNotBlank() }
                 ?: RecoleccionUiState.ETAPA_INICIAL
-            val catalogoLeido = try {
-                withContext(io) { catalogo.leer() }
-            } catch (_: Exception) {
-                CatalogoDeGarantias.SIN_CATALOGO
+            val acciones = articulo?.remoto?.accionesDeRecoleccion.orEmpty().mapNotNull { accion ->
+                accion.etapaDestino?.let { destino ->
+                    AccionDeGarantia(etapaDestino = destino, etiqueta = accion.etiqueta)
+                }
             }
-            val origen = detalle?.folio?.origen ?: OrigenDeFolio.PISO
-            val acciones = catalogoLeido.accionesPara(etapa, origen)
             val folioTexto = detalle?.detalle?.folio
                 ?: detalle?.folio?.folioId
                 ?: detalle?.folio?.id.orEmpty()
@@ -159,8 +162,7 @@ class RecoleccionViewModel @Inject constructor(
                 estadoDelFolio = detalle?.detalle?.estado,
                 etapa = etapa,
                 acciones = acciones,
-                accionElegida = acciones.singleOrNull()?.etapaDestino,
-                catalogoVacio = catalogoLeido.estaVacio
+                accionElegida = acciones.singleOrNull()?.etapaDestino
             )
         }
     }
@@ -228,7 +230,7 @@ class RecoleccionViewModel @Inject constructor(
     @Suppress("TooGenericExceptionCaught") // escribir la cola no puede colgar la captura.
     fun guardar() {
         val actual = mutable.value
-        if (actual.guardando) return
+        if (actual.guardando || actual.guardado || yaEncolado) return
         val etapa = actual.accionElegida
         if (etapa == null) {
             mutable.value = actual.copy(fallo = FalloDeCaptura.SIN_ACCION)
@@ -254,7 +256,10 @@ class RecoleccionViewModel @Inject constructor(
                 return@launch
             }
             mutable.value = when (resultado) {
-                is ResultadoDeCaptura.Encolado -> mutable.value.copy(guardando = false, guardado = true)
+                is ResultadoDeCaptura.Encolado -> {
+                    yaEncolado = true
+                    mutable.value.copy(guardando = false, guardado = true)
+                }
                 is ResultadoDeCaptura.Bloqueado ->
                     mutable.value.copy(guardando = false, fallo = resultado.fallo)
             }

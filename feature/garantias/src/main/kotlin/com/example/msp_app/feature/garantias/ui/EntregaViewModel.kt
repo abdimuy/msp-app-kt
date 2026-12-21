@@ -33,9 +33,14 @@ data class ArticuloDeEntregaUi(
  * Mientras [pidiendoUbicacion] está activo (hasta 30 s), el botón espera; si
  * llega el GPS o vence el tiempo, se habilita "Guardar entrega" y, si no hubo
  * ubicación, se muestra el aviso ámbar "Sin ubicación".
+ *
+ * [sePuedeEntregar] sale del servidor: `entregar` en las `acciones_disponibles`
+ * del folio y folio de cliente. Mientras no se sepa (o sea `false`), no se
+ * ofrecen ni "Guardar entrega" ni "No se pudo entregar".
  */
 data class EntregaUiState(
     val subtitulo: String = "",
+    val sePuedeEntregar: Boolean = false,
     val articulos: List<ArticuloDeEntregaUi> = emptyList(),
     val ubicacion: Ubicacion? = null,
     val pidiendoUbicacion: Boolean = true,
@@ -69,6 +74,13 @@ class EntregaViewModel @Inject constructor(
     /** Guarda si hay una lectura de GPS en vuelo, aparte del estado que se pinta. */
     private var pidiendo = false
 
+    /**
+     * Ya se encoló una entrega desde esta pantalla. No vuelve a `false` (a
+     * diferencia de [EntregaUiState.guardado], que la ruta suelta al navegar):
+     * un segundo toque nunca encola una segunda entrega.
+     */
+    private var yaEncolado = false
+
     init {
         cargarDetalle()
         pedirUbicacion()
@@ -93,7 +105,8 @@ class EntregaViewModel @Inject constructor(
             }
             mutable.value = mutable.value.copy(
                 subtitulo = folioTexto,
-                articulos = articulos
+                articulos = articulos,
+                sePuedeEntregar = detalle.sePuedeEntregar
             )
         }
     }
@@ -127,9 +140,12 @@ class EntregaViewModel @Inject constructor(
     @Suppress("TooGenericExceptionCaught") // escribir la cola no puede colgar la entrega.
     fun guardar() {
         val actual = mutable.value
-        if (actual.guardando || !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)) {
-            return
-        }
+        val bloqueado = actual.guardando ||
+            actual.guardado ||
+            yaEncolado ||
+            !actual.sePuedeEntregar ||
+            !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)
+        if (bloqueado) return
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
         viewModelScope.launch {
             val resultado = try {
@@ -139,8 +155,10 @@ class EntregaViewModel @Inject constructor(
                 return@launch
             }
             mutable.value = when (resultado) {
-                is ResultadoDeCaptura.Encolado ->
+                is ResultadoDeCaptura.Encolado -> {
+                    yaEncolado = true
                     mutable.value.copy(guardando = false, guardado = true)
+                }
                 is ResultadoDeCaptura.Bloqueado ->
                     mutable.value.copy(guardando = false, fallo = resultado.fallo)
             }

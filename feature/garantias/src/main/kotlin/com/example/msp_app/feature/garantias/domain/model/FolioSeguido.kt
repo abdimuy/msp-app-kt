@@ -75,5 +75,6 @@ data class FolioRemoto(
     val abiertoPor: String,
     val creadoEn: Instant,
     val actualizadoEn: Instant,
-    val seguimiento: SeguimientoDeGarantia? = null
+    val seguimiento: SeguimientoDeGarantia? = null,
+    val accionesDisponibles: List<AccionDisponible> = emptyList()
 )

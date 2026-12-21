@@ -158,13 +158,7 @@ private fun SeccionDeAcciones(state: RecoleccionUiState, onAccion: (String) -> U
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.ACCION)
         if (state.acciones.isEmpty()) {
-            AvisoDeGarantia(
-                texto = if (state.catalogoVacio) {
-                    TextosDeGarantias.SIN_CATALOGO
-                } else {
-                    TextosDeGarantias.SIN_ACCIONES
-                }
-            )
+            AvisoDeGarantia(texto = TextosDeGarantias.SIN_ACCIONES)
         } else {
             state.acciones.forEach { accion ->
                 BotonDeAccion(

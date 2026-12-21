@@ -46,6 +46,7 @@ class EntregarGarantia @Inject constructor(
     suspend fun ejecutar(folioRef: String, ubicacion: Ubicacion?): ResultadoDeCaptura {
         val fallo = validar(folioRef)
         if (fallo != null) return ResultadoDeCaptura.Bloqueado(fallo)
+        if (yaHayEntregaPendiente(folioRef)) return ResultadoDeCaptura.Encolado(folioRef)
 
         val ahora = reloj.now()
         val cuerpo = cuerpos.entregaSinFirma(ahora, ubicacion)
@@ -66,20 +67,35 @@ class EntregarGarantia @Inject constructor(
         return ResultadoDeCaptura.Encolado(folioRef)
     }
 
+    /**
+     * Ya hay un `ENTREGAR` de este folio que no ha salido. Un segundo toque (o
+     * volver a entrar a la pantalla antes de que la cola lo mande) no encola
+     * otra entrega: el servidor rechazaría la segunda con el folio ya
+     * entregado. Se responde [ResultadoDeCaptura.Encolado] porque la entrega
+     * que pidió el cobrador ya está en la cola.
+     */
+    private suspend fun yaHayEntregaPendiente(folioRef: String): Boolean =
+        cola.delFolio(folioRef).any {
+            it.operacion == OperacionDeGarantia.ENTREGAR && it.estado == EstadoDeComando.PENDIENTE
+        }
+
+    /**
+     * Una entrega DETENIDA del folio sigue en la cola esperando "Reintentar":
+     * otra captura no se encola (saldría una segunda entrega al reintentar) y
+     * se avisa con [FalloDeCaptura.ENTREGA_YA_EN_COLA]. La PENDIENTE se trata
+     * en [yaHayEntregaPendiente].
+     */
     private suspend fun validar(folioRef: String): FalloDeCaptura? {
         val folio = folios.porId(folioRef) ?: return FalloDeCaptura.FOLIO_DESCONOCIDO
         if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) return FalloDeCaptura.FOLIO_RECHAZADO
-        val entregaEnCola = cola.delFolio(folioRef).any {
-            it.operacion == OperacionDeGarantia.ENTREGAR && it.estado in ESTADOS_EN_COLA
+        val entregaDetenida = cola.delFolio(folioRef).any {
+            it.operacion == OperacionDeGarantia.ENTREGAR && it.estado == EstadoDeComando.DETENIDO
         }
-        if (entregaEnCola) return FalloDeCaptura.ENTREGA_YA_EN_COLA
+        if (entregaDetenida) return FalloDeCaptura.ENTREGA_YA_EN_COLA
         return null
     }
 
     private companion object {
         const val METODO_POST = "POST"
-
-        /** Lo que todavía puede salir: lo pendiente y lo detenido que se reintenta. */
-        val ESTADOS_EN_COLA = setOf(EstadoDeComando.PENDIENTE, EstadoDeComando.DETENIDO)
     }
 }

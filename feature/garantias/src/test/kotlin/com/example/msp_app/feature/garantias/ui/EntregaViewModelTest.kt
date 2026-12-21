@@ -4,7 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.EntregarGarantia
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import kotlinx.coroutines.Dispatchers
@@ -48,15 +52,21 @@ class EntregaViewModelTest {
         ubicacion: Ubicacion? =
             Ubicacion(latitud = 19.4326, longitud = -99.1332, precisionMetros = 9),
         ubicacionPort: UbicacionDeGarantiaPort = UbicacionFalsa(ubicacion = ubicacion),
-        cola: ColaFalsa = ColaFalsa()
+        cola: ColaFalsa = ColaFalsa(),
+        detalle: DetalleDeGarantia? = listoDeCliente()
     ): EntregaMundo {
         val folios = FoliosFalsos(
             mutableListOf(
-                GarantiasFixtures.folio(id = FOLIO, estadoLocal = EstadoLocalDeFolio.ABIERTO)
+                GarantiasFixtures.folio(
+                    id = FOLIO,
+                    folioId = "folio-servidor-1",
+                    origen = OrigenDeFolio.CLIENTE,
+                    estadoLocal = EstadoLocalDeFolio.ABIERTO
+                )
             )
         )
         val fotos = FotosFalsas()
-        val remotas = RemotasFalsas()
+        val remotas = RemotasFalsas(detalle = detalle)
         val encolado = EncoladoFalso()
         val vm = EntregaViewModel(
             entregar = EntregarGarantia(
@@ -164,6 +174,128 @@ class EntregaViewModelTest {
         assertFalse(estado.guardado)
     }
 
+    @Test
+    fun `dos toques a guardar encolan una sola entrega`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+        assertTrue(mundo.vm.state.value.guardado)
+        mundo.vm.guardar()
+        advanceUntilIdle()
+        // La ruta suelta la señal al navegar; un toque tardío tampoco encola.
+        mundo.vm.guardadoNavegado()
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(1, mundo.cola.encolados.size)
+    }
+
+    @Test
+    fun `con una entrega pendiente del folio no se encola otra`() = runTest(testDispatcher) {
+        val pendiente = GarantiasFixtures.comando(
+            id = 7,
+            folioRef = FOLIO,
+            operacion = OperacionDeGarantia.ENTREGAR
+        )
+        val mundo = viewModel(cola = ColaFalsa(mutableListOf(pendiente)))
+        advanceUntilIdle()
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertTrue(
+            "la entrega ya está en la cola: vuelve al detalle",
+            mundo.vm.state.value.guardado
+        )
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
+
+    @Test
+    fun `una entrega rechazada del folio no impide entregar`() = runTest(testDispatcher) {
+        val rechazada = GarantiasFixtures.comando(
+            id = 7,
+            folioRef = FOLIO,
+            estado = EstadoDeComando.RECHAZADO,
+            operacion = OperacionDeGarantia.ENTREGAR
+        )
+        val mundo = viewModel(cola = ColaFalsa(mutableListOf(rechazada)))
+        advanceUntilIdle()
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(1, mundo.cola.encolados.size)
+    }
+
+    @Test
+    fun `un folio de piso listo para entrega no ofrece entregar`() = runTest(testDispatcher) {
+        val mundo = viewModel(
+            detalle = RespuestasDelServidorMedidas.detalle(
+                origen = "piso",
+                estado = "listo_entrega",
+                etapa = "reingresado_inventario",
+                ubicacion = "almacen_revision",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_PISO_REINGRESADO,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_LISTO_ENTREGA
+            )
+        )
+        advanceUntilIdle()
+
+        assertFalse("piso nunca se entrega a un cliente", mundo.vm.state.value.sePuedeEntregar)
+        mundo.vm.guardar()
+        advanceUntilIdle()
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
+
+    @Test
+    fun `un folio de cliente sin entregar en sus acciones no ofrece entregar`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                detalle = RespuestasDelServidorMedidas.detalle(
+                    origen = "cliente",
+                    estado = "en_proceso",
+                    etapa = "en_taller",
+                    ubicacion = "taller",
+                    accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_EN_TALLER,
+                    accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
+                )
+            )
+            advanceUntilIdle()
+
+            assertFalse(mundo.vm.state.value.sePuedeEntregar)
+            mundo.vm.guardar()
+            advanceUntilIdle()
+            assertTrue(mundo.cola.encolados.isEmpty())
+        }
+
+    @Test
+    fun `un servidor viejo sin acciones del folio no ofrece entregar y no truena`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                detalle = RespuestasDelServidorMedidas.detalle(
+                    origen = "cliente",
+                    estado = "listo_entrega",
+                    etapa = "listo_entrega",
+                    ubicacion = "almacen_revision",
+                    accionesDelArticulo = null,
+                    accionesDelFolio = null
+                )
+            )
+            advanceUntilIdle()
+
+            assertFalse(mundo.vm.state.value.sePuedeEntregar)
+        }
+
+    @Test
+    fun `un folio de cliente listo para entrega ofrece entregar`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        assertTrue(mundo.vm.state.value.sePuedeEntregar)
+    }
+
     private data class EntregaMundo(
         val vm: EntregaViewModel,
         val cola: ColaFalsa,
@@ -172,5 +304,15 @@ class EntregaViewModelTest {
 
     private companion object {
         const val FOLIO = "folio-local-1"
+
+        /** Cliente `listo_entrega`: el servidor lista `entregar` (medido). */
+        fun listoDeCliente(): DetalleDeGarantia = RespuestasDelServidorMedidas.detalle(
+            origen = "cliente",
+            estado = "listo_entrega",
+            etapa = "listo_entrega",
+            ubicacion = "almacen_revision",
+            accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_LISTO_ENTREGA,
+            accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_LISTO_ENTREGA
+        )
     }
 }

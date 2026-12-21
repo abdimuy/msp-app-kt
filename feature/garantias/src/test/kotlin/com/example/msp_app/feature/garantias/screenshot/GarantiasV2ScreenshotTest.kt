@@ -9,6 +9,7 @@ import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.FolioEnBandeja
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -85,15 +86,20 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
         imagenes = emptyList()
     )
 
+    /**
+     * Un artículo listo para entrega: el servidor sólo lista "Mover de
+     * ubicación" (medido, `fe576785`), así que la ficha no ofrece "Recolectar".
+     */
     private val articuloRemoto = ArticuloDeGarantia(
         id = "articulo-servidor-1",
         rol = "original",
         clave = "K-123",
         descripcion = "Bocina",
-        etapa = "registrado",
-        ubicacion = "taller",
+        etapa = "listo_entrega",
+        ubicacion = "almacen_revision",
         creadoEn = instante,
-        actualizadoEn = instante
+        actualizadoEn = instante,
+        accionesDisponibles = listOf(AccionDisponible("mover_articulo", "Mover de ubicación"))
     )
 
     private val articuloDelFolio = ArticuloDelFolio(
@@ -101,10 +107,11 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
         articuloRef = "articulo-local-1"
     )
 
+    /** Folio de cliente listo para entrega: el servidor lista `entregar` (medido). */
     private val detalleDisponible = DetalleDeGarantia(
         id = "folio-servidor-1",
         folio = "G-0001",
-        origen = OrigenDeFolio.PISO,
+        origen = OrigenDeFolio.CLIENTE,
         clienteNombre = "María Guadalupe Torres",
         estado = "listo_entrega",
         descripcion = "Bocina que no enciende",
@@ -117,7 +124,8 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
             grupoApp = CodigoEtiqueta("por_entregar", "Por entregar"),
             pasoApp = PasoApp(4, "Listo para entregar"),
             siguientePaso = SiguientePaso(accion = "entregar", etiqueta = "Entregar")
-        )
+        ),
+        accionesDisponibles = listOf(AccionDisponible("entregar", "Entregar"))
     )
 
     /**
@@ -235,12 +243,57 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                 detalle = DetalleDelFolio(
                     folio = folioPendiente.copy(
                         folioId = "G-0001",
+                        origen = OrigenDeFolio.CLIENTE,
                         estadoLocal = EstadoLocalDeFolio.ABIERTO
                     ),
                     estado = EstadoDeLaLectura.DISPONIBLE,
                     detalle = detalleDisponible,
                     articulos = listOf(articuloDelFolio),
                     eventos = listOf(evento),
+                    comandosPendientes = 0,
+                    fotosPendientes = 0
+                )
+            ),
+            onRecolectar = {},
+            onEntregar = {},
+            onRecargar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `detalle con un articulo por recolectar light normal`() = capture(
+        name = "garantias_detalle_por_recolectar_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        // Cliente en proceso con el artículo `pendiente_recoleccion`: el servidor
+        // lista "Recolectar" hacia `recolectado` (medido, `fe576785`).
+        val porRecolectar = articuloRemoto.copy(
+            etapa = "pendiente_recoleccion",
+            ubicacion = "domicilio_cliente",
+            accionesDisponibles = listOf(
+                AccionDisponible("avanzar_articulo", "Recolectar", "recolectado"),
+                AccionDisponible("mover_articulo", "Mover de ubicación")
+            )
+        )
+        DetalleDeFolioContenido(
+            state = DetalleDeFolioUiState(
+                cargando = false,
+                detalle = DetalleDelFolio(
+                    folio = folioAbierto,
+                    estado = EstadoDeLaLectura.DISPONIBLE,
+                    detalle = detalleDisponible.copy(
+                        estado = "en_proceso",
+                        articulos = listOf(porRecolectar),
+                        seguimiento = null,
+                        accionesDisponibles = listOf(
+                            AccionDisponible("agregar_articulo", "Agregar artículo"),
+                            AccionDisponible("cancelar", "Cancelar garantía")
+                        )
+                    ),
+                    articulos = listOf(articuloDelFolio.copy(remoto = porRecolectar)),
+                    eventos = emptyList(),
                     comandosPendientes = 0,
                     fotosPendientes = 0
                 )
@@ -389,8 +442,8 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
     }
 
     @Test
-    fun `recoleccion con catalogo vacio light normal`() = capture(
-        name = "garantias_recoleccion_sin_catalogo_light_1_0",
+    fun `recoleccion sin acciones del servidor light normal`() = capture(
+        name = "garantias_recoleccion_sin_acciones_light_1_0",
         dark = false,
         nivel = FontSizeLevel.NORMAL
     ) {
@@ -400,7 +453,6 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                 etapa = "registrado",
                 acciones = emptyList(),
                 accionElegida = null,
-                catalogoVacio = true,
                 fotos = listOf(foto),
                 ubicacion = ubicacion,
                 pidiendoUbicacion = false
@@ -418,18 +470,15 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
     fun `recoleccion con catalogo en toda la matriz`() = matrizDe(
         "garantias_recoleccion_con_catalogo"
     ) {
+        // Una sola acción del servidor: el selector no se pinta.
         RecoleccionContenido(
             state = RecoleccionUiState(
                 cargando = false,
-                etapa = "registrado",
+                etapa = "pendiente_recoleccion",
                 acciones = listOf(
-                    AccionDeGarantia(
-                        etapaDestino = "enviar_proveedor",
-                        etiqueta = "Enviar a proveedor"
-                    )
+                    AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Recolectar")
                 ),
-                accionElegida = "enviar_proveedor",
-                catalogoVacio = false,
+                accionElegida = "recolectado",
                 fotos = emptyList(),
                 ubicacion = null,
                 pidiendoUbicacion = true
@@ -451,6 +500,7 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
     ) {
         EntregaContenido(
             state = EntregaUiState(
+                sePuedeEntregar = true,
                 ubicacion = null,
                 pidiendoUbicacion = false,
                 tiempoAgotadoUbicacion = true,
@@ -469,6 +519,28 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
     ) {
         EntregaContenido(
             state = EntregaUiState(
+                sePuedeEntregar = true,
+                ubicacion = ubicacion,
+                pidiendoUbicacion = false,
+                guardando = false
+            ),
+            onPedirUbicacion = {},
+            onGuardar = {},
+            onNoSePudoEntregar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `entrega de un folio de piso light normal`() = capture(
+        name = "garantias_entrega_piso_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        // Piso: el servidor lista `entregar`, pero nunca se entrega a un cliente.
+        EntregaContenido(
+            state = EntregaUiState(
+                sePuedeEntregar = false,
                 ubicacion = ubicacion,
                 pidiendoUbicacion = false,
                 guardando = false
@@ -488,6 +560,7 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
     ) {
         EntregaContenido(
             state = EntregaUiState(
+                sePuedeEntregar = true,
                 ubicacion = ubicacion,
                 pidiendoUbicacion = false,
                 guardando = false,

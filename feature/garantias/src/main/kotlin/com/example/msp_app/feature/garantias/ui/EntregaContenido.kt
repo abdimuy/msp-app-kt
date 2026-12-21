@@ -52,8 +52,10 @@ fun EntregaContenido(
     onAtras: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val puedeGuardar =
-        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion) && !state.guardando
+    val puedeGuardar = state.sePuedeEntregar &&
+        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion) &&
+        !state.guardando &&
+        !state.guardado
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -97,6 +99,29 @@ fun EntregaContenido(
                 )
             }
         }
+        if (state.sePuedeEntregar) {
+            AccionesDeEntrega(
+                state = state,
+                puedeGuardar = puedeGuardar,
+                onGuardar = onGuardar,
+                onNoSePudoEntregar = onNoSePudoEntregar
+            )
+        }
+    }
+}
+
+/**
+ * "Guardar entrega" y "No se pudo entregar". Sólo se pintan cuando el servidor
+ * lista `entregar` para un folio de cliente ([EntregaUiState.sePuedeEntregar]).
+ */
+@Composable
+private fun AccionesDeEntrega(
+    state: EntregaUiState,
+    puedeGuardar: Boolean,
+    onGuardar: () -> Unit,
+    onNoSePudoEntregar: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)) {
         MspPrimaryFieldButton(
             text = when {
                 state.guardando -> TextosDeGarantias.GUARDANDO_ENTREGA

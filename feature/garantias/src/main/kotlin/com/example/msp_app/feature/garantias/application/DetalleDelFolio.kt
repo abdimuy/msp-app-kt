@@ -1,5 +1,7 @@
 package com.example.msp_app.feature.garantias.application
 
+import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
@@ -56,9 +58,21 @@ data class ArticuloDelFolio(
     val remoto: ArticuloDeGarantia,
     val articuloRef: String?
 ) {
-    /** Sin referencia local no hay comando que avanzar: no se ofrece "Recolectar". */
+    /**
+     * La acción de recolección que el servidor acepta ahora para este artículo,
+     * o `null` si no hay ninguna (`acciones_disponibles` con `avanzar_articulo`
+     * hacia una etapa de recolección en campo).
+     */
+    val recoleccion: AccionDisponible?
+        get() = remoto.accionesDeRecoleccion.firstOrNull()
+
+    /**
+     * "Recolectar" se ofrece sólo si el servidor lo lista para el artículo **y**
+     * el teléfono tiene la referencia local con la que se encoló (el comando
+     * `avanzar` se enlaza a esa referencia, D4). La etapa nunca se deduce acá.
+     */
     val sePuedeRecolectar: Boolean
-        get() = articuloRef != null
+        get() = articuloRef != null && recoleccion != null
 }
 
 /**
@@ -126,15 +140,18 @@ data class DetalleDelFolio(
     val tieneFolioLocal: Boolean
         get() = folio != null && !soloRemoto
 
+    /**
+     * "Entregar" (y "No se pudo entregar") sólo si el servidor lista `entregar`
+     * en las acciones del folio **y** el folio es de cliente: uno de piso nunca
+     * se entrega a un cliente. `siguiente_paso` es sólo la sugerencia, no la
+     * lista de lo permitido (contrato, punto 6).
+     */
     val sePuedeEntregar: Boolean
         get() = tieneFolioLocal &&
             estado != EstadoDeLaLectura.RECHAZADO &&
-            detalle?.estaCerrado != true &&
-            detalle?.seguimiento?.siguientePaso?.accion == ACCION_ENTREGAR
+            ReglasDeEntrega.seOfreceEntregar(detalle)
 
     companion object {
-        private const val ACCION_ENTREGAR = "entregar"
-
         fun noEncontrado(): DetalleDelFolio =
             DetalleDelFolio(folio = null, estado = EstadoDeLaLectura.NO_ENCONTRADO)
     }

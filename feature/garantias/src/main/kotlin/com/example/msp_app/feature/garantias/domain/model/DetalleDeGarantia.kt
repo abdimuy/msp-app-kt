@@ -119,8 +119,13 @@ data class ArticuloDeGarantia(
     val creadoEn: Instant,
     val actualizadoEn: Instant,
     val rutaArticulo: RutaDeArticulo? = null,
-    val siguientePaso: SiguientePaso? = null
-)
+    val siguientePaso: SiguientePaso? = null,
+    val accionesDisponibles: List<AccionDisponible> = emptyList()
+) {
+    /** Las acciones de recolección en campo que el servidor acepta para este artículo. */
+    val accionesDeRecoleccion: List<AccionDisponible>
+        get() = accionesDeRecoleccion(accionesDisponibles)
+}
 
 /**
  * Una imagen de la línea de tiempo.
@@ -199,8 +204,12 @@ data class DetalleDeGarantia(
     val actualizadoEn: Instant,
     val articulos: List<ArticuloDeGarantia> = emptyList(),
     val eventos: List<EventoDeGarantia> = emptyList(),
-    val seguimiento: SeguimientoDeGarantia? = null
+    val seguimiento: SeguimientoDeGarantia? = null,
+    val accionesDisponibles: List<AccionDisponible> = emptyList()
 ) {
+    /** `true` si el servidor acepta ahora el comando de folio [accion]. */
+    fun admite(accion: String): Boolean = accionesDisponibles.any { it.accion == accion }
+
     val estaCerrado: Boolean
         get() = cerradoEn != null
 
