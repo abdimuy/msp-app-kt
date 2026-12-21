@@ -1,12 +1,16 @@
 package com.example.msp_app.feature.garantias.application
 
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.RecoleccionRecienAbierta
 import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
+import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
+import com.example.msp_app.feature.garantias.domain.port.CuerposDeComandoPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
@@ -29,12 +33,20 @@ import javax.inject.Inject
  * servidor (D4). Se busca en los comandos del folio por el `articuloId` que la
  * cola ya resolvió; un artículo que este teléfono no encoló no se puede
  * recolectar desde acá.
+ *
+ * ## Los artículos que el servidor todavía no conoce
+ *
+ * Un folio recién abierto sin señal no tiene detalle remoto, pero el cobrador
+ * sí capturó sus artículos: se pintan desde los `agregar_articulo` que siguen
+ * en la cola ([ArticuloDelFolio.soloEnElTelefono]). Su única acción posible es
+ * la que decide [RecoleccionRecienAbierta]; ninguna otra se arma localmente.
  */
 class LeerDetalleDeFolio @Inject constructor(
     private val folios: FoliosSeguidosPort,
     private val cola: ColaDeComandosPort,
     private val fotos: FotosDeGarantiaPort,
-    private val remotas: GarantiasRemotasPort
+    private val remotas: GarantiasRemotasPort,
+    private val cuerpos: CuerposDeComandoPort
 ) {
 
     // La lectura es un adorno y la pantalla ya tiene la verdad local, así que
@@ -53,6 +65,9 @@ class LeerDetalleDeFolio @Inject constructor(
         val rechazados = SalidaDeComandos.descartables(comandos)
             .sortedBy { if (it.estado == EstadoDeComando.RECHAZADO) 0 else 1 }
             .map { ComandoDetenido(it.operacion, it.ultimoError ?: MOTIVO_RECHAZADO) }
+        val entregaEnCola = comandos.any {
+            it.operacion == OperacionDeGarantia.ENTREGAR && it.estado in ESTADOS_EN_COLA
+        }
 
         if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) {
             return DetalleDelFolio(
@@ -61,8 +76,10 @@ class LeerDetalleDeFolio @Inject constructor(
                 comandosPendientes = pendientes,
                 fotosPendientes = fotosPendientes,
                 motivo = motivoDelRechazo(folio, comandos),
+                articulos = articulosSinEnviar(folio, comandos, estadoRemoto = null),
                 detenidos = detenidos,
-                rechazados = rechazados
+                rechazados = rechazados,
+                entregaEnCola = entregaEnCola
             )
         }
 
@@ -71,8 +88,10 @@ class LeerDetalleDeFolio @Inject constructor(
             estado = EstadoDeLaLectura.PENDIENTE_ENVIO,
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
+            articulos = articulosSinEnviar(folio, comandos, estadoRemoto = null),
             detenidos = detenidos,
-            rechazados = rechazados
+            rechazados = rechazados,
+            entregaEnCola = entregaEnCola
         )
 
         return leerDelServidor(
@@ -82,8 +101,44 @@ class LeerDetalleDeFolio @Inject constructor(
             pendientes = pendientes,
             fotosPendientes = fotosPendientes,
             sinSalida = detenidos to rechazados
-        )
+        ).copy(entregaEnCola = entregaEnCola)
     }
+
+    /**
+     * Los artículos de [folio] que sólo existen en este teléfono, con la
+     * recolección que [RecoleccionRecienAbierta] admita para cada uno.
+     */
+    private fun articulosSinEnviar(
+        folio: FolioSeguido,
+        comandos: List<ComandoDeGarantia>,
+        estadoRemoto: String?
+    ): List<ArticuloDelFolio> =
+        RecoleccionRecienAbierta.articulosSinEnviar(comandos).mapNotNull { comando ->
+            val referencia = comando.articuloRef ?: return@mapNotNull null
+            val texto = comando.cuerpo ?: return@mapNotNull null
+            val capturado = cuerpos.leerArticulo(texto) ?: return@mapNotNull null
+            ArticuloDelFolio(
+                remoto = ArticuloDeGarantia(
+                    id = "",
+                    rol = "",
+                    articuloId = capturado.articuloId,
+                    clave = capturado.clave,
+                    descripcion = capturado.descripcion,
+                    etapa = ETAPA_REGISTRADO,
+                    ubicacion = "",
+                    creadoEn = comando.creadoEn,
+                    actualizadoEn = comando.actualizadoEn
+                ),
+                articuloRef = referencia,
+                soloEnElTelefono = true,
+                recoleccionRecienAbierta = RecoleccionRecienAbierta.accionPara(
+                    folio = folio,
+                    comandos = comandos,
+                    articuloRef = referencia,
+                    estadoRemotoDelFolio = estadoRemoto
+                )
+            )
+        }
 
     @Suppress("TooGenericExceptionCaught") // ver el comentario de `ejecutar`.
     private suspend fun leerDelServidor(
@@ -100,6 +155,7 @@ class LeerDetalleDeFolio @Inject constructor(
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
             motivo = folio.ultimoError,
+            articulos = articulosSinEnviar(folio, comandos, estadoRemoto = null),
             detenidos = sinSalida.first,
             rechazados = sinSalida.second
         )
@@ -115,7 +171,7 @@ class LeerDetalleDeFolio @Inject constructor(
                         articuloRef = comandos.firstOrNull { it.articuloId == articulo.id }
                             ?.articuloRef
                     )
-                },
+                } + articulosSinEnviar(folio, comandos, estadoRemoto = detalle.estado),
                 eventos = detalle.eventos
             )
         } catch (fallo: FalloDelServidor) {
@@ -165,6 +221,11 @@ class LeerDetalleDeFolio @Inject constructor(
             ?: comandos.firstOrNull { it.estado == EstadoDeComando.RECHAZADO }?.ultimoError
 
     private companion object {
+        const val ETAPA_REGISTRADO = "registrado"
+
+        /** Una entrega que todavía puede salir: la pendiente y la detenida que se reintenta. */
+        val ESTADOS_EN_COLA = setOf(EstadoDeComando.PENDIENTE, EstadoDeComando.DETENIDO)
+
         const val MOTIVO_DETENIDO = "Detenido"
         const val MOTIVO_RECHAZADO = "Rechazado"
     }

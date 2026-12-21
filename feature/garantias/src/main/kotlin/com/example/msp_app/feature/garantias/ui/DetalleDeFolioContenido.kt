@@ -143,7 +143,7 @@ private fun ColumnScope.CuerpoDelDetalle(
             motivosNoEntrega = state.motivosNoEntrega
         )
     }
-    if (!state.soloLectura && detalle.sePuedeEntregar) {
+    if (!state.soloLectura && detalle.seOfreceEntregar) {
         MspPrimaryFieldButton(
             text = TextosDeGarantias.ENTREGAR,
             onClick = onEntregar,

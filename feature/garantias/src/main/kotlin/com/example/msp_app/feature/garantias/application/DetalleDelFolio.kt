@@ -53,22 +53,36 @@ data class FolioEnBandeja(
         get() = folio.estadoLocal == EstadoLocalDeFolio.PENDIENTE_ENVIO
 }
 
-/** Un artículo del folio con su referencia **local**, si este teléfono la conoce. */
+/**
+ * Un artículo del folio con su referencia **local**, si este teléfono la conoce.
+ *
+ * [soloEnElTelefono] marca un artículo cuyo `agregar_articulo` sigue en la cola:
+ * [remoto] se armó con lo que el cobrador capturó, no con lo que dijo el
+ * servidor. [recoleccionRecienAbierta] es la única acción que se le ofrece, y
+ * sólo cuando [com.example.msp_app.feature.garantias.domain.RecoleccionRecienAbierta]
+ * la admite.
+ */
 data class ArticuloDelFolio(
     val remoto: ArticuloDeGarantia,
-    val articuloRef: String?
+    val articuloRef: String?,
+    val soloEnElTelefono: Boolean = false,
+    val recoleccionRecienAbierta: AccionDisponible? = null
 ) {
     /**
-     * La acción de recolección que el servidor acepta ahora para este artículo,
-     * o `null` si no hay ninguna (`acciones_disponibles` con `avanzar_articulo`
-     * hacia una etapa de recolección en campo).
+     * Las acciones de recolección en campo para este artículo: las que el
+     * servidor lista en `acciones_disponibles` o, para un artículo que el
+     * servidor todavía no conoce, la de [recoleccionRecienAbierta].
      */
+    val accionesDeRecoleccion: List<AccionDisponible>
+        get() = remoto.accionesDeRecoleccion.ifEmpty { listOfNotNull(recoleccionRecienAbierta) }
+
+    /** La primera acción de [accionesDeRecoleccion], o `null` si no hay ninguna. */
     val recoleccion: AccionDisponible?
-        get() = remoto.accionesDeRecoleccion.firstOrNull()
+        get() = accionesDeRecoleccion.firstOrNull()
 
     /**
-     * "Recolectar" se ofrece sólo si el servidor lo lista para el artículo **y**
-     * el teléfono tiene la referencia local con la que se encoló (el comando
+     * "Recolectar" se ofrece sólo si hay acción de recolección **y** el
+     * teléfono tiene la referencia local con la que se encoló (el comando
      * `avanzar` se enlaza a esa referencia, D4). La etapa nunca se deduce acá.
      */
     val sePuedeRecolectar: Boolean
@@ -132,7 +146,8 @@ data class DetalleDelFolio(
     val eventos: List<EventoDeGarantia> = emptyList(),
     val detenidos: List<ComandoDetenido> = emptyList(),
     val soloRemoto: Boolean = false,
-    val rechazados: List<ComandoDetenido> = emptyList()
+    val rechazados: List<ComandoDetenido> = emptyList(),
+    val entregaEnCola: Boolean = false
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
@@ -150,6 +165,16 @@ data class DetalleDelFolio(
         get() = tieneFolioLocal &&
             estado != EstadoDeLaLectura.RECHAZADO &&
             ReglasDeEntrega.seOfreceEntregar(detalle)
+
+    /**
+     * El botón "Entregar" del detalle: [sePuedeEntregar] y además ninguna
+     * entrega del folio en la cola ([entregaEnCola], pendiente o detenida). El
+     * servidor sigue listando `entregar` hasta que esa entrega llegue; ofrecerla
+     * otra vez haría firmar al cliente para nada. `EntregarGarantia` lo vuelve a
+     * revisar como última puerta.
+     */
+    val seOfreceEntregar: Boolean
+        get() = sePuedeEntregar && !entregaEnCola
 
     companion object {
         fun noEncontrado(): DetalleDelFolio =

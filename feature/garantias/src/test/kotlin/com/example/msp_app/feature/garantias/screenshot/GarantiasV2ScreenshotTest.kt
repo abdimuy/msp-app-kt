@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.FolioEnBandeja
+import com.example.msp_app.feature.garantias.domain.RecoleccionRecienAbierta
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
@@ -320,6 +321,47 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                     comandosPendientes = 2,
                     fotosPendientes = 1,
                     motivo = "No se pudo leer"
+                )
+            ),
+            onRecolectar = {},
+            onEntregar = {},
+            onRecargar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `detalle recien abierto sin señal con recolectar light normal`() = capture(
+        name = "garantias_detalle_recien_abierto_sin_senal_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        // Folio de cliente abierto sin señal en casa del cliente: el artículo
+        // sale de su `agregar_articulo` en cola y "Recolectar" de
+        // `RecoleccionRecienAbierta`, no de una lista del servidor.
+        val capturado = articuloRemoto.copy(
+            id = "",
+            rol = "",
+            clave = "REF-19KG",
+            descripcion = "Refrigerador 19 pies",
+            etapa = "registrado",
+            ubicacion = ""
+        )
+        DetalleDeFolioContenido(
+            state = DetalleDeFolioUiState(
+                cargando = false,
+                detalle = DetalleDelFolio(
+                    folio = folioPendiente.copy(origen = OrigenDeFolio.CLIENTE),
+                    estado = EstadoDeLaLectura.PENDIENTE_ENVIO,
+                    comandosPendientes = 2,
+                    articulos = listOf(
+                        ArticuloDelFolio(
+                            remoto = capturado,
+                            articuloRef = "articulo-local-1",
+                            soloEnElTelefono = true,
+                            recoleccionRecienAbierta = RecoleccionRecienAbierta.ACCION
+                        )
+                    )
                 )
             ),
             onRecolectar = {},

@@ -34,6 +34,14 @@ interface CuerposDeComandoPort {
     fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando
 
     /**
+     * Lee de vuelta la clave y la descripción de un cuerpo que armó [articulo],
+     * para pintar un artículo que todavía no llega al servidor. `null` si el
+     * texto no es un cuerpo de artículo. No se usa para reenviar: la cola manda
+     * siempre el texto guardado.
+     */
+    fun leerArticulo(cuerpo: String): ArticuloNuevo?
+
+    /**
      * El cuerpo de `POST /v2/garantias/{id}/iniciar-proceso`.
      *
      * Es el `ComandoBase` del API: `device_created_at` y, si la captura la

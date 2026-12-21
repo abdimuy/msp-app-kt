@@ -84,8 +84,7 @@ data class RecoleccionDeGarantia(
     val articuloRef: String,
     val etapaDestino: String,
     val ubicacion: Ubicacion? = null,
-    val fotos: List<FotoDeCaptura> = emptyList(),
-    val estadoDelFolio: String? = null
+    val fotos: List<FotoDeCaptura> = emptyList()
 )
 
 /**

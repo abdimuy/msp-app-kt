@@ -15,7 +15,6 @@ import com.example.msp_app.feature.garantias.domain.port.CuerposDeComandoPort
 import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.GeneradorDeClavesPort
-import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -34,14 +33,16 @@ import javax.inject.Inject
  * ubicación" (D5). Es la diferencia con la entrega, donde el GPS es obligatorio
  * (`ReglasDeEntrega`).
  *
- * ## La primera recolección inicia el proceso
+ * ## Un solo comando: el servidor hace el resto
  *
- * El servidor no permite `avanzar` mientras el folio siga `abierto`. La primera
- * vez que este teléfono recolecta un folio encola `iniciar-proceso` **antes**
- * del avance, con su propia clave de idempotencia. Como la cola procesa por
- * `ID` ascendente y detiene el folio si un comando falla, el avance espera a
- * que el inicio entre (D4). Si el folio ya se inició —o ya tiene una
- * recolección— no se vuelve a encolar.
+ * Recolectar en domicilio es **un** `avanzar_articulo` con
+ * `etapa_destino=recolectado`. Sobre un folio de cliente `abierto` con el
+ * artículo `registrado`, el servidor hace en la misma transacción lo que antes
+ * eran tres pasos: pasa el folio a `en_proceso`, avanza el artículo a
+ * `pendiente_recoleccion` y luego a `recolectado` (contrato de garantías,
+ * "Recolectar en domicilio"). Por eso aquí no se encola `iniciar-proceso` ni
+ * `pendiente_recoleccion`: el primero ya lo hace el servidor, y mandarlo
+ * aparte sería un comando más que puede fallar y detener el folio.
  *
  * ## La etapa la decide el servidor
  *
@@ -67,7 +68,6 @@ class RecolectarGarantia @Inject constructor(
         }
 
         val ahora = reloj.now()
-        encolarInicioDeProcesoSiHaceFalta(recoleccion, comandosDelFolio, ahora)
 
         val eventoRef = claves.nueva()
         val cuerpo = cuerpos.avance(recoleccion.etapaDestino, ahora, recoleccion.ubicacion)
@@ -129,45 +129,7 @@ class RecolectarGarantia @Inject constructor(
             it.articuloRef == recoleccion.articuloRef
     }
 
-    /**
-     * Encola `iniciar-proceso` sólo en la primera recolección de un folio.
-     *
-     * La señal es el último detalle conocido (si ya está `en_proceso` no hace
-     * falta) y la propia cola: si ya hay un `INICIAR_PROCESO` (en cualquier
-     * estado) o un `AVANZAR_ARTICULO`, este folio ya pasó por acá. Si la
-     * captura ocurre sin señal, se confía en la cola (D4).
-     */
-    private suspend fun encolarInicioDeProcesoSiHaceFalta(
-        recoleccion: RecoleccionDeGarantia,
-        comandosDelFolio: List<ComandoDeGarantia>,
-        ahora: Instant
-    ) {
-        val yaEnProceso = recoleccion.estadoDelFolio == ESTADO_EN_PROCESO
-        val yaIniciado = comandosDelFolio.any {
-            it.operacion == OperacionDeGarantia.INICIAR_PROCESO
-        }
-        val yaHayRecoleccion = comandosDelFolio.any {
-            it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO
-        }
-        if (yaEnProceso || yaIniciado || yaHayRecoleccion) return
-
-        val cuerpo = cuerpos.inicioDeProceso(ahora, recoleccion.ubicacion)
-        cola.encolar(
-            ComandoNuevo(
-                clave = claves.nueva(),
-                operacion = OperacionDeGarantia.INICIAR_PROCESO,
-                metodo = METODO_POST,
-                ruta = RutasDeGarantia.INICIAR_PROCESO,
-                cuerpo = cuerpo.texto,
-                contentType = cuerpo.tipoDeContenido,
-                deviceCreatedAt = ahora,
-                folioRef = recoleccion.folioRef
-            )
-        )
-    }
-
     private companion object {
         const val METODO_POST = "POST"
-        const val ESTADO_EN_PROCESO = "en_proceso"
     }
 }

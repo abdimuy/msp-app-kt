@@ -79,7 +79,8 @@ class RecoleccionViewModelTest {
                 folios = folios,
                 cola = cola,
                 fotos = fotos,
-                remotas = RemotasFalsas(detalle = detalle)
+                remotas = RemotasFalsas(detalle = detalle),
+                cuerpos = CuerposFalsos()
             ),
             recolectar = RecolectarGarantia(
                 folios = folios,
@@ -372,6 +373,104 @@ class RecoleccionViewModelTest {
 
         assertTrue(mundo.vm.state.value.fotos.isEmpty())
         assertEquals(FalloDeCaptura.FOTO_NO_GUARDADA, mundo.vm.state.value.fallo)
+    }
+
+    @Test
+    fun `folio de cliente abierto con articulo registrado recolecta con un solo avance`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                detalle = RespuestasDelServidorMedidas.detalle(
+                    origen = "cliente",
+                    estado = "abierto",
+                    etapa = "registrado",
+                    ubicacion = "domicilio_cliente",
+                    accionesDelArticulo =
+                    RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO_EN_DOMICILIO,
+                    accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_ABIERTO
+                )
+            )
+
+            mundo.vm.cargar()
+            advanceUntilIdle()
+            assertEquals(
+                listOf(AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Recolectar")),
+                mundo.vm.state.value.acciones
+            )
+            mundo.vm.tomarFoto()
+            mundo.vm.fotoTomada()
+            advanceUntilIdle()
+            mundo.vm.guardar()
+            advanceUntilIdle()
+
+            val avance = mundo.cola.encolados.single()
+            assertEquals(OperacionDeGarantia.AVANZAR_ARTICULO, avance.operacion)
+            assertEquals(ARTICULO, avance.articuloRef)
+            assertEquals("""{"etapa":"recolectado"}""", avance.cuerpo)
+        }
+
+    @Test
+    fun `recien abierto sin senal ofrece recolectar y encola un solo avance`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(id = FOLIO, origen = OrigenDeFolio.CLIENTE)
+                ),
+                comandos = listOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        folioRef = FOLIO,
+                        operacion = OperacionDeGarantia.ABRIR_FOLIO
+                    ),
+                    GarantiasFixtures.comando(
+                        id = 2,
+                        folioRef = FOLIO,
+                        articuloRef = ARTICULO,
+                        operacion = OperacionDeGarantia.AGREGAR_ARTICULO
+                    ).copy(cuerpo = "articulo|REF-19KG|Refrigerador 19 pies")
+                ),
+                detalle = null
+            )
+
+            mundo.vm.cargar()
+            advanceUntilIdle()
+            val estado = mundo.vm.state.value
+            assertEquals("Refrigerador 19 pies", estado.articuloDescripcion)
+            assertEquals("registrado", estado.etapa)
+            assertEquals("recolectado", estado.accionElegida)
+            mundo.vm.tomarFoto()
+            mundo.vm.fotoTomada()
+            advanceUntilIdle()
+            mundo.vm.guardar()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+                mundo.cola.encolados.map { it.operacion }
+            )
+            assertEquals(ARTICULO, mundo.cola.encolados.single().articuloRef)
+        }
+
+    @Test
+    fun `recien abierto de piso sin senal no ofrece recolectar`() = runTest(testDispatcher) {
+        val mundo = viewModel(
+            foliosIniciales = listOf(
+                GarantiasFixtures.folio(id = FOLIO, origen = OrigenDeFolio.PISO)
+            ),
+            comandos = listOf(
+                GarantiasFixtures.comando(
+                    id = 2,
+                    folioRef = FOLIO,
+                    articuloRef = ARTICULO,
+                    operacion = OperacionDeGarantia.AGREGAR_ARTICULO
+                ).copy(cuerpo = "articulo|REF-19KG|Refrigerador 19 pies")
+            ),
+            detalle = null
+        )
+
+        mundo.vm.cargar()
+        advanceUntilIdle()
+
+        assertTrue(mundo.vm.state.value.acciones.isEmpty())
     }
 
     private fun folioAbierto(origen: OrigenDeFolio = OrigenDeFolio.CLIENTE): FolioSeguido =

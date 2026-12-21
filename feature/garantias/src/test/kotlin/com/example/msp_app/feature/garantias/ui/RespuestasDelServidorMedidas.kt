@@ -30,6 +30,17 @@ internal object RespuestasDelServidorMedidas {
             """{"accion":"iniciar_proceso","etiqueta":"Iniciar proceso"},""" +
             """{"accion":"cancelar","etiqueta":"Cancelar garantía"}]"""
 
+    /**
+     * "Recolectar en domicilio": folio de cliente `abierto`, artículo
+     * `registrado`, con el servidor que lo admite. No es una medición de esta
+     * suite: es el JSON que fija `TestRecolectarEnDomicilio_DetalleDelFolioAbierto`
+     * (`internal/garantias/infra/garhttp/recolectar_en_domicilio_test.go`, rama
+     * `feat/garantias-recolectar-al-abrir`, commit `556a2c21`), copiado tal cual.
+     * Las acciones del folio no cambian ([FOLIO_CLIENTE_ABIERTO]).
+     */
+    const val ARTICULO_CLIENTE_ABIERTO_REGISTRADO_EN_DOMICILIO =
+        """[{"accion":"avanzar_articulo","etiqueta":"Recolectar","etapa_destino":"recolectado"}]"""
+
     /** Folio de cliente `en_proceso`, artículo `registrado`. */
     const val ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO =
         """[{"accion":"avanzar_articulo","etiqueta":"Programar recolección",""" +

@@ -262,7 +262,17 @@ internal class CuerposFalsos : CuerposDeComandoPort {
         CuerpoDeComando(texto = """{"apertura":true}""", tipoDeContenido = TIPO_JSON)
 
     override fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando =
-        CuerpoDeComando(texto = """{"articulo":true}""", tipoDeContenido = TIPO_JSON)
+        CuerpoDeComando(
+            texto = "articulo|${articulo.clave}|${articulo.descripcion}",
+            tipoDeContenido = TIPO_JSON
+        )
+
+    /** Lee el formato de [articulo]: `articulo|clave|descripción`. */
+    override fun leerArticulo(cuerpo: String): ArticuloNuevo? {
+        val partes = cuerpo.split("|")
+        if (partes.size != PARTES_DEL_ARTICULO || partes[0] != "articulo") return null
+        return ArticuloNuevo(clave = partes[1], descripcion = partes[2])
+    }
 
     override fun inicioDeProceso(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando =
         CuerpoDeComando(
@@ -306,6 +316,7 @@ internal class CuerposFalsos : CuerposDeComandoPort {
 
     private companion object {
         const val TIPO_JSON = "application/json"
+        const val PARTES_DEL_ARTICULO = 3
         const val TIPO_MULTIPART = "multipart/form-data; boundary=msp-garantias-v2-7d3f1a"
     }
 }

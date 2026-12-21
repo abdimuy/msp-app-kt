@@ -41,7 +41,6 @@ data class RecoleccionUiState(
     val articuloDescripcion: String = "",
     val articuloClave: String = "",
     val falla: String = "",
-    val estadoDelFolio: String? = null,
     val etapa: String = ETAPA_INICIAL,
     val acciones: List<AccionDeGarantia> = emptyList(),
     val accionElegida: String? = null,
@@ -145,7 +144,7 @@ class RecoleccionViewModel @Inject constructor(
                 ?.remoto?.etapa
                 ?.takeIf { it.isNotBlank() }
                 ?: RecoleccionUiState.ETAPA_INICIAL
-            val acciones = articulo?.remoto?.accionesDeRecoleccion.orEmpty().mapNotNull { accion ->
+            val acciones = articulo?.accionesDeRecoleccion.orEmpty().mapNotNull { accion ->
                 accion.etapaDestino?.let { destino ->
                     AccionDeGarantia(etapaDestino = destino, etiqueta = accion.etiqueta)
                 }
@@ -159,7 +158,6 @@ class RecoleccionViewModel @Inject constructor(
                 articuloDescripcion = articulo?.remoto?.descripcion.orEmpty(),
                 articuloClave = articulo?.remoto?.clave.orEmpty(),
                 falla = detalle?.detalle?.descripcion.orEmpty(),
-                estadoDelFolio = detalle?.detalle?.estado,
                 etapa = etapa,
                 acciones = acciones,
                 accionElegida = acciones.singleOrNull()?.etapaDestino
@@ -246,8 +244,7 @@ class RecoleccionViewModel @Inject constructor(
                             articuloRef = articuloRef,
                             etapaDestino = etapa,
                             ubicacion = actual.ubicacion,
-                            fotos = actual.fotos,
-                            estadoDelFolio = actual.estadoDelFolio
+                            fotos = actual.fotos
                         )
                     )
                 }

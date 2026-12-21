@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.CuerposDeComandoPort
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.time.Instant
 import javax.inject.Inject
 
@@ -61,6 +62,22 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
         }
         return CuerpoDeComando(cuerpo.toString(), CuerpoDeGarantia.TIPO_JSON)
     }
+
+    override fun leerArticulo(cuerpo: String): ArticuloNuevo? {
+        val json = runCatching { JsonParser.parseString(cuerpo) }.getOrNull()
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
+            ?: return null
+        val descripcion = json.textoDe("description") ?: return null
+        return ArticuloNuevo(
+            clave = json.textoDe("clave").orEmpty(),
+            descripcion = descripcion,
+            articuloId = runCatching { json.get("articulo_id")?.asInt }.getOrNull()
+        )
+    }
+
+    private fun JsonObject.textoDe(campo: String): String? =
+        get(campo)?.takeIf { it.isJsonPrimitive }?.asString
 
     override fun avance(
         etapaDestino: String,

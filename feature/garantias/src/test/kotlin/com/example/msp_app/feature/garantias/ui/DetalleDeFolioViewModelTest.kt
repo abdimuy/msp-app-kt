@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.DescartarRechazados
+import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
@@ -18,6 +19,7 @@ import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGaranti
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.SiguientePaso
 import com.example.msp_app.feature.garantias.domain.port.DescarteDeFolio
@@ -90,7 +92,8 @@ class DetalleDeFolioViewModelTest {
                 folios = folios,
                 cola = cola,
                 fotos = fotos,
-                remotas = remotas
+                remotas = remotas,
+                cuerpos = CuerposFalsos()
             ),
             remotas = remotas,
             reintentarFolio = ReintentarFolio(
@@ -663,6 +666,52 @@ class DetalleDeFolioViewModelTest {
                 accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
             )
             assertFalse(sePuedeEntregar(enProceso))
+        }
+
+    @Test
+    fun `con una entrega del folio en la cola el detalle ya no ofrece Entregar`() =
+        runTest(testDispatcher) {
+            val folioLocal = GarantiasFixtures.folio(
+                id = FOLIO,
+                folioId = "folio-servidor-1",
+                origen = OrigenDeFolio.CLIENTE,
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            val listoDeCliente = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "listo_entrega",
+                etapa = "listo_entrega",
+                ubicacion = "almacen_revision",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_LISTO_ENTREGA,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_LISTO_ENTREGA
+            )
+            fun pintado(estado: EstadoDeComando?): DetalleDelFolio {
+                val entrega = estado?.let {
+                    GarantiasFixtures.comando(
+                        id = 9,
+                        folioRef = FOLIO,
+                        estado = it,
+                        operacion = OperacionDeGarantia.ENTREGAR
+                    )
+                }
+                val vm = viewModel(
+                    foliosIniciales = listOf(folioLocal),
+                    comandos = listOfNotNull(entrega),
+                    detalle = listoDeCliente
+                )
+                vm.cargar()
+                testDispatcher.scheduler.advanceUntilIdle()
+                return checkNotNull(vm.state.value.detalle)
+            }
+
+            assertTrue(pintado(estado = null).seOfreceEntregar)
+            listOf(EstadoDeComando.PENDIENTE, EstadoDeComando.DETENIDO).forEach { estado ->
+                val detalle = pintado(estado)
+                assertTrue("el servidor sigue listando entregar", detalle.sePuedeEntregar)
+                assertFalse("$estado: la entrega ya está en la cola", detalle.seOfreceEntregar)
+            }
+            // Una entrega ya enviada no cuenta: el servidor decide con su lista.
+            assertTrue(pintado(EstadoDeComando.ENVIADO).seOfreceEntregar)
         }
 
     @Test

@@ -10,6 +10,7 @@ import com.google.gson.JsonParser
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -48,6 +49,31 @@ class CuerposDeCapturaAdapterTest {
         for (llave in LLAVES_DE_CLIENTE) {
             assertFalse("piso no debe mandar $llave", json.has(llave))
         }
+    }
+
+    @Test
+    fun `leerArticulo devuelve lo que articulo serializo`() {
+        val capturado =
+            ArticuloNuevo(
+                clave = "REF-19KG",
+                descripcion = "Refrigerador 19 pies",
+                articuloId = 812
+            )
+
+        val texto = adapter.articulo(capturado, ahora).texto
+
+        assertEquals(capturado, adapter.leerArticulo(texto))
+        assertEquals(
+            ArticuloNuevo(clave = "", descripcion = "bocina"),
+            adapter.leerArticulo("""{"description":"bocina"}""")
+        )
+    }
+
+    @Test
+    fun `leerArticulo no inventa un articulo de un cuerpo que no lo es`() {
+        assertNull(adapter.leerArticulo("""{"etapa_destino":"recolectado"}"""))
+        assertNull(adapter.leerArticulo("--msp-garantias-v2-7d3f1a"))
+        assertNull(adapter.leerArticulo("[]"))
     }
 
     @Test

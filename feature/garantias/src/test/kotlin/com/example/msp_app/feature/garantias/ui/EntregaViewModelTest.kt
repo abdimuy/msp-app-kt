@@ -81,7 +81,8 @@ class EntregaViewModelTest {
                 folios = folios,
                 cola = cola,
                 fotos = fotos,
-                remotas = remotas
+                remotas = remotas,
+                cuerpos = CuerposFalsos()
             ),
             ubicacionPort = ubicacionPort,
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to FOLIO)),

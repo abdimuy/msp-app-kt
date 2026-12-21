@@ -20,75 +20,66 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * La primera recolección de un folio inicia el proceso antes de avanzar.
+ * Recolectar encola **un** `avanzar_articulo` y nada más.
  *
  * ## Qué protege
  *
- * El servidor rechaza `avanzar` mientras el folio siga `abierto` (D4). Si el
- * teléfono no encola `iniciar-proceso` antes del avance, la primera
- * recolección queda con 422 para siempre. La prueba también cuida el otro
- * extremo: una recolección nueva de un folio ya iniciado **no** vuelve a mandar
- * `iniciar-proceso`.
+ * Sobre un folio de cliente `abierto` con el artículo `registrado`, el servidor
+ * hace `iniciar_proceso` + `pendiente_recoleccion` + `recolectado` en una sola
+ * transacción ("Recolectar en domicilio" del contrato). Si el teléfono encolara
+ * además `iniciar-proceso`, mandaría un comando de más que puede fallar y
+ * detener el folio con el avance detrás. Las pruebas cuidan que ni la primera
+ * recolección ni una con un `iniciar-proceso` viejo en la cola encolen otro.
  */
 class RecolectarGarantiaTest {
 
     @Test
-    fun `la primera recoleccion inicia el proceso antes del avance`() = runTest {
+    fun `la primera recoleccion encola solo el avance a recolectado`() = runTest {
         val mundo = Mundo()
 
         val resultado = mundo.recolectar.ejecutar(recoleccion())
 
         assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
-        assertEquals(
-            listOf(OperacionDeGarantia.INICIAR_PROCESO, OperacionDeGarantia.AVANZAR_ARTICULO),
-            mundo.cola.encolados.map { it.operacion }
-        )
-        val inicio = mundo.cola.encolados[0]
-        val avance = mundo.cola.encolados[1]
-        assertEquals(RutasDeGarantia.INICIAR_PROCESO, inicio.ruta)
+        val avance = mundo.cola.encolados.single()
+        assertEquals(OperacionDeGarantia.AVANZAR_ARTICULO, avance.operacion)
         assertEquals(RutasDeGarantia.AVANZAR_ARTICULO, avance.ruta)
-        assertEquals(FOLIO, inicio.folioRef)
-        // Cada comando lleva su propia clave: compartirla haría que el
-        // servidor respondiera `warranty_idempotency_key_mismatch`.
-        assertTrue(inicio.clave != avance.clave)
-        assertEquals(listOf("clave-1", "clave-2"), mundo.cola.encolados.map { it.clave })
+        assertEquals(ARTICULO, avance.articuloRef)
+        assertEquals("""{"etapa":"recolectado"}""", avance.cuerpo)
+        assertTrue(
+            mundo.cola.encolados.none { it.operacion == OperacionDeGarantia.INICIAR_PROCESO }
+        )
     }
 
     @Test
-    fun `una segunda recoleccion no vuelve a iniciar el proceso`() = runTest {
-        val mundo = Mundo(
-            comandos = listOf(
-                GarantiasFixtures.comando(id = 1).copy(
-                    operacion = OperacionDeGarantia.INICIAR_PROCESO,
-                    ruta = RutasDeGarantia.INICIAR_PROCESO,
-                    estado = EstadoDeComando.ENVIADO
+    fun `recolectar justo despues de abrir sin senal encola solo el avance detras del alta`() =
+        runTest {
+            val mundo = Mundo(
+                comandos = listOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        folioRef = FOLIO,
+                        operacion = OperacionDeGarantia.ABRIR_FOLIO
+                    ),
+                    GarantiasFixtures.comando(
+                        id = 2,
+                        folioRef = FOLIO,
+                        articuloRef = ARTICULO,
+                        operacion = OperacionDeGarantia.AGREGAR_ARTICULO
+                    )
                 ),
-                GarantiasFixtures.comando(id = 2)
+                estadoLocal = EstadoLocalDeFolio.PENDIENTE_ENVIO
             )
-        )
 
-        mundo.recolectar.ejecutar(recoleccion())
+            mundo.recolectar.ejecutar(recoleccion())
 
-        assertEquals(
-            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
-            mundo.cola.encolados.map { it.operacion }
-        )
-    }
-
-    @Test
-    fun `un folio con recoleccion previa no vuelve a iniciar el proceso`() = runTest {
-        val mundo = Mundo(comandos = listOf(GarantiasFixtures.comando(id = 1)))
-
-        mundo.recolectar.ejecutar(recoleccion())
-
-        assertEquals(
-            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
-            mundo.cola.encolados.map { it.operacion }
-        )
-    }
+            assertEquals(
+                listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+                mundo.cola.encolados.map { it.operacion }
+            )
+        }
 
     @Test
-    fun `un folio con inicio en proceso sin avance no vuelve a iniciar el proceso`() = runTest {
+    fun `un iniciar-proceso viejo en la cola no hace encolar otro`() = runTest {
         val mundo = Mundo(
             comandos = listOf(
                 GarantiasFixtures.comando(id = 1).copy(
@@ -106,19 +97,6 @@ class RecolectarGarantiaTest {
             mundo.cola.encolados.map { it.operacion }
         )
     }
-
-    @Test
-    fun `un folio ya en_proceso en el ultimo detalle conocido no encola iniciar-proceso`() =
-        runTest {
-            val mundo = Mundo()
-
-            mundo.recolectar.ejecutar(recoleccion().copy(estadoDelFolio = "en_proceso"))
-
-            assertEquals(
-                listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
-                mundo.cola.encolados.map { it.operacion }
-            )
-        }
 
     @Test
     fun `con un avance pendiente del mismo articulo no encola un segundo`() = runTest {
@@ -162,12 +140,13 @@ class RecolectarGarantiaTest {
         fotos = listOf(FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg"))
     )
 
-    private class Mundo(comandos: List<ComandoDeGarantia> = emptyList()) {
+    private class Mundo(
+        comandos: List<ComandoDeGarantia> = emptyList(),
+        estadoLocal: EstadoLocalDeFolio = EstadoLocalDeFolio.ABIERTO
+    ) {
         val cola = ColaFalsa(comandos.toMutableList())
         private val folios = FoliosFalsos(
-            mutableListOf(
-                GarantiasFixtures.folio(estadoLocal = EstadoLocalDeFolio.ABIERTO)
-            )
+            mutableListOf(GarantiasFixtures.folio(estadoLocal = estadoLocal))
         )
         val recolectar = RecolectarGarantia(
             folios = folios,
