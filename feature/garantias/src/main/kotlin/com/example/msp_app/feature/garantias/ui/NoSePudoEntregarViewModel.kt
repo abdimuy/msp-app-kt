@@ -44,7 +44,7 @@ data class NoSePudoEntregarUiState(
 
     /** Hace falta un motivo elegido del catálogo. */
     val sePuedeRegistrar: Boolean
-        get() = motivoElegido != null && !guardando
+        get() = motivoElegido != null && !guardando && !registrado
 }
 
 /**
@@ -110,10 +110,17 @@ class NoSePudoEntregarViewModel @Inject constructor(
         mutable.value = mutable.value.copy(nota = valor, fallo = null)
     }
 
+    /**
+     * Ya se encoló un "No se pudo entregar" desde esta pantalla. No vuelve a
+     * `false` (a diferencia de [NoSePudoEntregarUiState.registrado], que la ruta
+     * suelta al navegar): un toque tardío nunca encola un segundo registro.
+     */
+    private var yaRegistrado = false
+
     @Suppress("TooGenericExceptionCaught")
     fun registrar() {
         val actual = mutable.value
-        if (actual.guardando) return
+        if (actual.guardando || actual.registrado || yaRegistrado) return
         val motivo = actual.motivoElegido
         if (motivo == null) {
             mutable.value = actual.copy(fallo = FalloDeCaptura.SIN_MOTIVO)
@@ -135,8 +142,10 @@ class NoSePudoEntregarViewModel @Inject constructor(
                 return@launch
             }
             mutable.value = when (resultado) {
-                is ResultadoDeCaptura.Encolado ->
+                is ResultadoDeCaptura.Encolado -> {
+                    yaRegistrado = true
                     mutable.value.copy(guardando = false, registrado = true)
+                }
                 is ResultadoDeCaptura.Bloqueado ->
                     mutable.value.copy(guardando = false, fallo = resultado.fallo)
             }

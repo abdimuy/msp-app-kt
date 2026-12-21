@@ -214,6 +214,24 @@ class NoSePudoEntregarViewModelTest {
     }
 
     @Test
+    fun `un toque despues de registrar no encola un segundo registro`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        mundo.vm.elegirMotivo("no_habia_nadie")
+        mundo.vm.registrar()
+        advanceUntilIdle()
+        assertFalse(mundo.vm.state.value.sePuedeRegistrar)
+        mundo.vm.registrar()
+        mundo.vm.registradoNavegado()
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        assertEquals(1, mundo.cola.encolados.size)
+        assertEquals(1, mundo.encolado.veces)
+    }
+
+    @Test
     fun `cambiar motivo o nota limpia el fallo anterior`() = runTest(testDispatcher) {
         val mundo = viewModel(
             folios = listOf(folioListo().copy(estadoLocal = EstadoLocalDeFolio.RECHAZADO))
