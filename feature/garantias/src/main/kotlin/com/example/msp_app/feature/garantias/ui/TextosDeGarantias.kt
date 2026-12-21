@@ -107,6 +107,9 @@ internal object TextosDeGarantias {
     const val DETENIDOS: String = "Detenidos"
     const val ENVIO_DETENIDO: String = "Envío detenido"
     const val REINTENTAR: String = "Reintentar"
+    const val ENVIO_RECHAZADO: String = "Envío rechazado"
+    const val DESCARTAR: String = "Descartar"
+    const val ENTREGA_EN_COLA: String = "Entrega ya en cola"
     const val PASO_ABIERTO: String = "Abierto"
     const val PASO_RECOLECTADO: String = "Recolectado"
     const val PASO_EN_OFICINA: String = "En la oficina"
@@ -236,6 +239,7 @@ internal object TextosDeGarantias {
         FalloDeCaptura.SIN_FOTOS -> "Falta una foto"
         FalloDeCaptura.SIN_MOTIVO -> "Elige un motivo"
         FalloDeCaptura.NOTA_MUY_LARGA -> "Nota demasiado larga"
+        FalloDeCaptura.ENTREGA_YA_EN_COLA -> ENTREGA_EN_COLA
     }
 
     /** Por qué no se pudieron leer las ventas del cliente. */

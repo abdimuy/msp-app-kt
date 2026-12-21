@@ -1,5 +1,6 @@
 package com.example.msp_app.feature.garantias.application
 
+import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
@@ -58,8 +59,7 @@ class LeerMisFolios @Inject constructor(
                 folio = folio,
                 comandosPendientes = comandos.count { it.estado == EstadoDeComando.PENDIENTE },
                 fotosPendientes = fotosPorFolio[folio.id] ?: 0,
-                ultimoError = folio.ultimoError
-                    ?: comandos.firstOrNull { it.estado == EstadoDeComando.RECHAZADO }?.ultimoError,
+                ultimoError = ultimoErrorDe(folio, comandos),
                 folioLegible = remoto?.folio?.takeIf(String::isNotBlank),
                 estadoRemoto = remoto?.estado?.takeIf(String::isNotBlank),
                 comandosDetenidos = comandos.count { it.estado == EstadoDeComando.DETENIDO },
@@ -82,6 +82,18 @@ class LeerMisFolios @Inject constructor(
             .sortedByDescending { it.folio.abiertoEn }
         return ResultadoBandeja(folios = lista, sinSenal = sinSenal)
     }
+
+    /**
+     * El aviso de la fila: el rechazo que **todavía está** en la cola.
+     *
+     * El error del folio sólo cuenta mientras el folio siga `rechazado`; un
+     * `ULTIMO_ERROR` que quedó escrito en la fila de un folio que ya salió de
+     * ese estado no puede encender el aviso para siempre. Y como "Descartar"
+     * borra los rechazados, al descartarlos el aviso se apaga.
+     */
+    private fun ultimoErrorDe(folio: FolioSeguido, comandos: List<ComandoDeGarantia>): String? =
+        comandos.firstOrNull { it.estado == EstadoDeComando.RECHAZADO }?.ultimoError
+            ?: folio.ultimoError?.takeIf { folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO }
 
     private fun FolioRemoto.aFolioEnBandeja(): FolioEnBandeja = FolioEnBandeja(
         folio = FolioSeguido(

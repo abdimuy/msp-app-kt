@@ -31,8 +31,18 @@ data class FolioEnBandeja(
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
 
+    /**
+     * Un envío **de este teléfono** que no llegó: un comando detenido, un
+     * rechazo del servidor o el `abrir` rechazado. Sólo el teléfono sabe esto;
+     * es lo que alimenta el aviso de "envíos detenidos".
+     *
+     * [detenidoRemoto] (`seguimiento.detenido` del servidor) **no** entra: dice
+     * que el folio lleva días en su etapa, no que un envío haya fallado.
+     * Mezclarlos ponía en el aviso folios que no tenían nada que reintentar ni
+     * que descartar.
+     */
     val tieneProblema: Boolean
-        get() = comandosDetenidos > 0 || ultimoError != null || rechazado || detenidoRemoto
+        get() = comandosDetenidos > 0 || ultimoError != null || rechazado
 
     val rechazado: Boolean
         get() = folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO
@@ -52,10 +62,13 @@ data class ArticuloDelFolio(
 }
 
 /**
- * Un comando que quedó detrás de un rechazo y ya no puede viajar.
+ * Un comando que no llegó al servidor, con el motivo que se le muestra al
+ * cobrador.
  *
- * [motivo] es el texto corto que se guardó al detenerlo ("Apertura rechazada",
- * "Artículo rechazado"), no el `detail` largo del servidor.
+ * En [DetalleDelFolio.detenidos], [motivo] es el texto corto que se guardó al
+ * detenerlo ("Intentos agotados"). En [DetalleDelFolio.rechazados] es el
+ * `detail` del servidor para el comando rechazado, y el motivo de detención
+ * ("Apertura rechazada") para los que se quedaron detrás de él.
  */
 data class ComandoDetenido(
     val operacion: OperacionDeGarantia,
@@ -89,6 +102,10 @@ enum class EstadoDeLaLectura {
  * [detalle] viene del servidor y puede ser `null` cuando todavía no hay qué
  * leer (pendiente de envío, sin señal, rechazado). Los contadores de pendientes
  * siempre están: son la memoria del teléfono y no dependen de la red.
+ *
+ * [detenidos] son los que "Reintentar" devuelve a la cola; [rechazados] son los
+ * que el servidor rechazó (primero) y los que dependen de ellos, que sólo se
+ * pueden descartar. Las dos listas salen de `SalidaDeComandos` y no se cruzan.
  */
 data class DetalleDelFolio(
     val folio: FolioSeguido?,
@@ -100,7 +117,8 @@ data class DetalleDelFolio(
     val articulos: List<ArticuloDelFolio> = emptyList(),
     val eventos: List<EventoDeGarantia> = emptyList(),
     val detenidos: List<ComandoDetenido> = emptyList(),
-    val soloRemoto: Boolean = false
+    val soloRemoto: Boolean = false,
+    val rechazados: List<ComandoDetenido> = emptyList()
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0

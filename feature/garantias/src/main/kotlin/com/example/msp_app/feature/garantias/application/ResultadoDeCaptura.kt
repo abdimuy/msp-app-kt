@@ -82,7 +82,14 @@ enum class FalloDeCaptura {
     FIRMA_MUY_GRANDE,
 
     /** El PNG no se pudo escribir en `filesDir`. */
-    FIRMA_NO_GUARDADA
+    FIRMA_NO_GUARDADA,
+
+    /**
+     * El folio ya tiene una entrega en la cola que no salió (pendiente o
+     * detenida). Una segunda llevaría **otra** clave de idempotencia y el
+     * servidor no podría reconocerla como la misma entrega.
+     */
+    ENTREGA_YA_EN_COLA
 }
 
 /**

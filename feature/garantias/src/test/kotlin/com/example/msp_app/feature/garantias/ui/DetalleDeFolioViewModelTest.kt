@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.ui
 import androidx.lifecycle.SavedStateHandle
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
+import com.example.msp_app.feature.garantias.application.DescartarRechazados
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
@@ -17,6 +18,7 @@ import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGaranti
 import com.example.msp_app.feature.garantias.domain.model.ImagenDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.port.DescarteDeFolio
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -67,18 +69,20 @@ class DetalleDeFolioViewModelTest {
         statusDeFallo: Int? = null,
         fallaImagen: Throwable? = null,
         fallaAlLeer: Boolean = false,
-        catalogo: CatalogoDeGarantias = CatalogoDeGarantias.SIN_CATALOGO
+        catalogo: CatalogoDeGarantias = CatalogoDeGarantias.SIN_CATALOGO,
+        mundo: Mundo = Mundo()
     ): DetalleDeFolioViewModel {
         val folios = FoliosFalsos(foliosIniciales.toMutableList()).apply { falla = fallaAlLeer }
-        val cola = ColaFalsa(comandos.toMutableList())
+        mundo.comandos += comandos
+        val cola = ColaFalsa(mundo.comandos)
         val fotos = FotosFalsas(fotosIniciales.toMutableList())
-        val remotas = RemotasFalsas(
-            detalle = detalle,
-            imagenesPorId = imagenesPorId,
-            sinSenal = sinSenal,
-            statusDeFallo = statusDeFallo,
-            fallaImagen = fallaImagen
-        )
+        val remotas = mundo.remotas.apply {
+            this.detalle = detalle
+            this.imagenesPorId = imagenesPorId
+            this.sinSenal = sinSenal
+            this.statusDeFallo = statusDeFallo
+            this.fallaImagen = fallaImagen
+        }
         return DetalleDeFolioViewModel(
             leerDetalle = LeerDetalleDeFolio(
                 folios = folios,
@@ -88,14 +92,163 @@ class DetalleDeFolioViewModelTest {
             ),
             remotas = remotas,
             reintentarFolio = ReintentarFolio(
-                ReintentoFalso(),
+                mundo.reintento,
                 EncoladoFalso(),
                 FakeClock(GarantiasFixtures.AHORA)
             ),
+            descartarRechazados = DescartarRechazados(mundo.reintento, ArchivosFalsos()),
             catalogo = CatalogoFalso(catalogo = catalogo),
+            cambios = mundo.cambios,
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
             io = testDispatcher
         )
+    }
+
+    /**
+     * Lo que la prueba mueve después de construir el ViewModel: la cola (que
+     * el trabajador escribe), lo que Room emite y lo que el servidor contesta.
+     */
+    internal class Mundo(
+        val comandos: MutableList<ComandoDeGarantia> = mutableListOf(),
+        val cambios: CambiosFalsos = CambiosFalsos(),
+        val remotas: RemotasFalsas = RemotasFalsas(),
+        val reintento: ReintentoFalso = ReintentoFalso()
+    ) {
+        /** El trabajador cambia el estado del comando [id] y Room lo emite. */
+        fun elTrabajadorDeja(id: Long, estado: EstadoDeComando, error: String? = null) {
+            val indice = comandos.indexOfFirst { it.id == id }
+            comandos[indice] = comandos[indice].copy(estado = estado, ultimoError = error)
+            cambios.estados.value = comandos.associate { it.id to it.estado }
+        }
+    }
+
+    private fun folioAbierto() = GarantiasFixtures.folio(
+        folioId = "folio-servidor-1",
+        estadoLocal = EstadoLocalDeFolio.ABIERTO
+    )
+
+    @Test
+    fun `cuando el trabajador manda un comando del folio el detalle se relee solo`() =
+        runTest(testDispatcher) {
+            val mundo = Mundo(cambios = CambiosFalsos(mapOf(1L to EstadoDeComando.PENDIENTE)))
+            val vm = viewModel(
+                foliosIniciales = listOf(folioAbierto()),
+                comandos = listOf(GarantiasFixtures.comando(id = 1)),
+                detalle = GarantiasFixtures.detalle(eventos = emptyList()),
+                mundo = mundo
+            )
+            vm.cargar()
+            advanceUntilIdle()
+            assertEquals(1, checkNotNull(vm.state.value.detalle).comandosPendientes)
+
+            // El servidor ya tiene el evento y el trabajador marcó el comando enviado.
+            mundo.remotas.detalle = GarantiasFixtures.detalle(
+                eventos = listOf(GarantiasFixtures.evento(id = "evento-1"))
+            )
+            mundo.elTrabajadorDeja(1, EstadoDeComando.ENVIADO)
+            advanceUntilIdle()
+
+            val pintado = checkNotNull(vm.state.value.detalle)
+            assertEquals(0, pintado.comandosPendientes)
+            assertEquals(1, pintado.eventos.size)
+            assertFalse("el refresco no tapa la pantalla con Cargando", vm.state.value.cargando)
+        }
+
+    @Test
+    fun `cuando el servidor rechaza un comando aparece con su mensaje para descartarlo`() =
+        runTest(testDispatcher) {
+            val mundo = Mundo(cambios = CambiosFalsos(mapOf(1L to EstadoDeComando.PENDIENTE)))
+            val vm = viewModel(
+                foliosIniciales = listOf(folioAbierto()),
+                comandos = listOf(
+                    GarantiasFixtures.comando(id = 1, operacion = OperacionDeGarantia.ENTREGAR)
+                ),
+                detalle = GarantiasFixtures.detalle(),
+                mundo = mundo
+            )
+            vm.cargar()
+            advanceUntilIdle()
+
+            mundo.elTrabajadorDeja(
+                1,
+                EstadoDeComando.RECHAZADO,
+                "el folio todavía no está listo para entregar"
+            )
+            advanceUntilIdle()
+
+            val pintado = checkNotNull(vm.state.value.detalle)
+            assertEquals(
+                listOf(
+                    ComandoDetenido(
+                        OperacionDeGarantia.ENTREGAR,
+                        "el folio todavía no está listo para entregar"
+                    )
+                ),
+                pintado.rechazados
+            )
+            assertTrue("un rechazo no se ofrece para reintentar", pintado.detenidos.isEmpty())
+        }
+
+    @Test
+    fun `un comando nuevo en la cola no relee el detalle`() = runTest(testDispatcher) {
+        val mundo = Mundo(cambios = CambiosFalsos(mapOf(1L to EstadoDeComando.PENDIENTE)))
+        val vm = viewModel(
+            foliosIniciales = listOf(folioAbierto()),
+            comandos = listOf(GarantiasFixtures.comando(id = 1)),
+            detalle = GarantiasFixtures.detalle(),
+            mundo = mundo
+        )
+        vm.cargar()
+        advanceUntilIdle()
+
+        mundo.comandos += GarantiasFixtures.comando(id = 2)
+        mundo.cambios.estados.value = mapOf(
+            1L to EstadoDeComando.PENDIENTE,
+            2L to EstadoDeComando.PENDIENTE
+        )
+        advanceUntilIdle()
+
+        // Nada terminó: el contador sigue siendo el de la última lectura.
+        assertEquals(1, checkNotNull(vm.state.value.detalle).comandosPendientes)
+    }
+
+    @Test
+    fun `descartar pide el descarte del folio y lo vuelve a leer`() = runTest(testDispatcher) {
+        val bitacora = mutableListOf<String>()
+        val mundo = Mundo(reintento = ReintentoFalso(bitacora))
+        val vm =
+            viewModel(
+                foliosIniciales = listOf(folioAbierto()),
+                detalle = GarantiasFixtures.detalle(),
+                mundo = mundo
+            )
+
+        vm.descartar()
+        advanceUntilIdle()
+
+        assertEquals(listOf("descartar:folio-local-1"), bitacora)
+        assertFalse(vm.state.value.folioDescartado)
+        assertEquals(EstadoDeLaLectura.DISPONIBLE, checkNotNull(vm.state.value.detalle).estado)
+    }
+
+    @Test
+    fun `descartar el abrir rechazado cierra el detalle`() = runTest(testDispatcher) {
+        val mundo = Mundo(
+            reintento = ReintentoFalso(
+                descarte = DescarteDeFolio(3, emptyList(), folioEliminado = true)
+            )
+        )
+        val vm = viewModel(
+            foliosIniciales = listOf(
+                GarantiasFixtures.folio(estadoLocal = EstadoLocalDeFolio.RECHAZADO)
+            ),
+            mundo = mundo
+        )
+
+        vm.descartar()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.folioDescartado)
     }
 
     @Test

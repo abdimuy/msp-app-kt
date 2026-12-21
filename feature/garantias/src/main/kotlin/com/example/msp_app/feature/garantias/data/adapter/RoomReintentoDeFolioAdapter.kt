@@ -6,27 +6,30 @@ import com.example.msp_app.core.database.AppDatabase
 import com.example.msp_app.core.database.dao.garantiav2.GarantiaComandoDao
 import com.example.msp_app.core.database.dao.garantiav2.GarantiaFolioDao
 import com.example.msp_app.core.database.dao.garantiav2.GarantiaFotoDao
-import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
+import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.port.DescarteDeFolio
 import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import java.time.Instant
 import javax.inject.Inject
 
 /**
- * El reintento de un folio sobre Room, en **una sola transacción**.
+ * "Reintentar" y "Descartar" de un folio sobre Room, cada uno en **una sola
+ * transacción**.
  *
  * ## Por qué alcanza con volver a `pendiente`
  *
- * `ProcesadorDeLaCola` recorre cada folio por `ID`: el `abrir` sale antes que
- * el artículo y la recolección antes que sus fotos. Si el reenvío vuelve a
- * rechazarse, el procesador detiene otra vez lo que depende de él. Por eso
- * este adaptador no ordena ni decide nada: sólo devuelve las filas a la cola.
+ * `ProcesadorDeLaCola` recorre cada folio por `ID`: el artículo sale antes que
+ * la recolección y la recolección antes que sus fotos. Por eso este adaptador
+ * no ordena nada: sólo devuelve las filas a la cola.
  *
- * ## El folio rechazado
+ * ## Por qué un rechazado no se reactiva
  *
- * Sólo un `abrir` rechazado marca el folio `rechazado`. Si se reactiva, el
- * folio vuelve a `pendiente_envio` (o a `abierto` si ya tenía id del
- * servidor): de lo contrario la captura seguiría bloqueada con
- * `FOLIO_RECHAZADO` aunque el `abrir` esté otra vez en cola.
+ * Antes "Reintentar" devolvía a `pendiente` también los `rechazado`, y un 422
+ * se reenviaba con la misma clave y los mismos bytes para siempre. El rechazo
+ * de negocio es definitivo: se muestra con el mensaje del servidor y la única
+ * salida es [descartar]. Qué cae de cada lado lo decide [SalidaDeComandos].
  */
 class RoomReintentoDeFolioAdapter @Inject constructor(
     private val db: AppDatabase,
@@ -36,18 +39,32 @@ class RoomReintentoDeFolioAdapter @Inject constructor(
 ) : ReintentoDeFolioPort {
 
     override suspend fun reactivar(folioRef: String, ahora: Instant): Int = db.withTransaction {
+        val reintentables = SalidaDeComandos.reintentables(delFolio(folioRef))
+        if (reintentables.isEmpty()) return@withTransaction 0
         val texto = AppTime.toWireFormat(ahora)
-        val reactivados = comandos.reactivarDelFolio(folioRef, texto)
-        fotos.reactivarDelFolio(folioRef, texto)
-        val folio = folios.porId(folioRef)
-        if (folio != null && folio.ESTADO_LOCAL == EstadoLocalDeFolio.RECHAZADO.wireValue) {
-            val estado = if (folio.FOLIO_ID == null) {
-                EstadoLocalDeFolio.PENDIENTE_ENVIO
-            } else {
-                EstadoLocalDeFolio.ABIERTO
-            }
-            folios.marcarEstado(folioRef, estado.wireValue, null, texto)
-        }
+        val ids = reintentables.map { it.id }
+        val reactivados = comandos.reactivarDetenidos(ids, texto)
+        fotos.reactivarDeComandos(ids, reintentables.mapNotNull { it.eventoRef }, texto)
         reactivados
     }
+
+    override suspend fun descartar(folioRef: String): DescarteDeFolio = db.withTransaction {
+        val descartables = SalidaDeComandos.descartables(delFolio(folioRef))
+        if (descartables.isEmpty()) return@withTransaction DescarteDeFolio(0, emptyList(), false)
+        val ids = descartables.map { it.id }
+        val fotosDescartadas = fotos.deComandos(ids, descartables.mapNotNull { it.eventoRef })
+        fotosDescartadas.forEach { fotos.eliminar(it.CLAVE) }
+        val borrados = comandos.eliminarSinSalida(ids)
+        val folioEliminado = descartables.any { it.operacion == OperacionDeGarantia.ABRIR_FOLIO } &&
+            comandos.cuantosDelFolio(folioRef) == 0
+        if (folioEliminado) folios.eliminar(folioRef)
+        DescarteDeFolio(
+            comandos = borrados,
+            rutasDeFotos = fotosDescartadas.map { it.RUTA_ARCHIVO },
+            folioEliminado = folioEliminado
+        )
+    }
+
+    private suspend fun delFolio(folioRef: String): List<ComandoDeGarantia> =
+        comandos.delFolio(folioRef).map { it.aComando() }
 }

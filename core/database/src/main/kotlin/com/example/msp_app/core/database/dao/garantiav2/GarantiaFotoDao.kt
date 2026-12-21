@@ -86,22 +86,37 @@ interface GarantiaFotoDao {
     ): Int
 
     /**
-     * Las fotos rechazadas del folio vuelven a `pendiente` junto con sus
-     * comandos: las del propio folio y las que cuelgan de un comando o de un
-     * evento del folio (una foto de recolección puede no llevar `FOLIO_REF`).
-     * Sin esto, un comando reactivado subiría sin sus fotos.
+     * Las fotos rechazadas que cuelgan de los comandos [comandoIds] (por su
+     * `COMANDO_ID`) o de sus eventos [eventoRefs] vuelven a `pendiente` junto
+     * con ellos. Una foto de recolección puede no llevar `FOLIO_REF`, por eso
+     * se busca por comando y por evento y no por folio. Sin esto, un comando
+     * reactivado subiría sin sus fotos.
+     *
+     * Sólo los comandos que "Reintentar" devuelve a la cola: las fotos de un
+     * comando rechazado por el servidor se quedan rechazadas, porque sin su
+     * evento nunca podrían subir y mantendrían vivo al trabajador.
      */
     @Query(
         "UPDATE garantia_fotos_pendientes " +
             "SET ESTADO = 'pendiente', ULTIMO_ERROR = NULL, ACTUALIZADO_EN = :ahora " +
             "WHERE ESTADO = 'rechazada' AND (" +
-            "FOLIO_REF = :folioRef " +
-            "OR COMANDO_ID IN (SELECT ID FROM garantia_comandos_pendientes " +
-            "WHERE FOLIO_REF = :folioRef) " +
-            "OR EVENTO_REF IN (SELECT EVENTO_REF FROM garantia_comandos_pendientes " +
-            "WHERE FOLIO_REF = :folioRef AND EVENTO_REF IS NOT NULL))"
+            "COMANDO_ID IN (:comandoIds) OR EVENTO_REF IN (:eventoRefs))"
     )
-    suspend fun reactivarDelFolio(folioRef: String, ahora: String): Int
+    suspend fun reactivarDeComandos(
+        comandoIds: List<Long>,
+        eventoRefs: List<String>,
+        ahora: String
+    ): Int
+
+    /** Las fotos que cuelgan de [comandoIds] o de sus [eventoRefs]: lo que "Descartar" se lleva. */
+    @Query(
+        "SELECT * FROM garantia_fotos_pendientes " +
+            "WHERE COMANDO_ID IN (:comandoIds) OR EVENTO_REF IN (:eventoRefs)"
+    )
+    suspend fun deComandos(
+        comandoIds: List<Long>,
+        eventoRefs: List<String>
+    ): List<GarantiaFotoPendienteEntity>
 
     /** Las rutas que alguna fila todavía referencia; el barrido no las toca. */
     @Query("SELECT RUTA_ARCHIVO FROM garantia_fotos_pendientes")

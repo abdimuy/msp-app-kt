@@ -30,10 +30,12 @@ import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.AperturasDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CamaraDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.CambiosDeLaColaPort
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.ClientesDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
 import com.example.msp_app.feature.garantias.domain.port.CuerposDeComandoPort
+import com.example.msp_app.feature.garantias.domain.port.DescarteDeFolio
 import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.FirmaDeConformidadPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
@@ -44,6 +46,8 @@ import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Los dobles de los puertos de la captura para las pruebas de ViewModel (prueba
@@ -318,7 +322,8 @@ internal class EncoladoFalso : EncoladoDeGarantiasPort {
 
 /** El reintento del folio: registra qué folio se pidió y en qué orden. */
 internal class ReintentoFalso(
-    private val bitacora: MutableList<String> = mutableListOf()
+    private val bitacora: MutableList<String> = mutableListOf(),
+    private val descarte: DescarteDeFolio = DescarteDeFolio(1, emptyList(), false)
 ) : ReintentoDeFolioPort {
 
     val pedidos: List<String> get() = bitacora
@@ -326,6 +331,28 @@ internal class ReintentoFalso(
     override suspend fun reactivar(folioRef: String, ahora: Instant): Int {
         bitacora += "reactivar:$folioRef"
         return 1
+    }
+
+    override suspend fun descartar(folioRef: String): DescarteDeFolio {
+        bitacora += "descartar:$folioRef"
+        return descarte
+    }
+}
+
+/**
+ * Los comandos del folio observados, como los emitiría Room: la prueba mueve
+ * [estados] a mano para simular que el trabajador mandó o rechazó un comando.
+ */
+internal class CambiosFalsos(
+    iniciales: Map<Long, EstadoDeComando> = emptyMap()
+) : CambiosDeLaColaPort {
+
+    val estados = MutableStateFlow(iniciales)
+    val observados = mutableListOf<String>()
+
+    override fun delFolio(folioRef: String): Flow<Map<Long, EstadoDeComando>> {
+        observados += folioRef
+        return estados
     }
 }
 
@@ -442,17 +469,19 @@ internal object GarantiasFixtures {
         ultimoError = ultimoError
     )
 
+    @Suppress("LongParameterList") // cada columna de la cola es un eje que la prueba varía.
     fun comando(
         id: Long,
         folioRef: String = "folio-local-1",
         estado: EstadoDeComando = EstadoDeComando.PENDIENTE,
         articuloRef: String? = null,
         articuloId: String? = null,
-        ultimoError: String? = null
+        ultimoError: String? = null,
+        operacion: OperacionDeGarantia = OperacionDeGarantia.AVANZAR_ARTICULO
     ): ComandoDeGarantia = ComandoDeGarantia(
         id = id,
         clave = "clave-$id",
-        operacion = OperacionDeGarantia.AVANZAR_ARTICULO,
+        operacion = operacion,
         metodo = "POST",
         ruta = RutasDeGarantia.AVANZAR_ARTICULO,
         cuerpo = """{"etapa":"recolectado"}""",

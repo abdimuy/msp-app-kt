@@ -262,11 +262,17 @@ private fun RutaDeDetalleDeFolio(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.cargar() }
+    // Descartar un `abrir` rechazado borra el folio del teléfono: no queda
+    // nada que pintar y se vuelve a la bandeja.
+    if (state.folioDescartado) {
+        LaunchedEffect(Unit) { onAtras() }
+    }
     DetalleDeFolioContenido(
         state = state,
         onRecolectar = { articuloRef -> onRecolectar(viewModel.folioRef, articuloRef) },
         onEntregar = { onEntregar(viewModel.folioRef) },
         onReintentar = viewModel::reintentar,
+        onDescartar = viewModel::descartar,
         onRecargar = viewModel::cargar,
         onAtras = onAtras
     )

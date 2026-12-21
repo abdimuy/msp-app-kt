@@ -1,6 +1,7 @@
 package com.example.msp_app.feature.garantias.application
 
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
@@ -47,9 +48,11 @@ class LeerDetalleDeFolio @Inject constructor(
         val comandos = cola.delFolio(folio.id)
         val pendientes = comandos.count { it.estado == EstadoDeComando.PENDIENTE }
         val fotosPendientes = fotos.pendientes().count { it.folioRef == folio.id }
-        val detenidos = comandos
-            .filter { it.estado == EstadoDeComando.DETENIDO }
+        val detenidos = SalidaDeComandos.reintentables(comandos)
             .map { ComandoDetenido(it.operacion, it.ultimoError ?: MOTIVO_DETENIDO) }
+        val rechazados = SalidaDeComandos.descartables(comandos)
+            .sortedBy { if (it.estado == EstadoDeComando.RECHAZADO) 0 else 1 }
+            .map { ComandoDetenido(it.operacion, it.ultimoError ?: MOTIVO_RECHAZADO) }
 
         if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) {
             return DetalleDelFolio(
@@ -58,7 +61,8 @@ class LeerDetalleDeFolio @Inject constructor(
                 comandosPendientes = pendientes,
                 fotosPendientes = fotosPendientes,
                 motivo = motivoDelRechazo(folio, comandos),
-                detenidos = detenidos
+                detenidos = detenidos,
+                rechazados = rechazados
             )
         }
 
@@ -67,7 +71,8 @@ class LeerDetalleDeFolio @Inject constructor(
             estado = EstadoDeLaLectura.PENDIENTE_ENVIO,
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
-            detenidos = detenidos
+            detenidos = detenidos,
+            rechazados = rechazados
         )
 
         return leerDelServidor(
@@ -76,7 +81,7 @@ class LeerDetalleDeFolio @Inject constructor(
             comandos = comandos,
             pendientes = pendientes,
             fotosPendientes = fotosPendientes,
-            detenidos = detenidos
+            sinSalida = detenidos to rechazados
         )
     }
 
@@ -87,47 +92,41 @@ class LeerDetalleDeFolio @Inject constructor(
         comandos: List<ComandoDeGarantia>,
         pendientes: Int,
         fotosPendientes: Int,
-        detenidos: List<ComandoDetenido>
-    ): DetalleDelFolio = try {
-        val detalle = remotas.detalle(folioId)
-        DetalleDelFolio(
-            folio = folio,
-            estado = EstadoDeLaLectura.DISPONIBLE,
-            comandosPendientes = pendientes,
-            fotosPendientes = fotosPendientes,
-            detalle = detalle,
-            articulos = detalle.articulos.map { articulo ->
-                ArticuloDelFolio(
-                    remoto = articulo,
-                    articuloRef = comandos.firstOrNull { it.articuloId == articulo.id }
-                        ?.articuloRef
-                )
-            },
-            eventos = detalle.eventos,
-            detenidos = detenidos
-        )
-    } catch (fallo: FalloDelServidor) {
-        DetalleDelFolio(
-            folio = folio,
-            estado = if (fallo.sinPermiso) {
-                EstadoDeLaLectura.SIN_PERMISO
-            } else {
-                EstadoDeLaLectura.SIN_SENAL
-            },
-            comandosPendientes = pendientes,
-            fotosPendientes = fotosPendientes,
-            motivo = if (fallo.sinPermiso) null else folio.ultimoError,
-            detenidos = detenidos
-        )
-    } catch (_: Exception) {
-        DetalleDelFolio(
+        sinSalida: Pair<List<ComandoDetenido>, List<ComandoDetenido>>
+    ): DetalleDelFolio {
+        val local = DetalleDelFolio(
             folio = folio,
             estado = EstadoDeLaLectura.SIN_SENAL,
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
             motivo = folio.ultimoError,
-            detenidos = detenidos
+            detenidos = sinSalida.first,
+            rechazados = sinSalida.second
         )
+        return try {
+            val detalle = remotas.detalle(folioId)
+            local.copy(
+                estado = EstadoDeLaLectura.DISPONIBLE,
+                motivo = null,
+                detalle = detalle,
+                articulos = detalle.articulos.map { articulo ->
+                    ArticuloDelFolio(
+                        remoto = articulo,
+                        articuloRef = comandos.firstOrNull { it.articuloId == articulo.id }
+                            ?.articuloRef
+                    )
+                },
+                eventos = detalle.eventos
+            )
+        } catch (fallo: FalloDelServidor) {
+            if (fallo.sinPermiso) {
+                local.copy(estado = EstadoDeLaLectura.SIN_PERMISO, motivo = null)
+            } else {
+                local
+            }
+        } catch (_: Exception) {
+            local
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -167,5 +166,6 @@ class LeerDetalleDeFolio @Inject constructor(
 
     private companion object {
         const val MOTIVO_DETENIDO = "Detenido"
+        const val MOTIVO_RECHAZADO = "Rechazado"
     }
 }

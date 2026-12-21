@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import com.example.msp_app.core.database.entities.garantiav2.GarantiaComandoPendienteEntity
+import kotlinx.coroutines.flow.Flow
 
 /**
  * La cola de comandos de garantías (`garantia_comandos_pendientes`).
@@ -13,7 +14,8 @@ import com.example.msp_app.core.database.entities.garantiav2.GarantiaComandoPend
  * No hay ningún `UPDATE` que toque `CLAVE`, `CUERPO`, `CONTENT_TYPE`,
  * `DEVICE_CREATED_AT` ni `RUTA`. Es la garantía de D3: un comando encolado no
  * se edita. Las únicas escrituras son de estado y de resolución de ids
- * (`FOLIO_ID`, `ARTICULO_ID`, `EVENTO_ID`), que el servidor devuelve después.
+ * (`FOLIO_ID`, `ARTICULO_ID`, `EVENTO_ID`), que el servidor devuelve después,
+ * y el borrado de lo que el servidor rechazó cuando el cobrador lo descarta.
  *
  * ## Por qué el orden es por [GarantiaComandoPendienteEntity.ID]
  *
@@ -78,17 +80,47 @@ interface GarantiaComandoDao {
     suspend fun anotarIntento(id: Long, error: String, ahora: String)
 
     /**
-     * "Reintentar" del detalle: los comandos `detenido` o `rechazado` del folio
-     * vuelven a `pendiente` y se limpia su error. Sólo toca estado (D3): la
-     * clave, el cuerpo y la ruta siguen congelados, así que el reenvío es el
-     * mismo comando para el servidor. El orden lo sigue dando el `ID`.
+     * Los comandos de un folio, observados: Room vuelve a emitir cada vez que
+     * la tabla cambia. El detalle lo usa para releer el folio cuando un
+     * comando suyo sale de `pendiente` (enviado, rechazado, detenido o
+     * descartado), en vez de quedarse con lo que leyó al abrir.
+     */
+    @Query(
+        "SELECT * FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef ORDER BY ID ASC"
+    )
+    fun observarDelFolio(folioRef: String): Flow<List<GarantiaComandoPendienteEntity>>
+
+    /**
+     * "Reintentar" del detalle: los comandos [ids] —detenidos que no dependen
+     * de un rechazo— vuelven a `pendiente` y se limpia su error. Sólo toca
+     * estado (D3): la clave, el cuerpo y la ruta siguen congelados, así que el
+     * reenvío es el mismo comando para el servidor. El orden lo sigue dando el
+     * `ID`. El `AND ESTADO = 'detenido'` es la red: un `rechazado` nunca vuelve
+     * a la cola por esta puerta, aunque alguien pase su id.
      */
     @Query(
         "UPDATE garantia_comandos_pendientes " +
             "SET ESTADO = 'pendiente', ULTIMO_ERROR = NULL, ACTUALIZADO_EN = :ahora " +
-            "WHERE FOLIO_REF = :folioRef AND ESTADO IN ('detenido', 'rechazado')"
+            "WHERE ID IN (:ids) AND ESTADO = 'detenido'"
     )
-    suspend fun reactivarDelFolio(folioRef: String, ahora: String): Int
+    suspend fun reactivarDetenidos(ids: List<Long>, ahora: String): Int
+
+    /**
+     * "Descartar" del detalle: borra los comandos [ids] —rechazados y los
+     * detenidos que dependen de ellos—. Es la única forma en que una fila sale
+     * de la cola sin haberse enviado, y sólo la pide el cobrador. Nunca borra
+     * un `pendiente` ni un `enviado`.
+     */
+    @Query(
+        "DELETE FROM garantia_comandos_pendientes " +
+            "WHERE ID IN (:ids) AND ESTADO IN ('rechazado', 'detenido')"
+    )
+    suspend fun eliminarSinSalida(ids: List<Long>): Int
+
+    /** Cuántos comandos le quedan a un folio, de cualquier estado. */
+    @Query("SELECT COUNT(*) FROM garantia_comandos_pendientes WHERE FOLIO_REF = :folioRef")
+    suspend fun cuantosDelFolio(folioRef: String): Int
 
     /**
      * Propaga el `id` del servidor a todos los comandos que esperaban el folio

@@ -9,10 +9,10 @@ import javax.inject.Inject
 /**
  * "Reintentar" del detalle del folio.
  *
- * Antes sólo se despertaba al trabajador, y un comando `detenido` o
- * `rechazado` nunca volvía a salir. Ahora se devuelven a la cola los del folio
- * (con sus fotos) y **después** se despierta al trabajador, para que la
- * pasada ya los vea.
+ * Devuelve a la cola los comandos `detenido` del folio que no dependen de un
+ * rechazo (con sus fotos) y **después** despierta al trabajador, para que la
+ * pasada ya los vea. Un `rechazado` no vuelve: su salida es
+ * [DescartarRechazados].
  */
 class ReintentarFolio @Inject constructor(
     private val reintento: ReintentoDeFolioPort,

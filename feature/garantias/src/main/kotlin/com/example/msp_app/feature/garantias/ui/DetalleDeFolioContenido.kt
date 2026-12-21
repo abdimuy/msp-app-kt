@@ -64,7 +64,8 @@ fun DetalleDeFolioContenido(
     onRecargar: () -> Unit,
     onAtras: () -> Unit,
     modifier: Modifier = Modifier,
-    onReintentar: () -> Unit = onRecargar
+    onReintentar: () -> Unit = onRecargar,
+    onDescartar: () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
@@ -86,7 +87,8 @@ fun DetalleDeFolioContenido(
                 state = state,
                 onRecolectar = onRecolectar,
                 onEntregar = onEntregar,
-                onReintentar = onReintentar
+                onReintentar = onReintentar,
+                onDescartar = onDescartar
             )
         }
     }
@@ -98,7 +100,8 @@ private fun ColumnScope.CuerpoDelDetalle(
     state: DetalleDeFolioUiState,
     onRecolectar: (String) -> Unit,
     onEntregar: () -> Unit,
-    onReintentar: () -> Unit
+    onReintentar: () -> Unit,
+    onDescartar: () -> Unit
 ) {
     val detalle = state.detalle ?: return
     Column(
@@ -108,16 +111,27 @@ private fun ColumnScope.CuerpoDelDetalle(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
     ) {
+        // Un rechazo del servidor no se reintenta: se muestra su mensaje y la
+        // única salida es descartarlo. Lo detenido sin rechazo sí se reintenta.
+        if (detalle.rechazados.isNotEmpty() && !state.soloLectura) {
+            AvisoDetenidoConAccion(
+                titulo = TextosDeGarantias.ENVIO_RECHAZADO,
+                subtitulo = detalle.rechazados.first().motivo,
+                accion = TextosDeGarantias.DESCARTAR,
+                onAccion = onDescartar
+            )
+        }
         if (detalle.detenidos.isNotEmpty()) {
-            AvisoDetenidoConReintento(
+            AvisoDetenidoConAccion(
                 titulo = TextosDeGarantias.ENVIO_DETENIDO,
                 subtitulo = detalle.detenidos.first().motivo,
-                onReintentar = onReintentar
+                accion = TextosDeGarantias.REINTENTAR,
+                onAccion = onReintentar
             )
         }
         CabeceraDelFolio(state = state)
         detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
-        Detenidos(detenidos = detalle.detenidos)
+        Detenidos(detenidos = detalle.rechazados + detalle.detenidos)
         Articulos(
             articulos = detalle.articulos,
             onRecolectar = onRecolectar,
@@ -139,7 +153,12 @@ private fun ColumnScope.CuerpoDelDetalle(
 }
 
 @Composable
-private fun AvisoDetenidoConReintento(titulo: String, subtitulo: String, onReintentar: () -> Unit) {
+private fun AvisoDetenidoConAccion(
+    titulo: String,
+    subtitulo: String,
+    accion: String,
+    onAccion: () -> Unit
+) {
     val colors = MspTheme.colors
     Row(
         modifier = Modifier
@@ -169,12 +188,12 @@ private fun AvisoDetenidoConReintento(titulo: String, subtitulo: String, onReint
             modifier = Modifier
                 .heightIn(min = 50.dp)
                 .clip(MspTheme.shapes.chip)
-                .clickable(onClick = onReintentar)
+                .clickable(onClick = onAccion)
                 .padding(horizontal = MspTheme.spacing.sm),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = TextosDeGarantias.REINTENTAR,
+                text = accion,
                 style = MspTheme.type.buttonSmall,
                 color = colors.statusPending
             )
@@ -266,7 +285,7 @@ private fun BarraDeCincoPasos(pasoActual: Int) {
     }
 }
 
-/** Los comandos que quedaron sin enviar detrás de un rechazo. */
+/** Los comandos que no llegaron: los rechazados primero, después los detenidos. */
 @Composable
 private fun Detenidos(detenidos: List<ComandoDetenido>) {
     if (detenidos.isEmpty()) return
