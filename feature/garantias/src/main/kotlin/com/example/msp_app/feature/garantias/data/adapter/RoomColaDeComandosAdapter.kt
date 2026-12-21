@@ -16,6 +16,8 @@ import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
  * La cola de comandos sobre Room.
@@ -54,6 +56,9 @@ class RoomColaDeComandosAdapter @Inject constructor(
 
     override suspend fun delFolio(folioRef: String): List<ComandoDeGarantia> =
         comandoDao.delFolio(folioRef).map { it.aComando() }
+
+    override fun observarDelFolio(folioRef: String): Flow<List<ComandoDeGarantia>> =
+        comandoDao.observarDelFolio(folioRef).map { lista -> lista.map { it.aComando() } }
 
     override suspend fun porClave(clave: String): ComandoDeGarantia? =
         comandoDao.porClave(clave)?.aComando()

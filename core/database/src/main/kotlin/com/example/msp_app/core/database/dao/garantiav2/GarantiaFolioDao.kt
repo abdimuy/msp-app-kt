@@ -64,4 +64,8 @@ interface GarantiaFolioDao {
 
     @Query("SELECT COUNT(*) FROM garantia_folios_seguidos WHERE ESTADO_LOCAL = 'pendiente_envio'")
     suspend fun pendientesDeEnvio(): Int
+
+    /** Elimina un folio local que nunca existió en el servidor (abrir rechazado descartado). */
+    @Query("DELETE FROM garantia_folios_seguidos WHERE ID = :id")
+    suspend fun eliminar(id: String)
 }

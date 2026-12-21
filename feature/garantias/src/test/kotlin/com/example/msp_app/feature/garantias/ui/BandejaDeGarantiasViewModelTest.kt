@@ -284,4 +284,86 @@ class BandejaDeGarantiasViewModelTest {
             assertEquals("por_entregar", resultado.grupoApp)
             assertEquals("Recámara Bali", resultado.articuloPrincipal)
         }
+
+    @Test
+    fun `folio local cuyo remoto esta terminado se excluye de la bandeja`() =
+        runTest(testDispatcher) {
+            val local = GarantiasFixtures.folio(
+                id = "local-terminado",
+                folioId = "f-cerrado",
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            val remotoTerminado = FolioRemoto(
+                id = "f-cerrado",
+                folio = "GA-3",
+                origen = OrigenDeFolio.CLIENTE,
+                estado = "cerrado",
+                abiertoPor = "cobrador",
+                creadoEn = GarantiasFixtures.AHORA,
+                actualizadoEn = GarantiasFixtures.AHORA,
+                seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
+                    grupoApp = com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta(
+                        "terminado",
+                        "Entregados y cerrados"
+                    )
+                )
+            )
+            val vm = viewModel(
+                foliosIniciales = listOf(local),
+                remotos = listOf(remotoTerminado)
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.folios.isEmpty())
+        }
+
+    @Test
+    fun `seguimiento detenido del servidor no marca el folio con problema`() =
+        runTest(testDispatcher) {
+            val local = GarantiasFixtures.folio(
+                id = "local-1",
+                folioId = "f-detenido-oficina",
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            val remoto = FolioRemoto(
+                id = "f-detenido-oficina",
+                folio = "GA-4",
+                origen = OrigenDeFolio.CLIENTE,
+                estado = "en_proceso",
+                abiertoPor = "cobrador",
+                creadoEn = GarantiasFixtures.AHORA,
+                actualizadoEn = GarantiasFixtures.AHORA,
+                seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
+                    detenido = true,
+                    grupoApp = com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta(
+                        "en_oficina",
+                        "En la oficina"
+                    )
+                )
+            )
+            val soloRemoto = FolioRemoto(
+                id = "f-solo-remoto",
+                folio = "GA-5",
+                origen = OrigenDeFolio.PISO,
+                estado = "en_proceso",
+                abiertoPor = "cobrador",
+                creadoEn = GarantiasFixtures.AHORA,
+                actualizadoEn = GarantiasFixtures.AHORA,
+                seguimiento = com.example.msp_app.feature.garantias.domain.model.SeguimientoDeGarantia(
+                    detenido = true
+                )
+            )
+            val vm = viewModel(
+                foliosIniciales = listOf(local),
+                remotos = listOf(remoto, soloRemoto)
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            assertEquals(2, vm.state.value.folios.size)
+            assertTrue(vm.state.value.folios.none { it.tieneProblema })
+        }
 }

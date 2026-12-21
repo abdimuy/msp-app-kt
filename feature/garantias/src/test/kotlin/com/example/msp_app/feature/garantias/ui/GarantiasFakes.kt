@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.ui
 
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponibleDeArticulo
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
@@ -44,6 +45,9 @@ import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * Los dobles de los puertos de la captura para las pruebas de ViewModel (prueba
@@ -136,11 +140,18 @@ internal class ColaFalsa(
     private val fotosPort: FotosFalsas? = null
 ) : ColaDeComandosPort {
 
+    private val flujo = MutableStateFlow(comandos.toList())
     val encolados = mutableListOf<ComandoNuevo>()
     val fotosEncoladas = mutableListOf<FotoNueva>()
 
     /** Una base que no abre al escribir: el caso de uso revienta y la pantalla lo anota. */
     var fallaAlEncolar = false
+
+    fun actualizar(nuevos: List<ComandoDeGarantia>) {
+        comandos.clear()
+        comandos.addAll(nuevos)
+        flujo.value = comandos.toList()
+    }
 
     override suspend fun encolar(comando: ComandoNuevo, fotos: List<FotoNueva>): Long {
         check(!fallaAlEncolar) { "la base no abre" }
@@ -156,6 +167,9 @@ internal class ColaFalsa(
 
     override suspend fun delFolio(folioRef: String): List<ComandoDeGarantia> =
         comandos.filter { it.folioRef == folioRef }.sortedBy { it.id }
+
+    override fun observarDelFolio(folioRef: String): Flow<List<ComandoDeGarantia>> =
+        flujo.map { lista -> lista.filter { it.folioRef == folioRef }.sortedBy { it.id } }
 
     override suspend fun porClave(clave: String): ComandoDeGarantia? =
         comandos.firstOrNull { it.clave == clave }
@@ -318,13 +332,20 @@ internal class EncoladoFalso : EncoladoDeGarantiasPort {
 
 /** El reintento del folio: registra qué folio se pidió y en qué orden. */
 internal class ReintentoFalso(
-    private val bitacora: MutableList<String> = mutableListOf()
+    private val bitacora: MutableList<String> = mutableListOf(),
+    private val onDescartar: (String) -> Unit = {}
 ) : ReintentoDeFolioPort {
 
     val pedidos: List<String> get() = bitacora
 
     override suspend fun reactivar(folioRef: String, ahora: Instant): Int {
         bitacora += "reactivar:$folioRef"
+        return 1
+    }
+
+    override suspend fun descartarRechazados(folioRef: String, ahora: Instant): Int {
+        bitacora += "descartar:$folioRef"
+        onDescartar(folioRef)
         return 1
     }
 }
@@ -442,9 +463,11 @@ internal object GarantiasFixtures {
         ultimoError = ultimoError
     )
 
+    @Suppress("LongParameterList") // fixture de prueba con todos los ejes del comando.
     fun comando(
         id: Long,
         folioRef: String = "folio-local-1",
+        operacion: OperacionDeGarantia = OperacionDeGarantia.AVANZAR_ARTICULO,
         estado: EstadoDeComando = EstadoDeComando.PENDIENTE,
         articuloRef: String? = null,
         articuloId: String? = null,
@@ -452,7 +475,7 @@ internal object GarantiasFixtures {
     ): ComandoDeGarantia = ComandoDeGarantia(
         id = id,
         clave = "clave-$id",
-        operacion = OperacionDeGarantia.AVANZAR_ARTICULO,
+        operacion = operacion,
         metodo = "POST",
         ruta = RutasDeGarantia.AVANZAR_ARTICULO,
         cuerpo = """{"etapa":"recolectado"}""",
@@ -505,7 +528,8 @@ internal object GarantiasFixtures {
 
     fun articulo(
         id: String = "articulo-servidor-1",
-        etapa: String = "registrado"
+        etapa: String = "registrado",
+        accionesDisponibles: List<AccionDisponibleDeArticulo> = emptyList()
     ): ArticuloDeGarantia = ArticuloDeGarantia(
         id = id,
         rol = "original",
@@ -514,7 +538,8 @@ internal object GarantiasFixtures {
         etapa = etapa,
         ubicacion = "taller",
         creadoEn = AHORA,
-        actualizadoEn = AHORA
+        actualizadoEn = AHORA,
+        accionesDisponibles = accionesDisponibles
     )
 
     fun evento(

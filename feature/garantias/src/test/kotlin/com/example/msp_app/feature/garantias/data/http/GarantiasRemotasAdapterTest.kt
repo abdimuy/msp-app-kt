@@ -204,6 +204,66 @@ class GarantiasRemotasAdapterTest {
     }
 
     @Test
+    fun `listar sigue next_cursor hasta agotar paginas`() = runTest {
+        val api = ApiFalsa().apply {
+            paginas = listOf(
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-1", folio = "GA-1", estado = "cerrado")),
+                    nextCursor = "cur-2",
+                    hasMore = true
+                ),
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-2", folio = "GA-2", estado = "abierto")),
+                    nextCursor = "cur-3",
+                    hasMore = true
+                ),
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-3", folio = "GA-3", estado = "abierto")),
+                    nextCursor = null,
+                    hasMore = false
+                )
+            )
+        }
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listar()
+
+        assertEquals(listOf("f-1", "f-2", "f-3"), folios.map { it.id })
+        assertEquals(
+            listOf(
+                "${RutasDeGarantia.LISTAR}?mios=true",
+                "${RutasDeGarantia.LISTAR}?mios=true&cursor=cur-2",
+                "${RutasDeGarantia.LISTAR}?mios=true&cursor=cur-3"
+            ),
+            api.rutasListadas
+        )
+    }
+
+    @Test
+    fun `listar se detiene si el servidor repite el mismo cursor`() = runTest {
+        val api = ApiFalsa().apply {
+            paginas = listOf(
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-1")),
+                    nextCursor = "cur-repetido",
+                    hasMore = true
+                ),
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-2")),
+                    nextCursor = "cur-repetido",
+                    hasMore = true
+                )
+            )
+        }
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listar()
+
+        assertEquals(listOf("f-1", "f-2"), folios.map { it.id })
+        assertEquals(2, api.rutasListadas.size)
+    }
+
+    @Test
     fun `descargar imagen resuelve la ruta y devuelve los bytes`() = runTest {
         val bytes = byteArrayOf(10, 20, 30, 40)
         val api = ApiFalsa(
@@ -304,10 +364,13 @@ class GarantiasRemotasAdapterTest {
         private val statusDeErrorDelDetalle: Int? = null
     ) : V2GarantiasApi {
 
+        var paginas: List<ListaDeGarantiasDto> = emptyList()
         var llamadas: Int = 0
         var ultimaClave: String? = null
         var ultimaRuta: String? = null
         var ultimoCuerpo: RequestBody? = null
+        val rutasListadas: MutableList<String> = mutableListOf()
+        private var indicePagina: Int = 0
 
         override suspend fun enviar(
             clave: String,
@@ -324,6 +387,7 @@ class GarantiasRemotasAdapterTest {
 
         override suspend fun listar(ruta: String): ListaDeGarantiasDto {
             ultimaRuta = ruta
+            rutasListadas.add(ruta)
             if (fallar) throw IOException("sin señal")
             statusDeErrorDelDetalle?.let { status ->
                 throw HttpException(
@@ -332,6 +396,9 @@ class GarantiasRemotasAdapterTest {
                         "".toResponseBody("application/json".toMediaType())
                     )
                 )
+            }
+            if (paginas.isNotEmpty()) {
+                return paginas.getOrElse(indicePagina++) { ListaDeGarantiasDto() }
             }
             return listaDto
         }

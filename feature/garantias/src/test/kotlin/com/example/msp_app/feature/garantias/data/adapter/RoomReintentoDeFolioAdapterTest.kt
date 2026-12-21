@@ -3,29 +3,16 @@ package com.example.msp_app.feature.garantias.data.adapter
 import com.example.msp_app.core.testing.RoomTestBase
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.data.http.CuerpoDeGarantia
-import com.example.msp_app.feature.garantias.data.queue.CuerposDeLaCola
-import com.example.msp_app.feature.garantias.data.queue.ProcesadorDeLaCola
-import com.example.msp_app.feature.garantias.data.queue.ResolutorDeReferencias
-import com.example.msp_app.feature.garantias.data.queue.SubidorDeFotos
-import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
-import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
-import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeFoto
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
-import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
-import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
-import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
-import com.example.msp_app.feature.garantias.domain.port.FirmaDeConformidadPort
-import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
-import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -76,38 +63,59 @@ class RoomReintentoDeFolioAdapterTest : RoomTestBase() {
     }
 
     @Test
-    fun `reactiva el abrir rechazado y todo lo que quedo detenido detras`() = runTest {
-        val sembrado = sembrarFolioRechazado()
+    fun `reactivar nunca vuelve a pendiente un comando ni un folio rechazado`() = runTest {
+        sembrarFolioRechazado()
 
         val reactivados = reintento.reactivar(FOLIO, reloj.now())
 
-        assertEquals(3, reactivados)
-        val delFolio = cola.delFolio(FOLIO)
-        assertEquals(
-            listOf(sembrado.abrir, sembrado.articulo, sembrado.avanzar),
-            delFolio.map { it.id }
-        )
-        delFolio.forEach {
-            assertEquals(EstadoDeComando.PENDIENTE, it.estado)
-            assertNull(it.ultimoError)
+        assertEquals(2, reactivados)
+        assertEquals(EstadoDeComando.RECHAZADO, cola.porClave("clave-abrir")?.estado)
+        assertEquals(EstadoLocalDeFolio.RECHAZADO, folios.porId(FOLIO)?.estadoLocal)
+    }
+
+    @Test
+    fun `descartar elimina lo rechazado, sus detenidos y fotos, y el folio local sin id`() =
+        runTest {
+            sembrarFolioRechazado()
+
+            val descartados = reintento.descartarRechazados(FOLIO, reloj.now())
+
+            assertEquals(3, descartados)
+            assertEquals(emptyList<Any>(), cola.delFolio(FOLIO))
+            assertNull(fotos.porClave("foto-del-comando"))
+            assertNull(fotos.porClave("foto-del-evento"))
+            assertNull(folios.porId(FOLIO))
         }
-        assertEquals(EstadoLocalDeFolio.PENDIENTE_ENVIO, folios.porId(FOLIO)?.estadoLocal)
+
+    @Test
+    fun `descartar en folio ya abierto en servidor limpia error y conserva el folio`() = runTest {
+        val ahora = reloj.now()
+        folios.guardar(
+            FolioSeguido(
+                id = FOLIO,
+                folioId = "folio-servidor-1",
+                origen = OrigenDeFolio.CLIENTE,
+                estadoLocal = EstadoLocalDeFolio.ABIERTO,
+                abiertoEn = ahora,
+                actualizadoEn = ahora,
+                ultimoError = "Transición inválida"
+            )
+        )
+        val avanzar = cola.encolar(
+            comando("clave-avanzar", OperacionDeGarantia.AVANZAR_ARTICULO, articuloRef = ARTICULO)
+        )
+        cola.marcarRechazado(avanzar, "Transición inválida", ahora)
+
+        val descartados = reintento.descartarRechazados(FOLIO, ahora)
+
+        assertEquals(1, descartados)
+        assertEquals(emptyList<Any>(), cola.delFolio(FOLIO))
+        assertEquals(EstadoLocalDeFolio.ABIERTO, folios.porId(FOLIO)?.estadoLocal)
         assertNull(folios.porId(FOLIO)?.ultimoError)
     }
 
     @Test
-    fun `reactiva las fotos del comando y las del evento aunque no lleven folio`() = runTest {
-        sembrarFolioRechazado()
-
-        reintento.reactivar(FOLIO, reloj.now())
-
-        assertEquals(EstadoDeFoto.PENDIENTE, fotos.porClave("foto-del-comando")?.estado)
-        assertEquals(EstadoDeFoto.PENDIENTE, fotos.porClave("foto-del-evento")?.estado)
-        assertNull(fotos.porClave("foto-del-evento")?.ultimoError)
-    }
-
-    @Test
-    fun `no toca otro folio ni lo ya enviado`() = runTest {
+    fun `descartar no toca otro folio ni lo ya enviado`() = runTest {
         sembrarFolioRechazado()
         val ajeno = cola.encolar(
             comando("clave-ajena", OperacionDeGarantia.ABRIR_FOLIO, folioRef = OTRO)
@@ -121,50 +129,11 @@ class RoomReintentoDeFolioAdapterTest : RoomTestBase() {
         val enviado = cola.encolar(comando("clave-enviada", OperacionDeGarantia.ENTREGAR))
         cola.marcarEnviado(enviado, reloj.now())
 
-        reintento.reactivar(FOLIO, reloj.now())
+        reintento.descartarRechazados(FOLIO, reloj.now())
 
         assertEquals(EstadoDeComando.RECHAZADO, cola.porClave("clave-ajena")?.estado)
         assertEquals(EstadoDeFoto.RECHAZADA, fotos.porClave("foto-ajena")?.estado)
         assertEquals(EstadoDeComando.ENVIADO, cola.porClave("clave-enviada")?.estado)
-    }
-
-    @Test
-    fun `el procesador manda primero el abrir y el articulo despues`() = runTest {
-        sembrarFolioRechazado()
-        reintento.reactivar(FOLIO, reloj.now())
-        // El abrir entra; el artículo se topa con "sin red" y la pasada se corta.
-        val remotas = RemotasGuionadas(
-            ResultadoDeLaLlamada.Respuesta(status = 201, cuerpo = """{"id":"folio-servidor-1"}"""),
-            null
-        )
-
-        procesador(remotas).procesar()
-
-        assertEquals(
-            listOf(RutasDeGarantia.ABRIR, "v2/garantias/folio-servidor-1/articulos"),
-            remotas.rutas
-        )
-        assertEquals(EstadoLocalDeFolio.ABIERTO, folios.porId(FOLIO)?.estadoLocal)
-    }
-
-    @Test
-    fun `si el abrir vuelve a rechazarse lo de atras se detiene otra vez`() = runTest {
-        sembrarFolioRechazado()
-        reintento.reactivar(FOLIO, reloj.now())
-        val remotas = RemotasGuionadas(
-            ResultadoDeLaLlamada.Respuesta(status = 422, detalle = "Origen inválido")
-        )
-
-        procesador(remotas).procesar()
-
-        assertEquals(listOf(RutasDeGarantia.ABRIR), remotas.rutas)
-        val estados = cola.delFolio(FOLIO).map { it.estado }
-        assertEquals(
-            listOf(EstadoDeComando.RECHAZADO, EstadoDeComando.DETENIDO, EstadoDeComando.DETENIDO),
-            estados
-        )
-        assertEquals(EstadoDeFoto.RECHAZADA, fotos.porClave("foto-del-comando")?.estado)
-        assertEquals(EstadoLocalDeFolio.RECHAZADO, folios.porId(FOLIO)?.estadoLocal)
     }
 
     /** Los ids de los tres comandos del folio, en el orden en que se guardaron. */
@@ -215,22 +184,6 @@ class RoomReintentoDeFolioAdapterTest : RoomTestBase() {
         return Sembrado(abrir, articulo, avanzar)
     }
 
-    private fun procesador(remotas: GarantiasRemotasPort): ProcesadorDeLaCola {
-        val resolucion = RoomResolucionDeReferenciasAdapter(db.garantiaComandoDao())
-        return ProcesadorDeLaCola(
-            cola = cola,
-            folios = folios,
-            remotas = remotas,
-            resolutor = ResolutorDeReferencias(remotas, resolucion, estadoDeFotos),
-            subidor = SubidorDeFotos(remotas, fotos, estadoDeFotos, archivos, reloj),
-            cuerpos = CuerposDeLaCola(archivos),
-            fotos = fotos,
-            estadoDeFotos = estadoDeFotos,
-            firmas = SinFirmas(),
-            reloj = reloj
-        )
-    }
-
     private fun comando(
         clave: String,
         operacion: OperacionDeGarantia,
@@ -263,52 +216,8 @@ class RoomReintentoDeFolioAdapterTest : RoomTestBase() {
     }
 }
 
-/**
- * El servidor de la prueba: contesta en orden lo que se le preparó. Un `null`
- * es "sin red" y termina la pasada, igual que en el teléfono.
- */
-private class RemotasGuionadas(vararg respuestas: ResultadoDeLaLlamada?) : GarantiasRemotasPort {
-
-    private val pendientes = respuestas.toMutableList()
-    val rutas = mutableListOf<String>()
-
-    override suspend fun enviar(
-        clave: String,
-        metodo: String,
-        ruta: String,
-        cuerpo: CuerpoHttp
-    ): ResultadoDeLaLlamada {
-        rutas += ruta
-        return pendientes.removeFirstOrNull() ?: throw IOException("sin red")
-    }
-
-    override suspend fun listar(): List<FolioRemoto> = emptyList()
-
-    override suspend fun listarPorEstado(
-        mios: Boolean,
-        estado: EstadoTerminalDeFolio
-    ): List<FolioRemoto> = emptyList()
-
-    override suspend fun detalle(folioId: String): DetalleDeGarantia = throw IOException("sin red")
-
-    override suspend fun imagen(folioId: String, eventoId: String, imagenId: String): ByteArray =
-        throw IOException("sin red")
-
-    override suspend fun subirImagen(
-        clave: String,
-        ruta: String,
-        cuerpo: CuerpoHttp
-    ): ResultadoDeLaLlamada = throw IOException("sin red")
-}
-
 private class ArchivosEnMemoria : ArchivosDeGarantiaPort {
     override suspend fun leer(ruta: String): ByteArray? = byteArrayOf(1)
-
-    override suspend fun borrar(ruta: String) = Unit
-}
-
-private class SinFirmas : FirmaDeConformidadPort {
-    override suspend fun guardarPng(bytes: ByteArray): FirmaDeConformidad? = null
 
     override suspend fun borrar(ruta: String) = Unit
 }

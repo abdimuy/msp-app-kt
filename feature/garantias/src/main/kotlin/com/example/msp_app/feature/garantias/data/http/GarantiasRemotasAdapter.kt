@@ -9,6 +9,7 @@ import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import java.io.IOException
+import java.net.URLEncoder
 import javax.inject.Inject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -61,26 +62,42 @@ class GarantiasRemotasAdapter @Inject constructor(
         cuerpo: CuerpoHttp
     ): ResultadoDeLaLlamada = llamar(clave, ruta, cuerpo)
 
-    override suspend fun listar(): List<FolioRemoto> = try {
-        api.listar("${RutasDeGarantia.LISTAR}?mios=true")
-            .items
-            .orEmpty()
-            .filter { !it.id.isNullOrBlank() }
-            .map { it.toFolioRemoto() }
-    } catch (fallo: HttpException) {
-        throw FalloDelServidor(fallo.code(), fallo)
-    }
+    override suspend fun listar(): List<FolioRemoto> =
+        paginar("${RutasDeGarantia.LISTAR}?mios=true")
 
     override suspend fun listarPorEstado(
         mios: Boolean,
         estado: EstadoTerminalDeFolio
-    ): List<FolioRemoto> = try {
+    ): List<FolioRemoto> {
         val literal = EstadosDeFolioDelServidor.de(estado)
-        api.listar("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$literal")
-            .items
-            .orEmpty()
-            .filter { !it.id.isNullOrBlank() }
-            .map { it.toFolioRemoto() }
+        return paginar("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$literal")
+    }
+
+    private suspend fun paginar(rutaBase: String): List<FolioRemoto> = try {
+        val acumulados = mutableListOf<FolioRemoto>()
+        val cursoresVistos = mutableSetOf<String>()
+        var cursor: String? = null
+        var paginas = 0
+        while (paginas < MAX_PAGINAS) {
+            paginas++
+            val ruta = if (cursor == null) {
+                rutaBase
+            } else {
+                val codificado = URLEncoder.encode(cursor, Charsets.UTF_8.name())
+                "$rutaBase&cursor=$codificado"
+            }
+            val pagina = api.listar(ruta)
+            pagina.items
+                .orEmpty()
+                .filter { !it.id.isNullOrBlank() }
+                .mapTo(acumulados) { it.toFolioRemoto() }
+            val siguiente = pagina.nextCursor?.takeIf { it.isNotBlank() }
+            if (pagina.hasMore == false || siguiente == null || !cursoresVistos.add(siguiente)) {
+                break
+            }
+            cursor = siguiente
+        }
+        acumulados
     } catch (fallo: HttpException) {
         throw FalloDelServidor(fallo.code(), fallo)
     }
@@ -141,6 +158,7 @@ class GarantiasRemotasAdapter @Inject constructor(
     private companion object {
         const val METODO_POST = "POST"
         const val METODO_NO_SOPORTADO = 405
+        const val MAX_PAGINAS = 50
         const val SIN_RED = "Sin conexión"
     }
 }

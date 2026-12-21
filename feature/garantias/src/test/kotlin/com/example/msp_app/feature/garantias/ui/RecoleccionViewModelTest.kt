@@ -6,6 +6,7 @@ import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.RecolectarGarantia
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponibleDeArticulo
 import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -60,7 +61,7 @@ class RecoleccionViewModelTest {
         foliosIniciales: List<FolioSeguido> = listOf(folioAbierto()),
         comandos: List<ComandoDeGarantia> = emptyList(),
         detalle: DetalleDeGarantia? = null,
-        catalogo: CatalogoDeGarantias = TRONCO_DEL_SERVIDOR,
+        catalogo: CatalogoDeGarantias = CATALOGO_REAL_DEL_SERVIDOR,
         ubicacion: Ubicacion? = Ubicacion(latitud = 19.4326, longitud = -99.1332),
         foto: FotoDeCaptura? = FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg")
     ): RecoleccionMundo {
@@ -171,6 +172,89 @@ class RecoleccionViewModelTest {
         assertEquals("enviar_proveedor", estado.accionElegida)
         assertFalse(estado.catalogoVacio)
     }
+
+    @Test
+    fun `con detalle remoto usa solo acciones_disponibles con su etiqueta`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                foliosIniciales = listOf(folioAbierto(origen = OrigenDeFolio.CLIENTE)),
+                comandos = listOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        articuloRef = ARTICULO,
+                        articuloId = "articulo-servidor-1"
+                    )
+                ),
+                detalle = GarantiasFixtures.detalle(
+                    origen = OrigenDeFolio.CLIENTE,
+                    estado = "en_proceso",
+                    articulos = listOf(
+                        GarantiasFixtures.articulo(
+                            etapa = "pendiente_recoleccion",
+                            accionesDisponibles = listOf(
+                                AccionDisponibleDeArticulo(
+                                    accion = AccionDisponibleDeArticulo.ACCION_AVANZAR,
+                                    etiqueta = "Recolectar",
+                                    etapaDestino = "recolectado"
+                                ),
+                                AccionDisponibleDeArticulo(
+                                    accion = "mover_articulo",
+                                    etiqueta = "Mover de ubicación"
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+
+            mundo.vm.cargar()
+            advanceUntilIdle()
+
+            val estado = mundo.vm.state.value
+            assertEquals(
+                listOf(AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Recolectar")),
+                estado.acciones
+            )
+            assertEquals("recolectado", estado.accionElegida)
+            assertFalse(estado.catalogoVacio)
+        }
+
+    @Test
+    fun `en etapa de oficina sin avanzar_articulo en acciones_disponibles no ofrece acciones`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                comandos = listOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        articuloRef = ARTICULO,
+                        articuloId = "articulo-servidor-1"
+                    )
+                ),
+                detalle = GarantiasFixtures.detalle(
+                    estado = "en_proceso",
+                    articulos = listOf(
+                        GarantiasFixtures.articulo(
+                            etapa = "en_taller",
+                            accionesDisponibles = listOf(
+                                AccionDisponibleDeArticulo(
+                                    accion = "cambio_fisico",
+                                    etiqueta = "Autorizar cambio físico"
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+
+            mundo.vm.cargar()
+            advanceUntilIdle()
+
+            val estado = mundo.vm.state.value
+            assertEquals("en_taller", estado.etapa)
+            assertTrue(estado.acciones.isEmpty())
+            assertNull(estado.accionElegida)
+            assertFalse(estado.sePuedeGuardar)
+        }
 
     @Test
     fun `una etapa ya recolectada no ofrece ninguna accion`() = runTest(testDispatcher) {
@@ -316,6 +400,33 @@ class RecoleccionViewModelTest {
         assertEquals(FalloDeCaptura.FOTO_NO_GUARDADA, mundo.vm.state.value.fallo)
     }
 
+    @Test
+    fun `doble toque tras guardar no encola una segunda recoleccion`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+
+        mundo.vm.cargar()
+        advanceUntilIdle()
+        mundo.vm.tomarFoto()
+        mundo.vm.fotoTomada()
+        advanceUntilIdle()
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+        assertTrue(mundo.vm.state.value.guardado)
+        assertFalse(mundo.vm.state.value.sePuedeGuardar)
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                OperacionDeGarantia.INICIAR_PROCESO,
+                OperacionDeGarantia.AVANZAR_ARTICULO
+            ),
+            mundo.cola.encolados.map { it.operacion }
+        )
+    }
+
     private fun folioAbierto(origen: OrigenDeFolio = OrigenDeFolio.PISO): FolioSeguido =
         GarantiasFixtures.folio(
             id = FOLIO,
@@ -337,11 +448,14 @@ class RecoleccionViewModelTest {
         const val ARTICULO = "articulo-local-1"
 
         /**
-         * Las tres aristas del tronco de recolección tal como las publica
-         * `SiguientesPorAvanzar` en el servidor, con las etiquetas de
-         * `etapas_detalle`. Es un dato de prueba, no una tabla del teléfono.
+         * El catálogo completo tal como lo publica `SiguientesPorAvanzar` en
+         * `msp-api/internal/garantias/domain/transiciones.go` (incluyendo etapas
+         * de oficina como `en_taller -> reparado_taller` y piso
+         * `en_revision -> reingresado_inventario`). Si `RecoleccionViewModel`
+         * ignorara `acciones_disponibles` y leyera del catálogo, las pruebas de
+         * etapas de oficina se pondrían rojas.
          */
-        val TRONCO_DEL_SERVIDOR = CatalogoDeGarantias(
+        val CATALOGO_REAL_DEL_SERVIDOR = CatalogoDeGarantias(
             porEtapaYOrigen = mapOf(
                 EtapaYOrigen("registrado", OrigenDeFolio.PISO) to listOf(
                     AccionDeGarantia(etapaDestino = "en_revision", etiqueta = "En revisión")
@@ -354,6 +468,69 @@ class RecoleccionViewModelTest {
                 ),
                 EtapaYOrigen("pendiente_recoleccion", OrigenDeFolio.CLIENTE) to listOf(
                     AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Recolectado")
+                ),
+                EtapaYOrigen("recolectado", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(etapaDestino = "en_revision", etiqueta = "En revisión")
+                ),
+                EtapaYOrigen("en_revision", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "reingresado_inventario",
+                        etiqueta = "Reingresado a inventario"
+                    )
+                ),
+                EtapaYOrigen("orden_generada", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "enviado_proveedor",
+                        etiqueta = "Enviado a proveedor"
+                    )
+                ),
+                EtapaYOrigen("orden_generada", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "enviado_proveedor",
+                        etiqueta = "Enviado a proveedor"
+                    )
+                ),
+                EtapaYOrigen("enviado_proveedor", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "dictamen_recibido",
+                        etiqueta = "Dictamen recibido"
+                    )
+                ),
+                EtapaYOrigen("enviado_proveedor", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "dictamen_recibido",
+                        etiqueta = "Dictamen recibido"
+                    )
+                ),
+                EtapaYOrigen("en_taller", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "reparado_taller",
+                        etiqueta = "Reparado en taller"
+                    )
+                ),
+                EtapaYOrigen("en_taller", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "reparado_taller",
+                        etiqueta = "Reparado en taller"
+                    )
+                ),
+                EtapaYOrigen("reparado_taller", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(etapaDestino = "listo_entrega", etiqueta = "Listo para entrega")
+                ),
+                EtapaYOrigen("reparado_taller", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(etapaDestino = "listo_entrega", etiqueta = "Listo para entrega")
+                ),
+                EtapaYOrigen("reparado_proveedor", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(etapaDestino = "listo_entrega", etiqueta = "Listo para entrega")
+                ),
+                EtapaYOrigen("reparado_proveedor", OrigenDeFolio.CLIENTE) to listOf(
+                    AccionDeGarantia(etapaDestino = "listo_entrega", etiqueta = "Listo para entrega")
+                ),
+                EtapaYOrigen("listo_entrega", OrigenDeFolio.PISO) to listOf(
+                    AccionDeGarantia(
+                        etapaDestino = "reingresado_inventario",
+                        etiqueta = "Reingresado a inventario"
+                    )
                 )
             )
         )

@@ -106,7 +106,9 @@ internal object TextosDeGarantias {
     const val FOLIO_DESCONOCIDO: String = "Folio desconocido"
     const val DETENIDOS: String = "Detenidos"
     const val ENVIO_DETENIDO: String = "Envío detenido"
+    const val ENVIO_RECHAZADO: String = "Envío rechazado"
     const val REINTENTAR: String = "Reintentar"
+    const val DESCARTAR: String = "Descartar"
     const val PASO_ABIERTO: String = "Abierto"
     const val PASO_RECOLECTADO: String = "Recolectado"
     const val PASO_EN_OFICINA: String = "En la oficina"
@@ -226,6 +228,7 @@ internal object TextosDeGarantias {
         FalloDeCaptura.SIN_CALLE -> "Falta la calle"
         FalloDeCaptura.FOLIO_DESCONOCIDO -> FOLIO_DESCONOCIDO
         FalloDeCaptura.FOLIO_RECHAZADO -> FOLIO_RECHAZADO
+        FalloDeCaptura.ENTREGA_YA_PENDIENTE -> "Entrega ya pendiente"
         FalloDeCaptura.SIN_ACCION -> SIN_ACCIONES
         FalloDeCaptura.SIN_UBICACION -> ESPERANDO_UBICACION
         FalloDeCaptura.SIN_FIRMA -> "Falta la firma"

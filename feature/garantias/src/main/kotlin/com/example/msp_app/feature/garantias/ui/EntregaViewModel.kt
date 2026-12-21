@@ -9,6 +9,7 @@ import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.ResultadoDeCaptura
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,7 +44,8 @@ data class EntregaUiState(
     val guardando: Boolean = false,
     val fallo: FalloDeCaptura? = null,
     val falloTecnico: Boolean = false,
-    val guardado: Boolean = false
+    val guardado: Boolean = false,
+    val puedeRegistrarNoEntregado: Boolean = false
 )
 
 /**
@@ -91,9 +93,11 @@ class EntregaViewModel @Inject constructor(
                     detalleEtapa = it.remoto.etapa.ifBlank { it.remoto.clave }
                 )
             }
+            val origen = detalle.detalle?.origen ?: detalle.folio?.origen
             mutable.value = mutable.value.copy(
                 subtitulo = folioTexto,
-                articulos = articulos
+                articulos = articulos,
+                puedeRegistrarNoEntregado = origen == OrigenDeFolio.CLIENTE
             )
         }
     }
@@ -127,7 +131,10 @@ class EntregaViewModel @Inject constructor(
     @Suppress("TooGenericExceptionCaught") // escribir la cola no puede colgar la entrega.
     fun guardar() {
         val actual = mutable.value
-        if (actual.guardando || !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)) {
+        if (actual.guardando ||
+            actual.guardado ||
+            !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)
+        ) {
             return
         }
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)

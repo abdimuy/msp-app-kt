@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.msp_app.feature.garantias.application.DescartarRechazado
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
@@ -10,6 +11,7 @@ import com.example.msp_app.feature.garantias.application.ReintentarFolio
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
+import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -18,6 +20,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -50,7 +55,8 @@ data class DetalleDeFolioUiState(
     val fallo: Boolean = false,
     val soloLectura: Boolean = false,
     val imagenes: Map<String, EstadoDeImagen> = emptyMap(),
-    val motivosNoEntrega: Map<String, String> = emptyMap()
+    val motivosNoEntrega: Map<String, String> = emptyMap(),
+    val descartado: Boolean = false
 )
 
 /**
@@ -62,11 +68,13 @@ data class DetalleDeFolioUiState(
  * parámetros del Composable porque el `NavHost` anidado ya la entrega por acá.
  */
 @HiltViewModel
-@Suppress("LongParameterList") // lectura, red, catálogo, reintento, argumento y dispatcher.
+@Suppress("LongParameterList") // colaboradores del detalle y recuperación.
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
     private val remotas: GarantiasRemotasPort,
+    private val cola: ColaDeComandosPort,
     private val reintentarFolio: ReintentarFolio,
+    private val descartarRechazado: DescartarRechazado,
     private val catalogo: CatalogoDeGarantiasPort,
     savedStateHandle: SavedStateHandle,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
@@ -82,6 +90,20 @@ class DetalleDeFolioViewModel @Inject constructor(
 
     private val mutable = MutableStateFlow(DetalleDeFolioUiState(soloLectura = soloLectura))
     val state: StateFlow<DetalleDeFolioUiState> = mutable.asStateFlow()
+
+    init {
+        observarCola()
+    }
+
+    private fun observarCola() {
+        viewModelScope.launch {
+            cola.observarDelFolio(folioRef)
+                .map { lista -> lista.map { Triple(it.id, it.estado, it.folioId) } }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { refrescarSinParpadeo() }
+        }
+    }
 
     /**
      * Vuelve a leer el folio.
@@ -115,12 +137,45 @@ class DetalleDeFolioViewModel @Inject constructor(
         }
     }
 
-    /** Devuelve a la cola lo detenido o rechazado del folio y vuelve a leer el detalle. */
+    @Suppress("TooGenericExceptionCaught") // un refresco en segundo plano no borra lo visible.
+    private suspend fun refrescarSinParpadeo() {
+        try {
+            val detalle = withContext(io) { leerDetalle.ejecutar(folioRef) }
+            mutable.value = mutable.value.copy(cargando = false, detalle = detalle, fallo = false)
+            if (detalle.estado == EstadoDeLaLectura.DISPONIBLE) {
+                descargarImagenes(detalle)
+            }
+        } catch (cancelada: CancellationException) {
+            throw cancelada
+        } catch (_: Exception) {
+            // Conserva el último estado visible.
+        }
+    }
+
+    /** Devuelve a la cola los comandos detenidos del folio y vuelve a leer el detalle. */
     fun reintentar() {
         viewModelScope.launch {
             runCatching { withContext(io) { reintentarFolio.ejecutar(folioRef) } }
             cargar()
         }
+    }
+
+    /** Descarta los comandos rechazados del folio (sin reenviar) y refresca o cierra si era local. */
+    fun descartar() {
+        viewModelScope.launch {
+            runCatching { withContext(io) { descartarRechazado.ejecutar(folioRef) } }
+            val detalle = runCatching { withContext(io) { leerDetalle.ejecutar(folioRef) } }
+                .getOrNull()
+            if (detalle == null || detalle.estado == EstadoDeLaLectura.NO_ENCONTRADO) {
+                mutable.value = mutable.value.copy(descartado = true)
+            } else {
+                mutable.value = mutable.value.copy(cargando = false, detalle = detalle)
+            }
+        }
+    }
+
+    fun descartadoNavegado() {
+        mutable.value = mutable.value.copy(descartado = false)
     }
 
     @Suppress("TooGenericExceptionCaught") // una imagen caída no tumba el detalle.

@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
@@ -46,10 +47,16 @@ class LeerDetalleDeFolio @Inject constructor(
             ?: return leerSoloRemoto(folioRef)
         val comandos = cola.delFolio(folio.id)
         val pendientes = comandos.count { it.estado == EstadoDeComando.PENDIENTE }
+        val entregaPendiente = comandos.any {
+            it.operacion == OperacionDeGarantia.ENTREGAR && it.estado == EstadoDeComando.PENDIENTE
+        }
         val fotosPendientes = fotos.pendientes().count { it.folioRef == folio.id }
         val detenidos = comandos
             .filter { it.estado == EstadoDeComando.DETENIDO }
             .map { ComandoDetenido(it.operacion, it.ultimoError ?: MOTIVO_DETENIDO) }
+        val rechazados = comandos
+            .filter { it.estado == EstadoDeComando.RECHAZADO }
+            .map { ComandoDetenido(it.operacion, it.ultimoError ?: MOTIVO_RECHAZADO) }
 
         if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) {
             return DetalleDelFolio(
@@ -58,7 +65,8 @@ class LeerDetalleDeFolio @Inject constructor(
                 comandosPendientes = pendientes,
                 fotosPendientes = fotosPendientes,
                 motivo = motivoDelRechazo(folio, comandos),
-                detenidos = detenidos
+                detenidos = detenidos,
+                rechazados = rechazados
             )
         }
 
@@ -67,7 +75,8 @@ class LeerDetalleDeFolio @Inject constructor(
             estado = EstadoDeLaLectura.PENDIENTE_ENVIO,
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
-            detenidos = detenidos
+            detenidos = detenidos,
+            rechazados = rechazados
         )
 
         return leerDelServidor(
@@ -76,18 +85,22 @@ class LeerDetalleDeFolio @Inject constructor(
             comandos = comandos,
             pendientes = pendientes,
             fotosPendientes = fotosPendientes,
-            detenidos = detenidos
+            detenidos = detenidos,
+            rechazados = rechazados,
+            entregaPendiente = entregaPendiente
         )
     }
 
-    @Suppress("TooGenericExceptionCaught") // ver el comentario de `ejecutar`.
+    @Suppress("TooGenericExceptionCaught", "LongParameterList") // ver el comentario de `ejecutar`.
     private suspend fun leerDelServidor(
         folio: FolioSeguido,
         folioId: String,
         comandos: List<ComandoDeGarantia>,
         pendientes: Int,
         fotosPendientes: Int,
-        detenidos: List<ComandoDetenido>
+        detenidos: List<ComandoDetenido>,
+        rechazados: List<ComandoDetenido>,
+        entregaPendiente: Boolean
     ): DetalleDelFolio = try {
         val detalle = remotas.detalle(folioId)
         DetalleDelFolio(
@@ -104,7 +117,9 @@ class LeerDetalleDeFolio @Inject constructor(
                 )
             },
             eventos = detalle.eventos,
-            detenidos = detenidos
+            detenidos = detenidos,
+            rechazados = rechazados,
+            entregaPendiente = entregaPendiente
         )
     } catch (fallo: FalloDelServidor) {
         DetalleDelFolio(
@@ -117,7 +132,8 @@ class LeerDetalleDeFolio @Inject constructor(
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
             motivo = if (fallo.sinPermiso) null else folio.ultimoError,
-            detenidos = detenidos
+            detenidos = detenidos,
+            rechazados = rechazados
         )
     } catch (_: Exception) {
         DetalleDelFolio(
@@ -126,7 +142,8 @@ class LeerDetalleDeFolio @Inject constructor(
             comandosPendientes = pendientes,
             fotosPendientes = fotosPendientes,
             motivo = folio.ultimoError,
-            detenidos = detenidos
+            detenidos = detenidos,
+            rechazados = rechazados
         )
     }
 
@@ -167,5 +184,6 @@ class LeerDetalleDeFolio @Inject constructor(
 
     private companion object {
         const val MOTIVO_DETENIDO = "Detenido"
+        const val MOTIVO_RECHAZADO = "Envío rechazado"
     }
 }

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import com.example.msp_app.core.database.entities.garantiav2.GarantiaComandoPendienteEntity
+import kotlinx.coroutines.flow.Flow
 
 /**
  * La cola de comandos de garantías (`garantia_comandos_pendientes`).
@@ -43,6 +44,13 @@ interface GarantiaComandoDao {
     )
     suspend fun delFolio(folioRef: String): List<GarantiaComandoPendienteEntity>
 
+    /** Observa los comandos de un folio para refrescar el detalle cuando el worker avanza. */
+    @Query(
+        "SELECT * FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef ORDER BY ID ASC"
+    )
+    fun observarDelFolio(folioRef: String): Flow<List<GarantiaComandoPendienteEntity>>
+
     @Query("SELECT * FROM garantia_comandos_pendientes WHERE CLAVE = :clave")
     suspend fun porClave(clave: String): GarantiaComandoPendienteEntity?
 
@@ -78,17 +86,26 @@ interface GarantiaComandoDao {
     suspend fun anotarIntento(id: Long, error: String, ahora: String)
 
     /**
-     * "Reintentar" del detalle: los comandos `detenido` o `rechazado` del folio
-     * vuelven a `pendiente` y se limpia su error. Sólo toca estado (D3): la
-     * clave, el cuerpo y la ruta siguen congelados, así que el reenvío es el
-     * mismo comando para el servidor. El orden lo sigue dando el `ID`.
+     * "Reintentar" del detalle: sólo los comandos `detenido` del folio vuelven
+     * a `pendiente`. Un comando `rechazado` (422/409 definitivo) **nunca** se
+     * reenvía: se muestra con su motivo y el cobrador lo descarta.
      */
     @Query(
         "UPDATE garantia_comandos_pendientes " +
             "SET ESTADO = 'pendiente', ULTIMO_ERROR = NULL, ACTUALIZADO_EN = :ahora " +
-            "WHERE FOLIO_REF = :folioRef AND ESTADO IN ('detenido', 'rechazado')"
+            "WHERE FOLIO_REF = :folioRef AND ESTADO = 'detenido'"
     )
     suspend fun reactivarDelFolio(folioRef: String, ahora: String): Int
+
+    /**
+     * Descarta los comandos rechazados de un folio y los detenidos que quedaron
+     * bloqueados detrás de ellos.
+     */
+    @Query(
+        "DELETE FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef AND ESTADO IN ('rechazado', 'detenido')"
+    )
+    suspend fun descartarRechazadosDelFolio(folioRef: String): Int
 
     /**
      * Propaga el `id` del servidor a todos los comandos que esperaban el folio

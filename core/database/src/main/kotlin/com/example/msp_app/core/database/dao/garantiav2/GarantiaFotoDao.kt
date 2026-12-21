@@ -103,6 +103,22 @@ interface GarantiaFotoDao {
     )
     suspend fun reactivarDelFolio(folioRef: String, ahora: String): Int
 
+    /**
+     * Descarta las fotos rechazadas del folio junto con sus comandos rechazados.
+     * Debe llamarse antes de borrar los comandos para conservar el enlace por
+     * `COMANDO_ID` y `EVENTO_REF`.
+     */
+    @Query(
+        "DELETE FROM garantia_fotos_pendientes " +
+            "WHERE ESTADO = 'rechazada' AND (" +
+            "FOLIO_REF = :folioRef " +
+            "OR COMANDO_ID IN (SELECT ID FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef) " +
+            "OR EVENTO_REF IN (SELECT EVENTO_REF FROM garantia_comandos_pendientes " +
+            "WHERE FOLIO_REF = :folioRef AND EVENTO_REF IS NOT NULL))"
+    )
+    suspend fun descartarRechazadasDelFolio(folioRef: String): Int
+
     /** Las rutas que alguna fila todavía referencia; el barrido no las toca. */
     @Query("SELECT RUTA_ARCHIVO FROM garantia_fotos_pendientes")
     suspend fun rutasVivas(): List<String>

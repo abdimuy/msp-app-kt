@@ -53,7 +53,9 @@ fun EntregaContenido(
     modifier: Modifier = Modifier
 ) {
     val puedeGuardar =
-        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion) && !state.guardando
+        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion) &&
+            !state.guardando &&
+            !state.guardado
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -107,19 +109,21 @@ fun EntregaContenido(
             enabled = puedeGuardar,
             modifier = Modifier.fillMaxWidth()
         )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ALTO_BOTON_SECUNDARIO)
-                .clip(MspTheme.shapes.chip)
-                .clickable(enabled = !state.guardando, onClick = onNoSePudoEntregar),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = TextosDeGarantias.NO_SE_PUDO_ENTREGAR,
-                style = MspTheme.type.buttonSmall,
-                color = MspTheme.colors.onSurfaceMuted
-            )
+        if (state.puedeRegistrarNoEntregado) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ALTO_BOTON_SECUNDARIO)
+                    .clip(MspTheme.shapes.chip)
+                    .clickable(enabled = !state.guardando, onClick = onNoSePudoEntregar),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = TextosDeGarantias.NO_SE_PUDO_ENTREGAR,
+                    style = MspTheme.type.buttonSmall,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+            }
         }
     }
 }

@@ -3,10 +3,12 @@ package com.example.msp_app.feature.garantias.ui
 import androidx.lifecycle.SavedStateHandle
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
+import com.example.msp_app.feature.garantias.application.DescartarRechazado
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponibleDeArticulo
 import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -87,9 +89,14 @@ class DetalleDeFolioViewModelTest {
                 remotas = remotas
             ),
             remotas = remotas,
+            cola = cola,
             reintentarFolio = ReintentarFolio(
                 ReintentoFalso(),
                 EncoladoFalso(),
+                FakeClock(GarantiasFixtures.AHORA)
+            ),
+            descartarRechazado = DescartarRechazado(
+                ReintentoFalso(),
                 FakeClock(GarantiasFixtures.AHORA)
             ),
             catalogo = CatalogoFalso(catalogo = catalogo),
@@ -115,7 +122,17 @@ class DetalleDeFolioViewModelTest {
                 )
             ),
             detalle = GarantiasFixtures.detalle(
-                articulos = listOf(GarantiasFixtures.articulo()),
+                articulos = listOf(
+                    GarantiasFixtures.articulo(
+                        accionesDisponibles = listOf(
+                            AccionDisponibleDeArticulo(
+                                accion = AccionDisponibleDeArticulo.ACCION_AVANZAR,
+                                etiqueta = "Recolectar",
+                                etapaDestino = "recolectado"
+                            )
+                        )
+                    )
+                ),
                 eventos = listOf(GarantiasFixtures.evento(id = "evento-1"))
             )
         )
@@ -132,7 +149,47 @@ class DetalleDeFolioViewModelTest {
         assertFalse(pintado.soloRemoto)
         assertEquals(1, checkNotNull(pintado.detalle).eventos.size)
         assertTrue(pintado.articulos.single().sePuedeRecolectar)
+        assertEquals("Recolectar", pintado.articulos.single().etiquetaDeAccion)
     }
+
+    @Test
+    fun `articulo sin acciones de avance no habilita recolectar aunque tenga referencia local`() =
+        runTest(testDispatcher) {
+            val vm = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(
+                        folioId = "folio-servidor-1",
+                        estadoLocal = EstadoLocalDeFolio.ABIERTO
+                    )
+                ),
+                comandos = listOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        articuloRef = "articulo-local-1",
+                        articuloId = "articulo-servidor-1"
+                    )
+                ),
+                detalle = GarantiasFixtures.detalle(
+                    articulos = listOf(
+                        GarantiasFixtures.articulo(
+                            etapa = "en_revision",
+                            accionesDisponibles = listOf(
+                                AccionDisponibleDeArticulo(
+                                    accion = "registrar_diagnostico",
+                                    etiqueta = "Registrar diagnóstico"
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+
+            val articulo = checkNotNull(vm.state.value.detalle).articulos.single()
+            assertFalse(articulo.sePuedeRecolectar)
+        }
 
     @Test
     fun `un folio que solo existe en el servidor queda marcado como soloRemoto`() =
@@ -434,6 +491,132 @@ class DetalleDeFolioViewModelTest {
         advanceUntilIdle()
         assertEquals(mapOf("no_habia_nadie" to "No había nadie"), vm.state.value.motivosNoEntrega)
     }
+
+    @Test
+    fun `el detalle se refresca automaticamente cuando cambia la cola del folio`() =
+        runTest(testDispatcher) {
+            val folios = FoliosFalsos(
+                mutableListOf(
+                    GarantiasFixtures.folio(
+                        id = FOLIO,
+                        folioId = "folio-servidor-1",
+                        estadoLocal = EstadoLocalDeFolio.ABIERTO
+                    )
+                )
+            )
+            val cola = ColaFalsa(
+                mutableListOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        folioRef = FOLIO,
+                        operacion = OperacionDeGarantia.ENTREGAR,
+                        estado = EstadoDeComando.PENDIENTE
+                    )
+                )
+            )
+            val remotas = RemotasFalsas(
+                detalle = GarantiasFixtures.detalle(
+                    id = "folio-servidor-1",
+                    estado = "listo_entrega"
+                )
+            )
+            val vm = crearViewModel(folios = folios, cola = cola, remotas = remotas)
+
+            vm.cargar()
+            advanceUntilIdle()
+            assertEquals(1, checkNotNull(vm.state.value.detalle).comandosPendientes)
+            assertTrue(checkNotNull(vm.state.value.detalle).entregaPendiente)
+            assertFalse(checkNotNull(vm.state.value.detalle).sePuedeEntregar)
+
+            remotas.detalle = GarantiasFixtures.detalle(
+                id = "folio-servidor-1",
+                estado = "entregado"
+            )
+            cola.actualizar(
+                listOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        folioRef = FOLIO,
+                        operacion = OperacionDeGarantia.ENTREGAR,
+                        estado = EstadoDeComando.ENVIADO
+                    )
+                )
+            )
+            advanceUntilIdle()
+
+            val actualizado = checkNotNull(vm.state.value.detalle)
+            assertEquals(0, actualizado.comandosPendientes)
+            assertEquals("entregado", actualizado.detalle?.estado)
+        }
+
+    @Test
+    fun `descartar un folio local rechazado marca descartado para salir`() =
+        runTest(testDispatcher) {
+            val foliosLista = mutableListOf(
+                GarantiasFixtures.folio(
+                    id = FOLIO,
+                    folioId = null,
+                    estadoLocal = EstadoLocalDeFolio.RECHAZADO,
+                    ultimoError = "Sin permiso"
+                )
+            )
+            val cola = ColaFalsa(
+                mutableListOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        folioRef = FOLIO,
+                        operacion = OperacionDeGarantia.ABRIR_FOLIO,
+                        estado = EstadoDeComando.RECHAZADO,
+                        ultimoError = "Sin permiso"
+                    )
+                )
+            )
+            val reintento = ReintentoFalso(
+                onDescartar = {
+                    foliosLista.clear()
+                    cola.actualizar(emptyList())
+                }
+            )
+            val vm = crearViewModel(
+                folios = FoliosFalsos(foliosLista),
+                cola = cola,
+                remotas = RemotasFalsas(sinSenal = true),
+                reintento = reintento
+            )
+
+            vm.cargar()
+            advanceUntilIdle()
+            assertTrue(checkNotNull(vm.state.value.detalle).tieneRechazados)
+
+            vm.descartar()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.descartado)
+            assertEquals(listOf("descartar:$FOLIO"), reintento.pedidos)
+        }
+
+    private fun crearViewModel(
+        folios: FoliosFalsos,
+        cola: ColaFalsa,
+        remotas: RemotasFalsas,
+        reintento: ReintentoFalso = ReintentoFalso()
+    ): DetalleDeFolioViewModel = DetalleDeFolioViewModel(
+        leerDetalle = LeerDetalleDeFolio(folios, cola, FotosFalsas(), remotas),
+        remotas = remotas,
+        cola = cola,
+        reintentarFolio = ReintentarFolio(
+            reintento,
+            EncoladoFalso(),
+            FakeClock(GarantiasFixtures.AHORA)
+        ),
+        descartarRechazado = DescartarRechazado(
+            reintento,
+            FakeClock(GarantiasFixtures.AHORA)
+        ),
+        catalogo = CatalogoFalso(),
+        savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to FOLIO)),
+        io = testDispatcher
+    )
 
     private companion object {
         const val FOLIO = "folio-local-1"

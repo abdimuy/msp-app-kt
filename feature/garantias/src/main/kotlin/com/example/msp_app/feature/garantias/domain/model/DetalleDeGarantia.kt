@@ -103,6 +103,20 @@ data class RutaDeArticulo(
     val pasos: List<PasoDeRutaArticulo> = emptyList()
 )
 
+/** Comando que el API acepta para un artículo en su estado actual (`acciones_disponibles`). */
+data class AccionDisponibleDeArticulo(
+    val accion: String,
+    val etiqueta: String,
+    val etapaDestino: String? = null
+) {
+    val esAvanzar: Boolean
+        get() = accion == ACCION_AVANZAR && !etapaDestino.isNullOrBlank()
+
+    companion object {
+        const val ACCION_AVANZAR: String = "avanzar_articulo"
+    }
+}
+
 data class ArticuloDeGarantia(
     val id: String,
     val rol: String,
@@ -118,9 +132,20 @@ data class ArticuloDeGarantia(
     val cerradoEn: Instant? = null,
     val creadoEn: Instant,
     val actualizadoEn: Instant,
+    val accionesDisponibles: List<AccionDisponibleDeArticulo> = emptyList(),
     val rutaArticulo: RutaDeArticulo? = null,
     val siguientePaso: SiguientePaso? = null
-)
+) {
+    /** Las acciones de avance (`avanzar_articulo`) que el servidor declaró válidas ahora. */
+    val accionesDeAvance: List<AccionDeGarantia>
+        get() = accionesDisponibles
+            .filter { it.esAvanzar }
+            .mapNotNull { disponible ->
+                disponible.etapaDestino?.let { destino ->
+                    AccionDeGarantia(etapaDestino = destino, etiqueta = disponible.etiqueta)
+                }
+            }
+}
 
 /**
  * Una imagen de la línea de tiempo.

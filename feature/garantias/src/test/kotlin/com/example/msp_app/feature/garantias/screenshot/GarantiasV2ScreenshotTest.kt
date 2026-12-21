@@ -454,7 +454,8 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                 ubicacion = null,
                 pidiendoUbicacion = false,
                 tiempoAgotadoUbicacion = true,
-                guardando = false
+                guardando = false,
+                puedeRegistrarNoEntregado = true
             ),
             onPedirUbicacion = {},
             onGuardar = {},
@@ -471,7 +472,8 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
             state = EntregaUiState(
                 ubicacion = ubicacion,
                 pidiendoUbicacion = false,
-                guardando = false
+                guardando = false,
+                puedeRegistrarNoEntregado = true
             ),
             onPedirUbicacion = {},
             onGuardar = {},
@@ -491,7 +493,8 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                 ubicacion = ubicacion,
                 pidiendoUbicacion = false,
                 guardando = false,
-                falloTecnico = true
+                falloTecnico = true,
+                puedeRegistrarNoEntregado = true
             ),
             onPedirUbicacion = {},
             onGuardar = {},

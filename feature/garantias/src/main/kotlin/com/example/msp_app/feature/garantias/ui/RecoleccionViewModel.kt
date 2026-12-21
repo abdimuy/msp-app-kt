@@ -59,7 +59,7 @@ data class RecoleccionUiState(
 ) {
     /** Exige acción elegida y al menos una foto del artículo (D8). */
     val sePuedeGuardar: Boolean
-        get() = accionElegida != null && fotos.isNotEmpty() && !guardando
+        get() = accionElegida != null && fotos.isNotEmpty() && !guardando && !guardado
 
     companion object {
         /**
@@ -146,7 +146,12 @@ class RecoleccionViewModel @Inject constructor(
                 CatalogoDeGarantias.SIN_CATALOGO
             }
             val origen = detalle?.folio?.origen ?: OrigenDeFolio.PISO
-            val acciones = catalogoLeido.accionesPara(etapa, origen)
+            val acciones = if (articulo != null) {
+                articulo.remoto.accionesDeAvance
+            } else {
+                catalogoLeido.accionesPara(etapa, origen)
+            }
+            val catalogoVacio = articulo == null && catalogoLeido.estaVacio
             val folioTexto = detalle?.detalle?.folio
                 ?: detalle?.folio?.folioId
                 ?: detalle?.folio?.id.orEmpty()
@@ -160,7 +165,7 @@ class RecoleccionViewModel @Inject constructor(
                 etapa = etapa,
                 acciones = acciones,
                 accionElegida = acciones.singleOrNull()?.etapaDestino,
-                catalogoVacio = catalogoLeido.estaVacio
+                catalogoVacio = catalogoVacio
             )
         }
     }
@@ -228,7 +233,7 @@ class RecoleccionViewModel @Inject constructor(
     @Suppress("TooGenericExceptionCaught") // escribir la cola no puede colgar la captura.
     fun guardar() {
         val actual = mutable.value
-        if (actual.guardando) return
+        if (actual.guardando || actual.guardado) return
         val etapa = actual.accionElegida
         if (etapa == null) {
             mutable.value = actual.copy(fallo = FalloDeCaptura.SIN_ACCION)

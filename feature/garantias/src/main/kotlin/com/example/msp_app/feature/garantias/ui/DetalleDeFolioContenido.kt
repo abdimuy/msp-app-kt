@@ -64,7 +64,8 @@ fun DetalleDeFolioContenido(
     onRecargar: () -> Unit,
     onAtras: () -> Unit,
     modifier: Modifier = Modifier,
-    onReintentar: () -> Unit = onRecargar
+    onReintentar: () -> Unit = onRecargar,
+    onDescartar: () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
@@ -86,7 +87,8 @@ fun DetalleDeFolioContenido(
                 state = state,
                 onRecolectar = onRecolectar,
                 onEntregar = onEntregar,
-                onReintentar = onReintentar
+                onReintentar = onReintentar,
+                onDescartar = onDescartar
             )
         }
     }
@@ -98,7 +100,8 @@ private fun ColumnScope.CuerpoDelDetalle(
     state: DetalleDeFolioUiState,
     onRecolectar: (String) -> Unit,
     onEntregar: () -> Unit,
-    onReintentar: () -> Unit
+    onReintentar: () -> Unit,
+    onDescartar: () -> Unit
 ) {
     val detalle = state.detalle ?: return
     Column(
@@ -108,15 +111,28 @@ private fun ColumnScope.CuerpoDelDetalle(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
     ) {
-        if (detalle.detenidos.isNotEmpty()) {
-            AvisoDetenidoConReintento(
+        if (detalle.tieneRechazados) {
+            val motivo = detalle.rechazados.firstOrNull()?.motivo
+                ?: detalle.motivo
+                ?: TextosDeGarantias.FOLIO_RECHAZADO
+            AvisoConAccion(
+                titulo = TextosDeGarantias.ENVIO_RECHAZADO,
+                subtitulo = motivo,
+                accion = TextosDeGarantias.DESCARTAR,
+                onAccion = onDescartar
+            )
+        } else if (detalle.detenidos.isNotEmpty()) {
+            AvisoConAccion(
                 titulo = TextosDeGarantias.ENVIO_DETENIDO,
                 subtitulo = detalle.detenidos.first().motivo,
-                onReintentar = onReintentar
+                accion = TextosDeGarantias.REINTENTAR,
+                onAccion = onReintentar
             )
         }
         CabeceraDelFolio(state = state)
-        detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
+        if (!detalle.tieneRechazados) {
+            detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
+        }
         Detenidos(detenidos = detalle.detenidos)
         Articulos(
             articulos = detalle.articulos,
@@ -139,7 +155,12 @@ private fun ColumnScope.CuerpoDelDetalle(
 }
 
 @Composable
-private fun AvisoDetenidoConReintento(titulo: String, subtitulo: String, onReintentar: () -> Unit) {
+private fun AvisoConAccion(
+    titulo: String,
+    subtitulo: String,
+    accion: String,
+    onAccion: () -> Unit
+) {
     val colors = MspTheme.colors
     Row(
         modifier = Modifier
@@ -169,12 +190,12 @@ private fun AvisoDetenidoConReintento(titulo: String, subtitulo: String, onReint
             modifier = Modifier
                 .heightIn(min = 50.dp)
                 .clip(MspTheme.shapes.chip)
-                .clickable(onClick = onReintentar)
+                .clickable(onClick = onAccion)
                 .padding(horizontal = MspTheme.spacing.sm),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = TextosDeGarantias.REINTENTAR,
+                text = accion,
                 style = MspTheme.type.buttonSmall,
                 color = colors.statusPending
             )
@@ -489,9 +510,9 @@ private fun FilaDeArticulo(
             articulo.remoto.rutaArticulo?.tipoEtiqueta?.takeIf { it.isNotBlank() }?.let { tipo ->
                 FilaDeDato(etiqueta = "Ruta", valor = tipo)
             }
-            if (!soloLectura && referencia != null) {
+            if (!soloLectura && articulo.sePuedeRecolectar && referencia != null) {
                 MspPrimaryFieldButton(
-                    text = TextosDeGarantias.RECOLECTAR,
+                    text = articulo.etiquetaDeAccion ?: TextosDeGarantias.RECOLECTAR,
                     onClick = { onRecolectar(referencia) },
                     modifier = Modifier.fillMaxWidth()
                 )

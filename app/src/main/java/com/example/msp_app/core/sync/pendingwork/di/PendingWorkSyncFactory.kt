@@ -7,6 +7,7 @@ import com.example.msp_app.core.common.sync.pendingwork.domain.usecases.SyncAllP
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.core.database.AppDatabase
 import com.example.msp_app.core.database.entities.LocalSaleEntity
+import com.example.msp_app.core.sync.pendingwork.data.enqueuers.GarantiasV2WorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.GuaranteeEventsWorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.GuaranteesWorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.LocalSalesWorkManagerEnqueuer
@@ -15,6 +16,7 @@ import com.example.msp_app.core.sync.pendingwork.data.enqueuers.RemoteSaleCorrec
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.VisitsWorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.gates.InMemorySessionSyncGate
 import com.example.msp_app.core.sync.pendingwork.data.observers.RemoteLoggerSessionSyncObserver
+import com.example.msp_app.core.sync.pendingwork.data.synchronizers.GarantiasV2PendingSynchronizer
 import com.example.msp_app.core.sync.pendingwork.data.synchronizers.GuaranteeEventsPendingSynchronizer
 import com.example.msp_app.core.sync.pendingwork.data.synchronizers.GuaranteesPendingSynchronizer
 import com.example.msp_app.core.sync.pendingwork.data.synchronizers.LocalSalesPendingSynchronizer
@@ -108,6 +110,13 @@ object PendingWorkSyncFactory {
             fetchPending = { guaranteesDataSource.getPendingGuaranteeEvents() },
             enqueuer = GuaranteeEventsWorkManagerEnqueuer(appContext)
         )
+        val garantiasV2Synchronizer = GarantiasV2PendingSynchronizer(
+            fetchPendingCount = {
+                val db = AppDatabase.getInstance(appContext)
+                db.garantiaComandoDao().pendientesCount() + db.garantiaFotoDao().pendientesCount()
+            },
+            enqueuer = GarantiasV2WorkManagerEnqueuer(appContext)
+        )
 
         val observer = RemoteLoggerSessionSyncObserver(appContext)
 
@@ -118,7 +127,8 @@ object PendingWorkSyncFactory {
                 paymentsSynchronizer,
                 visitsSynchronizer,
                 guaranteesSynchronizer,
-                guaranteeEventsSynchronizer
+                guaranteeEventsSynchronizer,
+                garantiasV2Synchronizer
             ),
             gate = gate,
             observer = observer

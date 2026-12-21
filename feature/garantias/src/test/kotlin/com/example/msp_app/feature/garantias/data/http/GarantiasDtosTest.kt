@@ -214,6 +214,41 @@ class GarantiasDtosTest {
     }
 
     @Test
+    fun `traduce acciones_disponibles del articulo y separa accionesDeAvance`() {
+        val dto = DetalleDeGarantiaDto(
+            garantia = GarantiaDto(
+                id = "g-1",
+                articulos = listOf(
+                    ArticuloDto(
+                        id = "a-1",
+                        clave = "SAL-1",
+                        descripcion = "Sala",
+                        accionesDisponibles = listOf(
+                            AccionDisponibleDto(
+                                accion = "avanzar_articulo",
+                                etiqueta = "Recolectar",
+                                etapaDestino = "recolectado"
+                            ),
+                            AccionDisponibleDto(
+                                accion = "mover_articulo",
+                                etiqueta = "Mover de ubicación",
+                                etapaDestino = null
+                            )
+                        )
+                    )
+                )
+            )
+        )
+
+        val articulo = dto.toDomain().articulos.single()
+
+        assertEquals(2, articulo.accionesDisponibles.size)
+        val avance = articulo.accionesDeAvance.single()
+        assertEquals("recolectado", avance.etapaDestino)
+        assertEquals("Recolectar", avance.etiqueta)
+    }
+
+    @Test
     fun `traduce ruta_articulo, siguiente_paso y motivo de evento`() {
         val dto = DetalleDeGarantiaDto(
             garantia = GarantiaDto(

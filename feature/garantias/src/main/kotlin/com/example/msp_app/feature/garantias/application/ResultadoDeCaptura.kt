@@ -54,6 +54,9 @@ enum class FalloDeCaptura {
     /** El folio se rechazó al abrirse: sus comandos dependientes quedan detenidos. */
     FOLIO_RECHAZADO,
 
+    /** Ya existe una entrega pendiente de envío para este folio. */
+    ENTREGA_YA_PENDIENTE,
+
     /** La recolección no trae una etapa de destino. */
     SIN_ACCION,
 

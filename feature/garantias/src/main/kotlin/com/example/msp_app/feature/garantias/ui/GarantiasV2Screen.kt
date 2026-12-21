@@ -262,11 +262,19 @@ private fun RutaDeDetalleDeFolio(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.cargar() }
+    val descartado = state.descartado
+    if (descartado) {
+        LaunchedEffect(descartado) {
+            onAtras()
+            viewModel.descartadoNavegado()
+        }
+    }
     DetalleDeFolioContenido(
         state = state,
         onRecolectar = { articuloRef -> onRecolectar(viewModel.folioRef, articuloRef) },
         onEntregar = { onEntregar(viewModel.folioRef) },
         onReintentar = viewModel::reintentar,
+        onDescartar = viewModel::descartar,
         onRecargar = viewModel::cargar,
         onAtras = onAtras
     )

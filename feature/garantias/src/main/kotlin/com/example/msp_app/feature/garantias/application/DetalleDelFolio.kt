@@ -25,14 +25,13 @@ data class FolioEnBandeja(
     val comandosDetenidos: Int = 0,
     val clienteNombre: String? = null,
     val grupoApp: String? = null,
-    val articuloPrincipal: String? = null,
-    val detenidoRemoto: Boolean = false
+    val articuloPrincipal: String? = null
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
 
     val tieneProblema: Boolean
-        get() = comandosDetenidos > 0 || ultimoError != null || rechazado || detenidoRemoto
+        get() = comandosDetenidos > 0 || ultimoError != null || rechazado
 
     val rechazado: Boolean
         get() = folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO
@@ -46,9 +45,13 @@ data class ArticuloDelFolio(
     val remoto: ArticuloDeGarantia,
     val articuloRef: String?
 ) {
-    /** Sin referencia local no hay comando que avanzar: no se ofrece "Recolectar". */
+    /** Sólo se ofrece avanzar si hay referencia local y el API declaró `avanzar_articulo`. */
     val sePuedeRecolectar: Boolean
-        get() = articuloRef != null
+        get() = articuloRef != null && remoto.accionesDeAvance.isNotEmpty()
+
+    /** La etiqueta publicada por el servidor cuando hay una sola acción de avance disponible. */
+    val etiquetaDeAccion: String?
+        get() = remoto.accionesDeAvance.singleOrNull()?.etiqueta
 }
 
 /**
@@ -100,16 +103,22 @@ data class DetalleDelFolio(
     val articulos: List<ArticuloDelFolio> = emptyList(),
     val eventos: List<EventoDeGarantia> = emptyList(),
     val detenidos: List<ComandoDetenido> = emptyList(),
-    val soloRemoto: Boolean = false
+    val rechazados: List<ComandoDetenido> = emptyList(),
+    val soloRemoto: Boolean = false,
+    val entregaPendiente: Boolean = false
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
+
+    val tieneRechazados: Boolean
+        get() = estado == EstadoDeLaLectura.RECHAZADO || rechazados.isNotEmpty()
 
     val tieneFolioLocal: Boolean
         get() = folio != null && !soloRemoto
 
     val sePuedeEntregar: Boolean
         get() = tieneFolioLocal &&
+            !entregaPendiente &&
             estado != EstadoDeLaLectura.RECHAZADO &&
             detalle?.estaCerrado != true &&
             detalle?.seguimiento?.siguientePaso?.accion == ACCION_ENTREGAR

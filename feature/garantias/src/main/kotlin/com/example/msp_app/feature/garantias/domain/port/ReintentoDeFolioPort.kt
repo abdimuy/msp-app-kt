@@ -3,15 +3,16 @@ package com.example.msp_app.feature.garantias.domain.port
 import java.time.Instant
 
 /**
- * Vuelve a poner en cola lo que un folio dejó detenido o rechazado.
- *
- * Una sola transacción: los comandos `detenido`/`rechazado` del folio, las
- * fotos rechazadas que dependen de ellos y, si el `abrir` había rechazado el
- * folio, su estado local. Nada se reescribe salvo el estado (D3), así que el
- * orden de envío sigue siendo el de la cola y el reenvío lleva la misma clave.
+ * Recuperación de la cola de un folio:
+ * - [reactivar] vuelve a `pendiente` sólo los comandos `detenido` (nunca los `rechazado`).
+ * - [descartarRechazados] elimina los comandos rechazados (y sus dependientes detenidos)
+ *   junto con sus fotos rechazadas y limpia el estado/error del folio en una sola transacción.
  */
 interface ReintentoDeFolioPort {
 
-    /** Devuelve cuántos comandos volvieron a `pendiente`. */
+    /** Devuelve cuántos comandos detenidos volvieron a `pendiente`. */
     suspend fun reactivar(folioRef: String, ahora: Instant): Int
+
+    /** Descarta lo rechazado del folio (sin reenviarlo) y devuelve cuántos comandos eliminó. */
+    suspend fun descartarRechazados(folioRef: String, ahora: Instant): Int
 }

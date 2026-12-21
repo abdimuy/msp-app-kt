@@ -3,6 +3,7 @@ package com.example.msp_app.feature.garantias.application
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
+import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
@@ -60,6 +61,10 @@ class EntregarGarantia @Inject constructor(
     private suspend fun validar(folioRef: String): FalloDeCaptura? {
         val folio = folios.porId(folioRef) ?: return FalloDeCaptura.FOLIO_DESCONOCIDO
         if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) return FalloDeCaptura.FOLIO_RECHAZADO
+        val yaHayEntregaPendiente = cola.delFolio(folioRef).any {
+            it.operacion == OperacionDeGarantia.ENTREGAR && it.estado == EstadoDeComando.PENDIENTE
+        }
+        if (yaHayEntregaPendiente) return FalloDeCaptura.ENTREGA_YA_PENDIENTE
         return null
     }
 

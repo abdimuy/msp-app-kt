@@ -67,8 +67,7 @@ class LeerMisFolios @Inject constructor(
                 grupoApp = grupo,
                 articuloPrincipal = remoto?.seguimiento?.articuloPrincipal?.takeIf(
                     String::isNotBlank
-                ),
-                detenidoRemoto = remoto?.seguimiento?.detenido ?: false
+                )
             )
         }
 
@@ -101,8 +100,7 @@ class LeerMisFolios @Inject constructor(
         estadoRemoto = estado.takeIf { it.isNotBlank() },
         clienteNombre = clienteNombre?.takeIf { it.isNotBlank() },
         grupoApp = seguimiento?.grupoApp?.codigo?.takeIf { it.isNotBlank() },
-        articuloPrincipal = seguimiento?.articuloPrincipal?.takeIf { it.isNotBlank() },
-        detenidoRemoto = seguimiento?.detenido ?: false
+        articuloPrincipal = seguimiento?.articuloPrincipal?.takeIf { it.isNotBlank() }
     )
 
     private companion object {

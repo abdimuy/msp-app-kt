@@ -37,17 +37,32 @@ class RoomReintentoDeFolioAdapter @Inject constructor(
 
     override suspend fun reactivar(folioRef: String, ahora: Instant): Int = db.withTransaction {
         val texto = AppTime.toWireFormat(ahora)
-        val reactivados = comandos.reactivarDelFolio(folioRef, texto)
-        fotos.reactivarDelFolio(folioRef, texto)
-        val folio = folios.porId(folioRef)
-        if (folio != null && folio.ESTADO_LOCAL == EstadoLocalDeFolio.RECHAZADO.wireValue) {
-            val estado = if (folio.FOLIO_ID == null) {
-                EstadoLocalDeFolio.PENDIENTE_ENVIO
-            } else {
-                EstadoLocalDeFolio.ABIERTO
-            }
-            folios.marcarEstado(folioRef, estado.wireValue, null, texto)
-        }
-        reactivados
+        comandos.reactivarDelFolio(folioRef, texto)
     }
+
+    override suspend fun descartarRechazados(folioRef: String, ahora: Instant): Int =
+        db.withTransaction {
+            val texto = AppTime.toWireFormat(ahora)
+            fotos.descartarRechazadasDelFolio(folioRef)
+            val descartados = comandos.descartarRechazadosDelFolio(folioRef)
+            val folio = folios.porId(folioRef)
+            if (folio != null) {
+                val esLocalRechazado =
+                    folio.ESTADO_LOCAL == EstadoLocalDeFolio.RECHAZADO.wireValue &&
+                        folio.FOLIO_ID == null
+                if (esLocalRechazado) {
+                    folios.eliminar(folioRef)
+                } else if (folio.ULTIMO_ERROR != null ||
+                    folio.ESTADO_LOCAL == EstadoLocalDeFolio.RECHAZADO.wireValue
+                ) {
+                    folios.marcarEstado(
+                        folioRef,
+                        EstadoLocalDeFolio.ABIERTO.wireValue,
+                        null,
+                        texto
+                    )
+                }
+            }
+            descartados
+        }
 }

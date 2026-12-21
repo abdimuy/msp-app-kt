@@ -3,8 +3,12 @@ package com.example.msp_app.feature.garantias.ui
 import androidx.lifecycle.SavedStateHandle
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.EntregarGarantia
+import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import kotlinx.coroutines.Dispatchers
@@ -48,11 +52,16 @@ class EntregaViewModelTest {
         ubicacion: Ubicacion? =
             Ubicacion(latitud = 19.4326, longitud = -99.1332, precisionMetros = 9),
         ubicacionPort: UbicacionDeGarantiaPort = UbicacionFalsa(ubicacion = ubicacion),
-        cola: ColaFalsa = ColaFalsa()
+        cola: ColaFalsa = ColaFalsa(),
+        origen: OrigenDeFolio = OrigenDeFolio.CLIENTE
     ): EntregaMundo {
         val folios = FoliosFalsos(
             mutableListOf(
-                GarantiasFixtures.folio(id = FOLIO, estadoLocal = EstadoLocalDeFolio.ABIERTO)
+                GarantiasFixtures.folio(
+                    id = FOLIO,
+                    origen = origen,
+                    estadoLocal = EstadoLocalDeFolio.ABIERTO
+                )
             )
         )
         val fotos = FotosFalsas()
@@ -162,6 +171,63 @@ class EntregaViewModelTest {
         val estado = mundo.vm.state.value
         assertTrue("una base que no abre no cuelga la entrega", estado.falloTecnico)
         assertFalse(estado.guardado)
+    }
+
+    @Test
+    fun `doble toque tras guardar no encola una segunda entrega`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+        assertTrue(mundo.vm.state.value.guardado)
+
+        mundo.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(1, mundo.cola.encolados.size)
+        assertEquals(1, mundo.encolado.veces)
+    }
+
+    @Test
+    fun `no permite encolar una segunda entrega si ya hay una pendiente`() =
+        runTest(testDispatcher) {
+            val colaConEntrega = ColaFalsa(
+                mutableListOf(
+                    GarantiasFixtures.comando(
+                        id = 1,
+                        folioRef = FOLIO,
+                        operacion = OperacionDeGarantia.ENTREGAR,
+                        estado = EstadoDeComando.PENDIENTE
+                    )
+                )
+            )
+            val mundo = viewModel(cola = colaConEntrega)
+            advanceUntilIdle()
+
+            mundo.vm.guardar()
+            advanceUntilIdle()
+
+            assertEquals(FalloDeCaptura.ENTREGA_YA_PENDIENTE, mundo.vm.state.value.fallo)
+            assertFalse(mundo.vm.state.value.guardado)
+            assertTrue(mundo.cola.encolados.isEmpty())
+            assertEquals(0, mundo.encolado.veces)
+        }
+
+    @Test
+    fun `folio de piso oculta No se pudo entregar`() = runTest(testDispatcher) {
+        val mundo = viewModel(origen = OrigenDeFolio.PISO)
+        advanceUntilIdle()
+
+        assertFalse(mundo.vm.state.value.puedeRegistrarNoEntregado)
+    }
+
+    @Test
+    fun `folio de cliente muestra No se pudo entregar`() = runTest(testDispatcher) {
+        val mundo = viewModel(origen = OrigenDeFolio.CLIENTE)
+        advanceUntilIdle()
+
+        assertTrue(mundo.vm.state.value.puedeRegistrarNoEntregado)
     }
 
     private data class EntregaMundo(

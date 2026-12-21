@@ -15,6 +15,8 @@ import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * La cola de comandos de garantías: lo que el teléfono guardó y todavía no ha
@@ -64,6 +66,9 @@ interface ColaDeComandosPort {
      * el trabajador necesita ver el rechazo para detener a los que dependen.
      */
     suspend fun delFolio(folioRef: String): List<ComandoDeGarantia>
+
+    /** Observa los comandos de un folio para reaccionar a los avances del worker. */
+    fun observarDelFolio(folioRef: String): Flow<List<ComandoDeGarantia>> = emptyFlow()
 
     /** Un comando por su clave de idempotencia, o `null` si no está. */
     suspend fun porClave(clave: String): ComandoDeGarantia?

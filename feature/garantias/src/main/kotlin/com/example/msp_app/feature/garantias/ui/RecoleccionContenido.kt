@@ -116,11 +116,15 @@ fun RecoleccionContenido(
                 }
             }
         }
+        val etiquetaGuardar = state.acciones
+            .firstOrNull { it.etapaDestino == state.accionElegida }
+            ?.etiqueta
+            ?: TextosDeGarantias.GUARDAR_RECOLECCION
         MspPrimaryFieldButton(
             text = if (state.guardando) {
                 TextosDeGarantias.GUARDANDO_RECOLECCION
             } else {
-                TextosDeGarantias.GUARDAR_RECOLECCION
+                etiquetaGuardar
             },
             onClick = onGuardar,
             enabled = state.sePuedeGuardar,

@@ -3,6 +3,7 @@
 package com.example.msp_app.feature.garantias.data.http
 
 import com.example.msp_app.core.common.time.AppTime
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponibleDeArticulo
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.CodigoEtiqueta
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -87,8 +88,16 @@ data class ArticuloDto(
     @SerializedName("cerrado_en") val cerradoEn: String? = null,
     @SerializedName("created_at") val creadoEn: String? = null,
     @SerializedName("updated_at") val actualizadoEn: String? = null,
+    @SerializedName("acciones_disponibles") val accionesDisponibles: List<AccionDisponibleDto>? =
+        null,
     @SerializedName("ruta_articulo") val rutaArticulo: RutaArticuloDto? = null,
     @SerializedName("siguiente_paso") val siguientePaso: SiguientePasoDto? = null
+)
+
+data class AccionDisponibleDto(
+    @SerializedName("accion") val accion: String? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null,
+    @SerializedName("etapa_destino") val etapaDestino: String? = null
 )
 
 data class EventoDto(
@@ -239,9 +248,20 @@ private fun ArticuloDto.toDomain(): ArticuloDeGarantia = ArticuloDeGarantia(
     cerradoEn = AppTime.parseWireFormatOrNull(cerradoEn),
     creadoEn = creadoEn.aInstant(),
     actualizadoEn = actualizadoEn.aInstant(),
+    accionesDisponibles = accionesDisponibles.orEmpty().mapNotNull { it.toDomain() },
     rutaArticulo = rutaArticulo?.toDomain(),
     siguientePaso = siguientePaso?.toDomain()
 )
+
+private fun AccionDisponibleDto.toDomain(): AccionDisponibleDeArticulo? {
+    val codigo = accion?.takeIf { it.isNotBlank() } ?: return null
+    val texto = etiqueta?.takeIf { it.isNotBlank() } ?: return null
+    return AccionDisponibleDeArticulo(
+        accion = codigo,
+        etiqueta = texto,
+        etapaDestino = etapaDestino?.takeIf { it.isNotBlank() }
+    )
+}
 
 private fun EventoDto.toDomain(): EventoDeGarantia = EventoDeGarantia(
     id = id.orEmpty(),

@@ -85,8 +85,7 @@ class NoSePudoEntregarViewModel @Inject constructor(
             val motivos = leido.motivosNoEntrega
             mutable.value = mutable.value.copy(
                 cargando = false,
-                motivos = motivos,
-                motivoElegido = motivos.firstOrNull()?.codigo
+                motivos = motivos
             )
         }
     }
@@ -113,7 +112,7 @@ class NoSePudoEntregarViewModel @Inject constructor(
     @Suppress("TooGenericExceptionCaught")
     fun registrar() {
         val actual = mutable.value
-        if (actual.guardando) return
+        if (actual.guardando || actual.registrado) return
         val motivo = actual.motivoElegido
         if (motivo == null) {
             mutable.value = actual.copy(fallo = FalloDeCaptura.SIN_MOTIVO)
