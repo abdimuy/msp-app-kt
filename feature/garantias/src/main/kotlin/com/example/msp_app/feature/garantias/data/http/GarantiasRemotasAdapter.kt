@@ -9,6 +9,7 @@ import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import java.io.IOException
+import java.net.URLEncoder
 import javax.inject.Inject
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -61,26 +62,50 @@ class GarantiasRemotasAdapter @Inject constructor(
         cuerpo: CuerpoHttp
     ): ResultadoDeLaLlamada = llamar(clave, ruta, cuerpo)
 
-    override suspend fun listar(): List<FolioRemoto> = try {
-        api.listar("${RutasDeGarantia.LISTAR}?mios=true")
-            .items
-            .orEmpty()
-            .filter { !it.id.isNullOrBlank() }
-            .map { it.toFolioRemoto() }
-    } catch (fallo: HttpException) {
-        throw FalloDelServidor(fallo.code(), fallo)
-    }
+    override suspend fun listar(): List<FolioRemoto> =
+        listarTodasLasPaginas("${RutasDeGarantia.LISTAR}?mios=true")
 
     override suspend fun listarPorEstado(
         mios: Boolean,
         estado: EstadoTerminalDeFolio
-    ): List<FolioRemoto> = try {
+    ): List<FolioRemoto> {
         val literal = EstadosDeFolioDelServidor.de(estado)
-        api.listar("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$literal")
-            .items
-            .orEmpty()
-            .filter { !it.id.isNullOrBlank() }
-            .map { it.toFolioRemoto() }
+        return listarTodasLasPaginas("${RutasDeGarantia.LISTAR}?mios=$mios&estado=$literal")
+    }
+
+    /**
+     * Recorre `GET /v2/garantias` siguiendo `next_cursor` hasta que el servidor
+     * diga `has_more=false`.
+     *
+     * Leer sólo la primera página (20 por omisión) dejaba fuera de la bandeja
+     * todo folio más allá del vigésimo. Se piden páginas de [TAMANO_DE_PAGINA]
+     * (el tope del servidor) y se corta en [MAX_PAGINAS] por si un servidor
+     * defectuoso devolviera `has_more=true` para siempre; también se corta si el
+     * cursor no avanza o viene vacío. Un id repetido entre páginas se descarta.
+     */
+    private suspend fun listarTodasLasPaginas(rutaBase: String): List<FolioRemoto> = try {
+        val vistos = LinkedHashMap<String, FolioRemoto>()
+        var cursor: String? = null
+        var paginas = 0
+        do {
+            val ruta = buildString {
+                append(rutaBase)
+                append("&limit=").append(TAMANO_DE_PAGINA)
+                cursor?.let { valor ->
+                    val codificado = URLEncoder.encode(valor, Charsets.UTF_8.name())
+                    append("&cursor=").append(codificado)
+                }
+            }
+            val pagina = api.listar(ruta)
+            pagina.items.orEmpty()
+                .filter { !it.id.isNullOrBlank() }
+                .forEach { vistos.putIfAbsent(it.id.orEmpty(), it.toFolioRemoto()) }
+            paginas++
+            val siguiente = pagina.nextCursor?.takeIf { it.isNotBlank() }
+            val sigue = pagina.hasMore == true && siguiente != null && siguiente != cursor
+            cursor = siguiente
+        } while (sigue && paginas < MAX_PAGINAS)
+        vistos.values.toList()
     } catch (fallo: HttpException) {
         throw FalloDelServidor(fallo.code(), fallo)
     }
@@ -142,5 +167,11 @@ class GarantiasRemotasAdapter @Inject constructor(
         const val METODO_POST = "POST"
         const val METODO_NO_SOPORTADO = 405
         const val SIN_RED = "Sin conexión"
+
+        /** El tope de `limit` del servidor (`maxBandejaLimit` en `garfb/bandeja_repo.go`). */
+        const val TAMANO_DE_PAGINA = 100
+
+        /** Cota de seguridad: 50 páginas de 100 son 5,000 folios. */
+        const val MAX_PAGINAS = 50
     }
 }

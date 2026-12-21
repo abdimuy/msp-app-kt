@@ -4,6 +4,7 @@ import com.example.msp_app.core.network.AuthTokenProvider
 import com.example.msp_app.core.network.BearerAuthInterceptor
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.EstadoTerminalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
@@ -24,6 +25,7 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 
 /**
  * El transporte del API v2 sobre Retrofit.
@@ -196,7 +198,7 @@ class GarantiasRemotasAdapterTest {
 
         val folios = adaptador.listar()
 
-        assertEquals("${RutasDeGarantia.LISTAR}?mios=true", api.ultimaRuta)
+        assertEquals("${RutasDeGarantia.LISTAR}?mios=true&limit=100", api.ultimaRuta)
         assertEquals(1, folios.size)
         assertEquals("folio-remoto-1", folios.single().id)
         assertEquals("GA-002800", folios.single().folio)
@@ -244,7 +246,7 @@ class GarantiasRemotasAdapterTest {
 
         val res = adaptador.listarPorEstado(mios = true, estado = EstadoTerminalDeFolio.ENTREGADO)
 
-        assertEquals("v2/garantias?mios=true&estado=entregado", api.ultimaRuta)
+        assertEquals("v2/garantias?mios=true&estado=entregado&limit=100", api.ultimaRuta)
         assertEquals(listOf("f-1"), res.map { it.id })
     }
 
@@ -255,7 +257,149 @@ class GarantiasRemotasAdapterTest {
 
         adaptador.listarPorEstado(mios = true, estado = EstadoTerminalDeFolio.CERRADO)
 
-        assertEquals("v2/garantias?mios=true&estado=cerrado", api.ultimaRuta)
+        assertEquals("v2/garantias?mios=true&estado=cerrado&limit=100", api.ultimaRuta)
+    }
+
+    @Test
+    fun `listar sigue next_cursor hasta que has_more es falso`() = runTest {
+        val api = ApiFalsa(
+            paginas = listOf(
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-1"), GarantiaDto(id = "f-2")),
+                    nextCursor = "eyJ0IjoiMjAyNi0xMi0xMCJ9+/=",
+                    hasMore = true
+                ),
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-3")),
+                    nextCursor = "cursor-2",
+                    hasMore = true
+                ),
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-4")),
+                    nextCursor = "",
+                    hasMore = false
+                )
+            )
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listar()
+
+        assertEquals(listOf("f-1", "f-2", "f-3", "f-4"), folios.map { it.id })
+        assertEquals(
+            listOf(
+                "v2/garantias?mios=true&limit=100",
+                "v2/garantias?mios=true&limit=100&cursor=eyJ0IjoiMjAyNi0xMi0xMCJ9%2B%2F%3D",
+                "v2/garantias?mios=true&limit=100&cursor=cursor-2"
+            ),
+            api.rutas
+        )
+    }
+
+    @Test
+    fun `listarPorEstado tambien recorre todas las paginas`() = runTest {
+        val api = ApiFalsa(
+            paginas = listOf(
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-1")),
+                    nextCursor = "c-1",
+                    hasMore = true
+                ),
+                ListaDeGarantiasDto(items = listOf(GarantiaDto(id = "f-2")), hasMore = false)
+            )
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listarPorEstado(mios = true, estado = EstadoTerminalDeFolio.CERRADO)
+
+        assertEquals(listOf("f-1", "f-2"), folios.map { it.id })
+        assertEquals(2, api.rutas.size)
+    }
+
+    @Test
+    fun `un servidor que siempre dice has_more se corta en el tope de paginas`() = runTest {
+        var n = 0
+        val api = ApiFalsa(
+            paginaInfinita = {
+                n++
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-$n")),
+                    nextCursor = "c-$n",
+                    hasMore = true
+                )
+            }
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listar()
+
+        assertEquals(50, api.rutas.size)
+        assertEquals(50, folios.size)
+    }
+
+    @Test
+    fun `un cursor que no avanza no repite la misma pagina para siempre`() = runTest {
+        val api = ApiFalsa(
+            paginaInfinita = {
+                ListaDeGarantiasDto(
+                    items = listOf(GarantiaDto(id = "f-1")),
+                    nextCursor = "el-mismo",
+                    hasMore = true
+                )
+            }
+        )
+        val adaptador = GarantiasRemotasAdapter(api)
+
+        val folios = adaptador.listar()
+
+        assertEquals(2, api.rutas.size)
+        assertEquals(listOf("f-1"), folios.map { it.id })
+    }
+
+    @Test
+    fun `las acciones disponibles del servidor llegan al dominio por gson`() = runTest {
+        val server = MockWebServer()
+        // Forma medida contra el API (`fe576785`): artículo `pendiente_recoleccion`
+        // de un folio de cliente en proceso; el segundo folio es de un servidor
+        // viejo sin `acciones_disponibles`.
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {"items":[
+                  {"id":"f-1","folio":"GA-1","origen":"cliente","estado":"en_proceso",
+                   "acciones_disponibles":[{"accion":"agregar_articulo","etiqueta":"Agregar artículo"},
+                     {"accion":"cancelar","etiqueta":"Cancelar garantía"}],
+                   "articulos":[{"id":"a-1","etapa":"pendiente_recoleccion",
+                     "acciones_disponibles":[
+                       {"accion":"avanzar_articulo","etiqueta":"Recolectar","etapa_destino":"recolectado"},
+                       {"accion":"mover_articulo","etiqueta":"Mover de ubicación"}]}]},
+                  {"id":"f-2","folio":"GA-2","origen":"piso","estado":"abierto"}
+                ],"next_cursor":"","has_more":false}
+                """.trimIndent()
+            )
+        )
+        server.start()
+        try {
+            val api = Retrofit.Builder()
+                .baseUrl(server.url("/"))
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+                .create(V2GarantiasApi::class.java)
+
+            val folios = GarantiasRemotasAdapter(api).listar()
+
+            assertEquals(
+                listOf(
+                    AccionDisponible("agregar_articulo", "Agregar artículo"),
+                    AccionDisponible("cancelar", "Cancelar garantía")
+                ),
+                folios[0].accionesDisponibles
+            )
+            assertTrue("sin lista = vacía", folios[1].accionesDisponibles.isEmpty())
+            assertEquals("/v2/garantias?mios=true&limit=100", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
@@ -293,6 +437,7 @@ class GarantiasRemotasAdapterTest {
         }
     }
 
+    @Suppress("LongParameterList") // una respuesta preparada por endpoint del API.
     private class ApiFalsa(
         private val respuesta: Response<ResponseBody> = Response.success(
             "".toResponseBody("application/json".toMediaType())
@@ -301,8 +446,13 @@ class GarantiasRemotasAdapterTest {
         private val detalleDto: DetalleDeGarantiaDto = DetalleDeGarantiaDto(),
         private val listaDto: ListaDeGarantiasDto = ListaDeGarantiasDto(),
         private val imagenRespuesta: ResponseBody = "".toResponseBody("image/png".toMediaType()),
-        private val statusDeErrorDelDetalle: Int? = null
+        private val statusDeErrorDelDetalle: Int? = null,
+        private val paginas: List<ListaDeGarantiasDto>? = null,
+        private val paginaInfinita: (() -> ListaDeGarantiasDto)? = null
     ) : V2GarantiasApi {
+
+        /** Cada ruta de `listar`, en orden: una por página pedida. */
+        val rutas = mutableListOf<String>()
 
         var llamadas: Int = 0
         var ultimaClave: String? = null
@@ -324,7 +474,10 @@ class GarantiasRemotasAdapterTest {
 
         override suspend fun listar(ruta: String): ListaDeGarantiasDto {
             ultimaRuta = ruta
+            rutas += ruta
             if (fallar) throw IOException("sin señal")
+            paginaInfinita?.let { return it() }
+            paginas?.let { return it[rutas.size - 1] }
             statusDeErrorDelDetalle?.let { status ->
                 throw HttpException(
                     Response.error<ListaDeGarantiasDto>(
