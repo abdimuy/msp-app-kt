@@ -64,6 +64,12 @@ internal object MotivosDeLaCola {
     /** Los comandos detrás de una entrega rechazada ya no pueden viajar. */
     const val ENTREGA_RECHAZADA: String = "Entrega rechazada"
 
+    /**
+     * El trabajador agotó sus intentos sin terminar la pasada. A diferencia de
+     * los otros motivos de detención, éste sí se reintenta desde el detalle.
+     */
+    const val INTENTOS_AGOTADOS: String = "Intentos agotados"
+
     /** Una foto cuyo evento quedó detrás de un rechazo ya no puede subir. */
     const val FOTO_DETENIDA: String = "Foto detenida"
 }

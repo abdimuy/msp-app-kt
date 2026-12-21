@@ -7,6 +7,7 @@ import com.example.msp_app.feature.garantias.domain.ClasificadorDeEnvio
 import com.example.msp_app.feature.garantias.domain.DecisionDeEnvio
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
+import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
@@ -76,6 +77,24 @@ internal class ProcesadorDeLaCola @Inject constructor(
             comandosPendientes = cola.pendientes().size,
             fotosPendientes = subidor.pendientesCount()
         )
+    }
+
+    /**
+     * El trabajador agotó sus intentos sin poder terminar una pasada.
+     *
+     * Lo que seguía `pendiente` pasa a `detenido` con
+     * [MotivosDeLaCola.INTENTOS_AGOTADOS]: deja de contar como trabajo y el
+     * detalle lo muestra con "Reintentar", en vez de quedarse varado sin que
+     * nadie lo vea. Sus fotos se rechazan por la misma razón que las de un
+     * comando detenido detrás de un rechazo: sin su evento nunca podrían subir
+     * y mantendrían vivo al trabajador. "Reintentar" las devuelve con él.
+     */
+    override suspend fun detenerPorIntentosAgotados(): Int {
+        val ahora = reloj.now()
+        val pendientes = cola.pendientes()
+        pendientes.forEach { cola.marcarDetenido(it.id, MotivosDeLaCola.INTENTOS_AGOTADOS, ahora) }
+        rechazarFotosDe(pendientes, ahora)
+        return pendientes.size
     }
 
     /** Recorre los folios y devuelve `false` cuando no hay señal para seguir. */
@@ -342,9 +361,7 @@ internal class ProcesadorDeLaCola @Inject constructor(
         acumulado: Acumulado
     ) {
         val posteriores = cola.delFolio(folioRef).filter {
-            it.id > rechazado.id &&
-                it.estado == EstadoDeComando.PENDIENTE &&
-                dependeDelRechazado(it, rechazado)
+            it.estado == EstadoDeComando.PENDIENTE && SalidaDeComandos.dependeDe(it, rechazado)
         }
         if (posteriores.isNotEmpty()) {
             val motivo = motivoDeLaDetencion(rechazado.operacion)
@@ -354,15 +371,6 @@ internal class ProcesadorDeLaCola @Inject constructor(
             }
         }
         rechazarFotosDe(posteriores + rechazado, ahora)
-    }
-
-    private fun dependeDelRechazado(
-        candidato: ComandoDeGarantia,
-        rechazado: ComandoDeGarantia
-    ): Boolean {
-        if (rechazado.operacion == OperacionDeGarantia.ABRIR_FOLIO) return true
-        val articulo = rechazado.articuloRef ?: return false
-        return candidato.articuloRef == articulo
     }
 
     private suspend fun rechazarFotosDe(comandos: List<ComandoDeGarantia>, ahora: Instant) {

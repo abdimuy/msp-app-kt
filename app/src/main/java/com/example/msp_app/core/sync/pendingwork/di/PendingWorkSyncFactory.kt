@@ -2,11 +2,14 @@ package com.example.msp_app.core.sync.pendingwork.di
 
 import android.content.Context
 import androidx.annotation.VisibleForTesting
+import com.example.msp_app.BuildConfig
+import com.example.msp_app.core.common.sync.pendingwork.domain.ports.PendingWorkSynchronizer
 import com.example.msp_app.core.common.sync.pendingwork.domain.ports.SessionSyncGate
 import com.example.msp_app.core.common.sync.pendingwork.domain.usecases.SyncAllPendingWorkUseCase
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.core.database.AppDatabase
 import com.example.msp_app.core.database.entities.LocalSaleEntity
+import com.example.msp_app.core.sync.pendingwork.data.enqueuers.GarantiasV2WorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.GuaranteeEventsWorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.GuaranteesWorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.LocalSalesWorkManagerEnqueuer
@@ -15,6 +18,7 @@ import com.example.msp_app.core.sync.pendingwork.data.enqueuers.RemoteSaleCorrec
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.VisitsWorkManagerEnqueuer
 import com.example.msp_app.core.sync.pendingwork.data.gates.InMemorySessionSyncGate
 import com.example.msp_app.core.sync.pendingwork.data.observers.RemoteLoggerSessionSyncObserver
+import com.example.msp_app.core.sync.pendingwork.data.synchronizers.GarantiasV2PendingSynchronizer
 import com.example.msp_app.core.sync.pendingwork.data.synchronizers.GuaranteeEventsPendingSynchronizer
 import com.example.msp_app.core.sync.pendingwork.data.synchronizers.GuaranteesPendingSynchronizer
 import com.example.msp_app.core.sync.pendingwork.data.synchronizers.LocalSalesPendingSynchronizer
@@ -67,17 +71,31 @@ object PendingWorkSyncFactory {
     ): List<String> = visitsDataSource.getPendingVisitIdsOrdered()
 
     /**
+     * Lo que el barrido de garantías v2 cuenta como trabajo: comandos y fotos
+     * en `pendiente`. Lo detenido o rechazado no entra; sale desde el detalle.
+     */
+    @VisibleForTesting
+    internal suspend fun garantiasV2ParaElBarrido(db: AppDatabase): Int =
+        db.garantiaComandoDao().pendientesCount() + db.garantiaFotoDao().pendientesCount()
+
+    /**
      * [clock] alimenta el predicado de expiración del candado de
      * `local_sale` (Task 4 del plan "Corregir una venta antes de que suba").
      * Se inyecta —en vez de leer el reloj dentro del barrido— porque el
      * arrendamiento es una regla de negocio con prueba propia, y con el reloj
      * escondido no habría forma de probar "con candado vivo no se reencola,
      * con candado vencido sí" sin esperar tres minutos de verdad.
+     *
+     * [garantiasV2] es `BuildConfig.GARANTIAS_V2`: con la captura v2 apagada
+     * (prod hoy) el barrido de su cola ni siquiera se registra, así que no
+     * corre ninguna consulta ni se encola nada nuevo. Es parámetro para que la
+     * prueba ejerza los dos lados del interruptor.
      */
     fun createUseCase(
         context: Context,
         gate: SessionSyncGate = singletonGate,
-        clock: AppClock = AppClock.System
+        clock: AppClock = AppClock.System,
+        garantiasV2: Boolean = BuildConfig.GARANTIAS_V2
     ): SyncAllPendingWorkUseCase {
         val appContext = context.applicationContext
 
@@ -121,16 +139,31 @@ object PendingWorkSyncFactory {
             enqueuer = GuaranteeEventsWorkManagerEnqueuer(appContext)
         )
 
+        // La cola de garantías v2 (`:feature:garantias`). Un solo trabajo
+        // único con `KEEP`, como el resto del camino: si ya hay una pasada en
+        // cola o en backoff, este barrido no la pisa.
+        val garantiasV2Synchronizer: PendingWorkSynchronizer? = if (garantiasV2) {
+            GarantiasV2PendingSynchronizer(
+                fetchPendingCount = {
+                    garantiasV2ParaElBarrido(AppDatabase.getInstance(appContext))
+                },
+                enqueuer = GarantiasV2WorkManagerEnqueuer(appContext)
+            )
+        } else {
+            null
+        }
+
         val observer = RemoteLoggerSessionSyncObserver(appContext)
 
         return SyncAllPendingWorkUseCase(
-            synchronizers = listOf(
+            synchronizers = listOfNotNull(
                 localSalesSynchronizer,
                 remoteSaleCorrectionsSynchronizer,
                 paymentsSynchronizer,
                 visitsSynchronizer,
                 guaranteesSynchronizer,
-                guaranteeEventsSynchronizer
+                guaranteeEventsSynchronizer,
+                garantiasV2Synchronizer
             ),
             gate = gate,
             observer = observer

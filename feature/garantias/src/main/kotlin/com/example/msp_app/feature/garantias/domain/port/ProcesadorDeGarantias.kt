@@ -39,4 +39,11 @@ data class ResultadoDeLaCola(
  */
 interface ProcesadorDeGarantias {
     suspend fun procesar(): ResultadoDeLaCola
+
+    /**
+     * El trabajador agotó sus intentos: lo que seguía `pendiente` pasa a
+     * `detenido` para que el detalle lo muestre con "Reintentar" en vez de
+     * dejarlo varado sin aviso. Devuelve cuántos comandos se detuvieron.
+     */
+    suspend fun detenerPorIntentosAgotados(): Int
 }

@@ -314,6 +314,30 @@ class ProcesadorDeLaColaTest {
     }
 
     @Test
+    fun `al agotar los intentos lo pendiente queda detenido y visible con sus fotos`() = runTest {
+        val enviado = avanzarDelFolio(id = 1).copy(estado = EstadoDeComando.ENVIADO)
+        val avanzar = avanzarDelFolio(id = 2)
+        val fotoDelAvanzar = foto("foto-del-avanzar").copy(
+            eventoRef = avanzar.eventoRef,
+            eventoId = null
+        )
+        val mundo = Mundo(
+            comandos = listOf(enviado, avanzar),
+            evidencia = Evidencia(fotos = listOf(fotoDelAvanzar))
+        )
+
+        val detenidos = mundo.procesador.detenerPorIntentosAgotados()
+
+        assertEquals(1, detenidos)
+        assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(enviado.id))
+        assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(avanzar.id))
+        assertEquals(MotivosDeLaCola.INTENTOS_AGOTADOS, mundo.cola.errorDe(avanzar.id))
+        assertEquals(EstadoDeFoto.RECHAZADA, mundo.fotos.estadoDe(fotoDelAvanzar.clave))
+        // Ya no queda trabajo que mantenga vivo al trabajador.
+        assertFalse(mundo.procesador.procesar().quedaTrabajo)
+    }
+
+    @Test
     fun `cola con INICIAR_PROCESO sin senal respeta el orden y reintenta con la misma clave`() =
         runTest {
             val inicio = comando(
