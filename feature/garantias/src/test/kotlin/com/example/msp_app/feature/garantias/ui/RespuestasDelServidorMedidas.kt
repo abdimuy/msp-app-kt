@@ -23,26 +23,41 @@ import com.google.gson.Gson
  */
 internal object RespuestasDelServidorMedidas {
 
-    /** Folio de cliente `abierto`, artículo `registrado` en el domicilio. */
-    const val ARTICULO_CLIENTE_ABIERTO_REGISTRADO = "[]"
+    /**
+     * Folio de cliente `abierto`, artículo `registrado` en el domicilio, con el
+     * servidor que hace "Recolectar en domicilio".
+     *
+     * Medido el 2026-12-21 en dev (sin Firebird), `msp-api-acciones-folio`
+     * commit `90bc05e6`, con una prueba temporal en `internal/garantias/domain`
+     * que imprime `AccionesDisponibles(g, a)` para cliente/piso × abierto/
+     * en_proceso con el artículo `registrado` (borrada después). Control
+     * positivo: piso abierto salió `[]` y piso en proceso "Recibir en
+     * revisión", así que la prueba distinguía los casos.
+     */
+    const val ARTICULO_CLIENTE_ABIERTO_REGISTRADO =
+        """[{"accion":"avanzar_articulo","etiqueta":"Recolectar","etapa_destino":"recolectado"}]"""
+
+    /** Lo mismo con el servidor anterior a "Recolectar en domicilio" (`fe576785`). */
+    const val ARTICULO_CLIENTE_ABIERTO_REGISTRADO_SERVIDOR_ANTERIOR = "[]"
+
     const val FOLIO_CLIENTE_ABIERTO =
         """[{"accion":"agregar_articulo","etiqueta":"Agregar artículo"},""" +
             """{"accion":"iniciar_proceso","etiqueta":"Iniciar proceso"},""" +
             """{"accion":"cancelar","etiqueta":"Cancelar garantía"}]"""
 
     /**
-     * "Recolectar en domicilio": folio de cliente `abierto`, artículo
-     * `registrado`, con el servidor que lo admite. No es una medición de esta
-     * suite: es el JSON que fija `TestRecolectarEnDomicilio_DetalleDelFolioAbierto`
-     * (`internal/garantias/infra/garhttp/recolectar_en_domicilio_test.go`, rama
-     * `feat/garantias-recolectar-al-abrir`, commit `556a2c21`), copiado tal cual.
-     * Las acciones del folio no cambian ([FOLIO_CLIENTE_ABIERTO]).
+     * Folio de cliente `en_proceso`, artículo `registrado`: el servidor nuevo
+     * lista "Programar recolección" **y** "Recolectar" (misma medición que
+     * [ARTICULO_CLIENTE_ABIERTO_REGISTRADO]).
      */
-    const val ARTICULO_CLIENTE_ABIERTO_REGISTRADO_EN_DOMICILIO =
-        """[{"accion":"avanzar_articulo","etiqueta":"Recolectar","etapa_destino":"recolectado"}]"""
-
-    /** Folio de cliente `en_proceso`, artículo `registrado`. */
     const val ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO =
+        """[{"accion":"avanzar_articulo","etiqueta":"Programar recolección",""" +
+            """"etapa_destino":"pendiente_recoleccion"},""" +
+            """{"accion":"avanzar_articulo","etiqueta":"Recolectar","etapa_destino":"recolectado"},""" +
+            """{"accion":"mover_articulo","etiqueta":"Mover de ubicación"}]"""
+
+    /** Lo mismo con el servidor anterior a "Recolectar en domicilio" (`fe576785`). */
+    const val ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO_SERVIDOR_ANTERIOR =
         """[{"accion":"avanzar_articulo","etiqueta":"Programar recolección",""" +
             """"etapa_destino":"pendiente_recoleccion"},""" +
             """{"accion":"mover_articulo","etiqueta":"Mover de ubicación"}]"""

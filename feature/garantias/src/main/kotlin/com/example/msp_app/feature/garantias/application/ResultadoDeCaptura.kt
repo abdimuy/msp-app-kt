@@ -89,7 +89,20 @@ enum class FalloDeCaptura {
      * detenida). Una segunda llevaría **otra** clave de idempotencia y el
      * servidor no podría reconocerla como la misma entrega.
      */
-    ENTREGA_YA_EN_COLA
+    ENTREGA_YA_EN_COLA,
+
+    /**
+     * El artículo ya tiene un avance detenido en la cola, esperando
+     * "Reintentar". Otro avance saldría después del viejo y uno de los dos
+     * llegaría sobre la etapa ya cambiada: rechazo seguro.
+     */
+    AVANCE_YA_EN_COLA,
+
+    /**
+     * Entrega o "No se pudo entregar" sobre un folio de piso: un artículo de
+     * piso nunca se entrega a un cliente.
+     */
+    FOLIO_DE_PISO
 }
 
 /**

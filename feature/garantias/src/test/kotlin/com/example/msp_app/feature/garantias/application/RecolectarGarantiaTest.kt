@@ -113,6 +113,25 @@ class RecolectarGarantiaTest {
     }
 
     @Test
+    fun `con un avance detenido del mismo articulo se bloquea y no encola otro`() = runTest {
+        val mundo = Mundo(
+            comandos = listOf(
+                GarantiasFixtures.comando(
+                    id = 1,
+                    folioRef = FOLIO,
+                    articuloRef = ARTICULO,
+                    estado = EstadoDeComando.DETENIDO
+                )
+            )
+        )
+
+        val resultado = mundo.recolectar.ejecutar(recoleccion())
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.AVANCE_YA_EN_COLA), resultado)
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
+
+    @Test
     fun `un avance ya enviado del mismo articulo no impide recolectar`() = runTest {
         val mundo = Mundo(
             comandos = listOf(

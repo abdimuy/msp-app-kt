@@ -46,6 +46,7 @@ import com.example.msp_app.feature.garantias.domain.port.ReintentoDeFolioPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -235,10 +236,19 @@ internal class RemotasFalsas(
         return listar()
     }
 
+    /**
+     * Milisegundos (virtuales) que tarda en contestar el detalle. Lo que se
+     * contesta se toma **antes** de esperar: una lectura lenta devuelve lo que
+     * había cuando se pidió, como una respuesta vieja de la red.
+     */
+    var demoraDelDetalle: Long = 0
+
     override suspend fun detalle(folioId: String): DetalleDeGarantia {
         if (sinSenal) throw IOException("sin señal")
         statusDeFallo?.let { throw FalloDelServidor(it) }
-        return checkNotNull(detalle) { "la prueba no preparó el detalle de $folioId" }
+        val respuesta = checkNotNull(detalle) { "la prueba no preparó el detalle de $folioId" }
+        if (demoraDelDetalle > 0) delay(demoraDelDetalle)
+        return respuesta
     }
 
     override suspend fun imagen(folioId: String, eventoId: String, imagenId: String): ByteArray {

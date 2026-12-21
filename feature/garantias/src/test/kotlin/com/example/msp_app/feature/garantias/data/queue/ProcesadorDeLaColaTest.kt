@@ -1,11 +1,17 @@
 package com.example.msp_app.feature.garantias.data.queue
 
 import com.example.msp_app.core.testing.time.FakeClock
+import com.example.msp_app.feature.garantias.application.AbrirFolioDeGarantia
+import com.example.msp_app.feature.garantias.application.RecolectarGarantia
 import com.example.msp_app.feature.garantias.data.http.CuerpoDeGarantia
+import com.example.msp_app.feature.garantias.data.http.CuerposDeCapturaAdapter
 import com.example.msp_app.feature.garantias.data.http.DatosDeEntrega
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
+import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
+import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
 import com.example.msp_app.feature.garantias.domain.model.CuerpoHttp
@@ -18,10 +24,12 @@ import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.FolioRemoto
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
+import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
 import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
+import com.example.msp_app.feature.garantias.domain.model.RecoleccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
@@ -32,6 +40,11 @@ import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import com.example.msp_app.feature.garantias.domain.port.FotosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
 import com.example.msp_app.feature.garantias.domain.port.ResolucionDeReferenciasPort
+import com.example.msp_app.feature.garantias.ui.AperturasFalsas as AperturasDeCaptura
+import com.example.msp_app.feature.garantias.ui.ClavesFalsas as ClavesDeCaptura
+import com.example.msp_app.feature.garantias.ui.ColaFalsa as ColaDeCaptura
+import com.example.msp_app.feature.garantias.ui.EncoladoFalso as EncoladoDeCaptura
+import com.example.msp_app.feature.garantias.ui.FoliosFalsos as FoliosDeCaptura
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
@@ -457,6 +470,133 @@ class ProcesadorDeLaColaTest {
         }
 
     @Test
+    fun `un detenido que espera reintentar frena lo que sigue del folio`() = runTest {
+        val detenido = avanzarDelFolio(id = 1).copy(
+            estado = EstadoDeComando.DETENIDO,
+            ultimoError = MotivosDeLaCola.INTENTOS_AGOTADOS
+        )
+        val entregar = entregaDelFolio(id = 2)
+        val mundo = Mundo(
+            comandos = listOf(detenido, entregar),
+            respuestas = listOf(ResultadoDeLaLlamada.Respuesta(status = 200)),
+            detalles = mapOf("folio-servidor-1" to detalleConEvento(detenido.clave))
+        )
+
+        val resultado = mundo.procesador.procesar()
+
+        // La entrega no sale antes que el avance detenido: queda detenida
+        // detrás de él y ya no cuenta como trabajo del trabajador.
+        assertTrue(mundo.remotas.enviados.isEmpty())
+        assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(entregar.id))
+        assertEquals(MotivosDeLaCola.DETRAS_DE_UN_DETENIDO, mundo.cola.errorDe(entregar.id))
+        assertFalse(resultado.quedaTrabajo)
+        // "Reintentar" los devuelve a los dos; "Descartar" no toca ninguno.
+        val cola = listOf(detenido, entregar.copy(estado = EstadoDeComando.DETENIDO))
+        assertEquals(listOf(1L, 2L), SalidaDeComandos.reintentables(cola).map { it.id })
+        assertTrue(SalidaDeComandos.descartables(cola).isEmpty())
+    }
+
+    @Test
+    fun `tras reintentar el avance y la entrega salen en su orden`() = runTest {
+        val avance = avanzarDelFolio(id = 1)
+        val entregar = entregaDelFolio(id = 2)
+        val mundo = Mundo(
+            comandos = listOf(avance, entregar),
+            respuestas = listOf(
+                ResultadoDeLaLlamada.Respuesta(status = 200),
+                ResultadoDeLaLlamada.Respuesta(status = 200)
+            ),
+            detalles = mapOf("folio-servidor-1" to detalleConEvento(avance.clave))
+        )
+
+        mundo.procesador.procesar()
+
+        assertEquals(
+            listOf(RUTA_AVANZAR_RESUELTA, "v2/garantias/folio-servidor-1/entregar"),
+            mundo.remotas.enviados.map { it.ruta }
+        )
+    }
+
+    @Test
+    fun `un detenido detras de un rechazo no frena al otro articulo`() = runTest {
+        val rechazado = avanzarDelFolio(id = 1).copy(
+            estado = EstadoDeComando.RECHAZADO,
+            ultimoError = "el folio no admite esa operación en su estado actual"
+        )
+        val dependiente = avanzarDelFolio(id = 2).copy(
+            estado = EstadoDeComando.DETENIDO,
+            ultimoError = MotivosDeLaCola.ARTICULO_RECHAZADO
+        )
+        val otroArticulo = avanzarDelFolio(id = 3).copy(
+            articuloRef = "articulo-local-2",
+            articuloId = "articulo-servidor-2"
+        )
+        val mundo = Mundo(
+            comandos = listOf(rechazado, dependiente, otroArticulo),
+            respuestas = listOf(ResultadoDeLaLlamada.Respuesta(status = 200)),
+            detalles = mapOf("folio-servidor-1" to detalleConEvento(otroArticulo.clave))
+        )
+
+        mundo.procesador.procesar()
+
+        assertEquals(EstadoDeComando.ENVIADO, mundo.cola.estadoDe(otroArticulo.id))
+        assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(dependiente.id))
+        assertEquals(
+            listOf(1L, 2L),
+            SalidaDeComandos.descartables(listOf(rechazado, dependiente)).map { it.id }
+        )
+    }
+
+    @Test
+    fun `abrir y recolectar en domicilio salen en orden con el articulo resuelto`() = runTest {
+        val comandos = colaDeAbrirYRecolectar()
+        val mundo = Mundo(
+            comandos = comandos,
+            respuestas = listOf(
+                ResultadoDeLaLlamada.Respuesta(
+                    status = 201,
+                    cuerpo = """{"id":"folio-servidor-1"}"""
+                ),
+                ResultadoDeLaLlamada.Respuesta(status = 200),
+                ResultadoDeLaLlamada.Respuesta(status = 200)
+            ),
+            detalles = mapOf(
+                "folio-servidor-1" to detalle(
+                    claveDeAgregar = comandos[1].clave,
+                    claveDeAvanzar = comandos[2].clave,
+                    claveDeOtraRecoleccion = "otra"
+                )
+            )
+        )
+
+        val resultado = mundo.procesador.procesar()
+
+        assertEquals(
+            listOf(
+                OperacionDeGarantia.ABRIR_FOLIO,
+                OperacionDeGarantia.AGREGAR_ARTICULO,
+                OperacionDeGarantia.AVANZAR_ARTICULO
+            ),
+            comandos.map { it.operacion }
+        )
+        assertEquals(
+            listOf(
+                RutasDeGarantia.ABRIR,
+                "v2/garantias/folio-servidor-1/articulos",
+                RUTA_AVANZAR_RESUELTA
+            ),
+            mundo.remotas.enviados.map { it.ruta }
+        )
+        assertTrue(mundo.remotas.enviados[2].cuerpo.texto.contains("recolectado"))
+        // El avance viajó con el id que el servidor le dio al agregar.
+        assertEquals(
+            listOf(comandos[1].articuloRef to "articulo-servidor-1"),
+            mundo.resolucion.articulos.map { it.first to it.second }.distinct()
+        )
+        assertEquals(3, resultado.comandosEnviados)
+    }
+
+    @Test
     fun `un rechazo viejo que no es el abrir no congela al comando nuevo del folio`() = runTest {
         val viejo = avanzarDelFolio(id = 1).copy(
             estado = EstadoDeComando.RECHAZADO,
@@ -860,6 +1000,74 @@ class ProcesadorDeLaColaTest {
         )
         return EscenarioDelFolio(mundo = mundo, abrir = abrir)
     }
+
+    /**
+     * Lo que encolan "Abrir garantía" de cliente con un artículo y, sin señal,
+     * "Recolectar" sobre ese artículo recién abierto, con los `ID` de Room.
+     */
+    private suspend fun colaDeAbrirYRecolectar(): List<ComandoDeGarantia> {
+        // La cola la arman los casos de uso reales, no la prueba.
+        val claves = ClavesDeCaptura()
+        val aperturas = AperturasDeCaptura()
+        val cuerpos = CuerposDeCapturaAdapter()
+        val reloj = FakeClock(ahora)
+        AbrirFolioDeGarantia(aperturas, cuerpos, claves, EncoladoDeCaptura(), reloj).ejecutar(
+            AperturaDeGarantia(
+                origen = OrigenDeFolio.CLIENTE,
+                descripcion = "No enfría",
+                articulos = listOf(ArticuloNuevo("REF-19KG", "Refrigerador 19 pies")),
+                clienteId = 4_211,
+                ventaId = 98_310
+            )
+        )
+        val alta = aperturas.guardadas.single()
+        val colaDeCaptura = ColaDeCaptura()
+        RecolectarGarantia(
+            FoliosDeCaptura(mutableListOf(alta.folio)),
+            colaDeCaptura,
+            cuerpos,
+            claves,
+            EncoladoDeCaptura(),
+            reloj
+        ).ejecutar(
+            RecoleccionDeGarantia(
+                folioRef = alta.folio.id,
+                articuloRef = checkNotNull(alta.articulo.articuloRef),
+                etapaDestino = "recolectado",
+                fotos = listOf(FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg"))
+            )
+        )
+        val nuevos = listOf(alta.abrir) + alta.articulos + colaDeCaptura.encolados
+        return nuevos.mapIndexed { i, nuevo -> nuevo.guardado(i + 1L) }
+    }
+
+    /** Una entrega del folio ya abierto en el servidor, lista para viajar. */
+    private fun entregaDelFolio(id: Long): ComandoDeGarantia = comando(
+        id = id,
+        operacion = OperacionDeGarantia.ENTREGAR,
+        ruta = RutasDeGarantia.ENTREGAR,
+        folioRef = "folio-local-1",
+        cuerpo = """{"entregado":true}"""
+    ).copy(folioId = "folio-servidor-1")
+
+    /** Un comando de la captura como lo guarda Room, con su `ID`. */
+    private fun ComandoNuevo.guardado(id: Long): ComandoDeGarantia = ComandoDeGarantia(
+        id = id,
+        clave = clave,
+        operacion = operacion,
+        metodo = metodo,
+        ruta = ruta,
+        cuerpo = cuerpo,
+        contentType = contentType,
+        deviceCreatedAt = deviceCreatedAt,
+        estado = EstadoDeComando.PENDIENTE,
+        intentos = 0,
+        creadoEn = deviceCreatedAt,
+        actualizadoEn = deviceCreatedAt,
+        folioRef = folioRef,
+        articuloRef = articuloRef,
+        eventoRef = eventoRef
+    )
 
     /** Un `avanzar` de un artículo ya resuelto: listo para viajar. */
     private fun avanzarDelFolio(id: Long): ComandoDeGarantia = comando(

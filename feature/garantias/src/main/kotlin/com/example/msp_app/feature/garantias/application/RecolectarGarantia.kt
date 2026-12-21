@@ -66,6 +66,9 @@ class RecolectarGarantia @Inject constructor(
         if (yaHayRecoleccionPendiente(recoleccion, comandosDelFolio)) {
             return ResultadoDeCaptura.Encolado(recoleccion.folioRef)
         }
+        if (hayRecoleccionDetenida(recoleccion, comandosDelFolio)) {
+            return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.AVANCE_YA_EN_COLA)
+        }
 
         val ahora = reloj.now()
 
@@ -126,6 +129,21 @@ class RecolectarGarantia @Inject constructor(
     ): Boolean = comandosDelFolio.any {
         it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO &&
             it.estado == EstadoDeComando.PENDIENTE &&
+            it.articuloRef == recoleccion.articuloRef
+    }
+
+    /**
+     * Un avance del mismo artículo que quedó detenido esperando "Reintentar".
+     * No se encola otro: "Reintentar" mandaría el viejo y uno de los dos
+     * llegaría sobre la etapa ya cambiada. Se avisa con
+     * [FalloDeCaptura.AVANCE_YA_EN_COLA], igual que la entrega detenida.
+     */
+    private fun hayRecoleccionDetenida(
+        recoleccion: RecoleccionDeGarantia,
+        comandosDelFolio: List<ComandoDeGarantia>
+    ): Boolean = comandosDelFolio.any {
+        it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO &&
+            it.estado == EstadoDeComando.DETENIDO &&
             it.articuloRef == recoleccion.articuloRef
     }
 

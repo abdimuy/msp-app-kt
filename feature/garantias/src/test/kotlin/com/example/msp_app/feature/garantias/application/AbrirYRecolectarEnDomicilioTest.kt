@@ -91,7 +91,7 @@ class AbrirYRecolectarEnDomicilioTest {
             etapa = "registrado",
             ubicacion = "domicilio_cliente",
             accionesDelArticulo =
-            RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO_EN_DOMICILIO,
+            RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO,
             accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_ABIERTO
         )
 
@@ -113,6 +113,9 @@ class AbrirYRecolectarEnDomicilioTest {
             ),
             mundo.comandos.map { it.operacion }
         )
+        // El servidor sigue listando "Recolectar" hasta que el avance llegue:
+        // con el avance en la cola, el detalle ya no lo ofrece.
+        assertNull(mundo.leer.ejecutar(folioRef).articulos.single().recoleccion)
     }
 
     @Test

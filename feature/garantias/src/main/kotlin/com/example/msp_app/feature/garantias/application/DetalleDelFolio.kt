@@ -61,20 +61,31 @@ data class FolioEnBandeja(
  * servidor. [recoleccionRecienAbierta] es la única acción que se le ofrece, y
  * sólo cuando [com.example.msp_app.feature.garantias.domain.RecoleccionRecienAbierta]
  * la admite.
+ *
+ * [avanceEnCola] dice que este teléfono ya tiene un avance del artículo
+ * pendiente o detenido. La lista del servidor no lo sabe: mientras ese avance no
+ * llegue, el servidor sigue ofreciendo "Recolectar" para la etapa vieja.
  */
 data class ArticuloDelFolio(
     val remoto: ArticuloDeGarantia,
     val articuloRef: String?,
     val soloEnElTelefono: Boolean = false,
-    val recoleccionRecienAbierta: AccionDisponible? = null
+    val recoleccionRecienAbierta: AccionDisponible? = null,
+    val avanceEnCola: Boolean = false
 ) {
     /**
      * Las acciones de recolección en campo para este artículo: las que el
      * servidor lista en `acciones_disponibles` o, para un artículo que el
-     * servidor todavía no conoce, la de [recoleccionRecienAbierta].
+     * servidor todavía no conoce, la de [recoleccionRecienAbierta]. Ninguna si
+     * ya hay un avance suyo en la cola ([avanceEnCola]): un segundo avance
+     * llegaría sobre la etapa ya cambiada y el servidor lo rechazaría.
      */
     val accionesDeRecoleccion: List<AccionDisponible>
-        get() = remoto.accionesDeRecoleccion.ifEmpty { listOfNotNull(recoleccionRecienAbierta) }
+        get() = if (avanceEnCola) {
+            emptyList()
+        } else {
+            remoto.accionesDeRecoleccion.ifEmpty { listOfNotNull(recoleccionRecienAbierta) }
+        }
 
     /** La primera acción de [accionesDeRecoleccion], o `null` si no hay ninguna. */
     val recoleccion: AccionDisponible?

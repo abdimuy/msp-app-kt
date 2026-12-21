@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.ui.ClavesFalsas
 import com.example.msp_app.feature.garantias.ui.ColaFalsa
 import com.example.msp_app.feature.garantias.ui.CuerposFalsos
@@ -32,7 +33,10 @@ class EntregarGarantiaTest {
         val encolado: EncoladoFalso
     )
 
-    private fun mundo(comandos: List<ComandoDeGarantia> = emptyList()): Mundo {
+    private fun mundo(
+        comandos: List<ComandoDeGarantia> = emptyList(),
+        origen: OrigenDeFolio = OrigenDeFolio.CLIENTE
+    ): Mundo {
         val cola = ColaFalsa(comandos.toMutableList())
         val encolado = EncoladoFalso()
         val caso = EntregarGarantia(
@@ -40,6 +44,7 @@ class EntregarGarantiaTest {
                 mutableListOf(
                     GarantiasFixtures.folio(
                         folioId = "folio-servidor-1",
+                        origen = origen,
                         estadoLocal = EstadoLocalDeFolio.ABIERTO
                     )
                 )
@@ -69,6 +74,17 @@ class EntregarGarantiaTest {
         assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
         assertEquals(OperacionDeGarantia.ENTREGAR, m.cola.encolados.single().operacion)
         assertEquals(1, m.encolado.veces)
+    }
+
+    @Test
+    fun `un folio de piso no se entrega aunque la pantalla lo pida`() = runTest {
+        val m = mundo(origen = OrigenDeFolio.PISO)
+
+        val resultado = m.caso.ejecutar(FOLIO, null)
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DE_PISO), resultado)
+        assertTrue(m.cola.encolados.isEmpty())
+        assertEquals(0, m.encolado.veces)
     }
 
     @Test

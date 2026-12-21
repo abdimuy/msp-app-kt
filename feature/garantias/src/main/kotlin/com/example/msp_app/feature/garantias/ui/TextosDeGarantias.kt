@@ -110,6 +110,7 @@ internal object TextosDeGarantias {
     const val ENVIO_RECHAZADO: String = "Envío rechazado"
     const val DESCARTAR: String = "Descartar"
     const val ENTREGA_EN_COLA: String = "Entrega ya en cola"
+    const val AVANCE_EN_COLA: String = "Recolección ya en cola"
     const val PASO_ABIERTO: String = "Abierto"
     const val PASO_RECOLECTADO: String = "Recolectado"
     const val PASO_EN_OFICINA: String = "En la oficina"
@@ -240,6 +241,8 @@ internal object TextosDeGarantias {
         FalloDeCaptura.SIN_MOTIVO -> "Elige un motivo"
         FalloDeCaptura.NOTA_MUY_LARGA -> "Nota demasiado larga"
         FalloDeCaptura.ENTREGA_YA_EN_COLA -> ENTREGA_EN_COLA
+        FalloDeCaptura.AVANCE_YA_EN_COLA -> AVANCE_EN_COLA
+        FalloDeCaptura.FOLIO_DE_PISO -> "Folio de piso: no se entrega"
     }
 
     /** Por qué no se pudieron leer las ventas del cliente. */

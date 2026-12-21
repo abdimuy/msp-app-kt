@@ -63,6 +63,19 @@ object RecoleccionRecienAbierta {
                 it.articuloRef != null
         }
 
+    private val EN_COLA = setOf(EstadoDeComando.PENDIENTE, EstadoDeComando.DETENIDO)
+
+    /**
+     * Hay un avance de [articuloRef] que todavía puede salir: pendiente, o
+     * detenido esperando "Reintentar". Mientras exista, no se ofrece otro.
+     */
+    fun hayAvanceEnCola(comandos: List<ComandoDeGarantia>, articuloRef: String): Boolean =
+        comandos.any {
+            it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO &&
+                it.articuloRef == articuloRef &&
+                it.estado in EN_COLA
+        }
+
     /**
      * La acción de recolección para el artículo [articuloRef], o `null` si no
      * se cumplen todas las condiciones de arriba. [estadoRemotoDelFolio] es el

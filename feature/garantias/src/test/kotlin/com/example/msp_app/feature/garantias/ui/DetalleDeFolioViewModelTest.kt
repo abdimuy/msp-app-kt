@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.SavedStateHandle
 import com.example.msp_app.core.testing.time.FakeClock
+import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.DescartarRechazados
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
@@ -47,6 +48,7 @@ import org.junit.Test
  * rechazado y uno que no existe se pintan igual, con sus pendientes locales.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // una prueba por cada estado que el detalle pinta, con su mundo.
 class DetalleDeFolioViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
@@ -266,10 +268,14 @@ class DetalleDeFolioViewModelTest {
                 )
             ),
             comandos = listOf(
+                // El alta ya enviada del artículo: da su referencia local sin
+                // dejar un avance en la cola (que escondería "Recolectar").
                 GarantiasFixtures.comando(
                     id = 1,
+                    estado = EstadoDeComando.ENVIADO,
                     articuloRef = "articulo-local-1",
-                    articuloId = "articulo-servidor-1"
+                    articuloId = "articulo-servidor-1",
+                    operacion = OperacionDeGarantia.AGREGAR_ARTICULO
                 )
             ),
             detalle = RespuestasDelServidorMedidas.detalle(
@@ -322,7 +328,7 @@ class DetalleDeFolioViewModelTest {
                 etapa = "registrado",
                 ubicacion = "domicilio_cliente",
                 accionesDelArticulo =
-                RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO,
+                RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO_SERVIDOR_ANTERIOR,
                 accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
             )
             val sinLista = RespuestasDelServidorMedidas.detalle(
@@ -712,6 +718,88 @@ class DetalleDeFolioViewModelTest {
             }
             // Una entrega ya enviada no cuenta: el servidor decide con su lista.
             assertTrue(pintado(EstadoDeComando.ENVIADO).seOfreceEntregar)
+        }
+
+    @Test
+    fun `con senal no se ofrece recolectar si el avance del articulo sigue en la cola`() =
+        runTest(testDispatcher) {
+            // El servidor todavía dice `registrado` y lista "Recolectar": el
+            // avance que este teléfono ya encoló no ha llegado.
+            val folioLocal = GarantiasFixtures.folio(
+                id = FOLIO,
+                folioId = "folio-servidor-1",
+                origen = OrigenDeFolio.CLIENTE,
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            val agregado = GarantiasFixtures.comando(
+                id = 1,
+                folioRef = FOLIO,
+                estado = EstadoDeComando.ENVIADO,
+                articuloRef = "articulo-local-1",
+                articuloId = "articulo-servidor-1",
+                operacion = OperacionDeGarantia.AGREGAR_ARTICULO
+            )
+            val registrado = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "abierto",
+                etapa = "registrado",
+                ubicacion = "domicilio_cliente",
+                accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_ABIERTO
+            )
+            fun articulo(avance: EstadoDeComando?): ArticuloDelFolio {
+                val enCola = avance?.let {
+                    GarantiasFixtures.comando(
+                        id = 2,
+                        folioRef = FOLIO,
+                        estado = it,
+                        articuloRef = "articulo-local-1"
+                    )
+                }
+                val vm = viewModel(
+                    foliosIniciales = listOf(folioLocal),
+                    comandos = listOfNotNull(agregado, enCola),
+                    detalle = registrado
+                )
+                vm.cargar()
+                testDispatcher.scheduler.advanceUntilIdle()
+                return checkNotNull(vm.state.value.detalle).articulos.single()
+            }
+
+            assertTrue("sin avance en cola sí se ofrece", articulo(avance = null).sePuedeRecolectar)
+            listOf(EstadoDeComando.PENDIENTE, EstadoDeComando.DETENIDO).forEach { estado ->
+                val enCola = articulo(estado)
+                assertFalse("$estado: el avance ya está en la cola", enCola.sePuedeRecolectar)
+                assertNull(enCola.recoleccion)
+            }
+            // Un avance ya enviado no cuenta: decide la lista del servidor.
+            assertTrue(articulo(EstadoDeComando.ENVIADO).sePuedeRecolectar)
+        }
+
+    @Test
+    fun `una lectura vieja que contesta tarde no pinta encima de la nueva`() =
+        runTest(testDispatcher) {
+            val folioLocal = GarantiasFixtures.folio(
+                id = FOLIO,
+                folioId = "folio-servidor-1",
+                estadoLocal = EstadoLocalDeFolio.ABIERTO
+            )
+            val mundo = Mundo()
+            val vm = viewModel(
+                foliosIniciales = listOf(folioLocal),
+                detalle = GarantiasFixtures.detalle().copy(estado = "abierto"),
+                mundo = mundo
+            )
+            mundo.remotas.demoraDelDetalle = 1_000
+            vm.cargar()
+            testDispatcher.scheduler.runCurrent()
+
+            mundo.remotas.detalle = GarantiasFixtures.detalle().copy(estado = "en_proceso")
+            mundo.remotas.demoraDelDetalle = 0
+            vm.cargar()
+            advanceUntilIdle()
+
+            assertEquals("en_proceso", vm.state.value.detalle?.detalle?.estado)
         }
 
     @Test

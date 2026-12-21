@@ -166,10 +166,13 @@ class LeerDetalleDeFolio @Inject constructor(
                 motivo = null,
                 detalle = detalle,
                 articulos = detalle.articulos.map { articulo ->
+                    val referencia = comandos.firstOrNull { it.articuloId == articulo.id }
+                        ?.articuloRef
                     ArticuloDelFolio(
                         remoto = articulo,
-                        articuloRef = comandos.firstOrNull { it.articuloId == articulo.id }
-                            ?.articuloRef
+                        articuloRef = referencia,
+                        avanceEnCola = referencia != null &&
+                            RecoleccionRecienAbierta.hayAvanceEnCola(comandos, referencia)
                     )
                 } + articulosSinEnviar(folio, comandos, estadoRemoto = detalle.estado),
                 eventos = detalle.eventos

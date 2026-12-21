@@ -20,6 +20,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -122,10 +123,18 @@ class DetalleDeFolioViewModel @Inject constructor(
      */
     fun cargar() = leer(mostrarCarga = true)
 
+    /**
+     * La lectura en curso. Cada lectura nueva cancela la anterior: el Flow de
+     * la cola dispara una por cada comando que termina, y una lectura vieja que
+     * contestara después pintaría un estado anterior encima del nuevo.
+     */
+    private var lectura: Job? = null
+
     @Suppress("TooGenericExceptionCaught") // leer la base no puede tumbar el detalle.
     private fun leer(mostrarCarga: Boolean) {
         if (mostrarCarga) mutable.value = mutable.value.copy(cargando = true, fallo = false)
-        viewModelScope.launch {
+        lectura?.cancel()
+        lectura = viewModelScope.launch {
             try {
                 val detalle = withContext(io) { leerDetalle.ejecutar(folioRef) }
                 val motivos = runCatching {

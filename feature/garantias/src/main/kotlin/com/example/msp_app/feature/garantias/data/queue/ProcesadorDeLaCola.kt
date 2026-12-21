@@ -126,7 +126,12 @@ internal class ProcesadorDeLaCola @Inject constructor(
     /**
      * Los comandos de un folio, en el orden en que se guardaron.
      *
-     * Un `enviado` o `detenido` deja pasar al siguiente; un `pendiente` se
+     * Un `enviado` deja pasar al siguiente. Un `detenido` que espera
+     * "Reintentar" (no depende de ningún rechazo) **frena** el folio: lo que
+     * sigue no puede salir antes que él, así que se detiene también, con
+     * [MotivosDeLaCola.DETRAS_DE_UN_DETENIDO], y "Reintentar" los devuelve a
+     * todos en orden. Un `detenido` que depende de un rechazo deja pasar al
+     * siguiente: su salida es "Descartar", no esperar. Un `pendiente` se
      * intenta (si no quedó recién detenido por un rechazo anterior en esta misma
      * pasada) y, si no sale por falta de red o espera de referencias, detiene
      * el folio. Un `rechazado` sólo detiene el folio cuando es su `abrir`;
@@ -136,11 +141,16 @@ internal class ProcesadorDeLaCola @Inject constructor(
     private suspend fun procesarFolio(folioRef: String, acumulado: Acumulado): Paso {
         val comandos = cola.delFolio(folioRef)
         val referencias = Referencias.de(comandos)
+        val esperanReintentar = SalidaDeComandos.reintentables(comandos).map { it.id }.toSet()
         for (comando in comandos) {
             if (acumulado.estaDetenido(comando.id)) continue
             when (comando.estado) {
-                EstadoDeComando.ENVIADO,
-                EstadoDeComando.DETENIDO -> Unit
+                EstadoDeComando.ENVIADO -> Unit
+                EstadoDeComando.DETENIDO ->
+                    if (comando.id in esperanReintentar) {
+                        detenerDetrasDe(comando, comandos, acumulado)
+                        return Paso.DetenerFolio
+                    }
                 EstadoDeComando.RECHAZADO ->
                     if (comando.operacion == OperacionDeGarantia.ABRIR_FOLIO) {
                         return Paso.DetenerFolio
@@ -371,6 +381,28 @@ internal class ProcesadorDeLaCola @Inject constructor(
             }
         }
         rechazarFotosDe(posteriores + rechazado, ahora)
+    }
+
+    /**
+     * Detiene los `pendiente` del folio que siguen a [detenido]: no pueden
+     * salir antes que él. Sus fotos se rechazan por la misma razón que las de
+     * cualquier comando detenido; "Reintentar" las devuelve con él.
+     */
+    private suspend fun detenerDetrasDe(
+        detenido: ComandoDeGarantia,
+        comandos: List<ComandoDeGarantia>,
+        acumulado: Acumulado
+    ) {
+        val posteriores = comandos.filter {
+            it.id > detenido.id && it.estado == EstadoDeComando.PENDIENTE
+        }
+        if (posteriores.isEmpty()) return
+        val ahora = reloj.now()
+        posteriores.forEach {
+            cola.marcarDetenido(it.id, MotivosDeLaCola.DETRAS_DE_UN_DETENIDO, ahora)
+            acumulado.marcarDetenido(it.id)
+        }
+        rechazarFotosDe(posteriores, ahora)
     }
 
     private suspend fun rechazarFotosDe(comandos: List<ComandoDeGarantia>, ahora: Instant) {

@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.RutasDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.ColaDeComandosPort
@@ -62,6 +63,7 @@ class RegistrarNoEntregado @Inject constructor(
         val folio = folios.porId(folioRef) ?: return FalloDeCaptura.FOLIO_DESCONOCIDO
         return when {
             folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO -> FalloDeCaptura.FOLIO_RECHAZADO
+            folio.origen != OrigenDeFolio.CLIENTE -> FalloDeCaptura.FOLIO_DE_PISO
             motivo.isBlank() -> FalloDeCaptura.SIN_MOTIVO
             nota != null && nota.trim().length > MAX_NOTA_LARGO -> FalloDeCaptura.NOTA_MUY_LARGA
             else -> null

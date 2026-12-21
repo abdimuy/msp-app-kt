@@ -154,8 +154,10 @@ class RecoleccionViewModelTest {
         }
 
     @Test
-    fun `un articulo registrado de cliente no ofrece programar la recoleccion`() =
+    fun `un articulo registrado de cliente en proceso ofrece solo recolectar, no programar`() =
         runTest(testDispatcher) {
+            // El servidor lista las dos; "Programar recolección" es agenda de
+            // la oficina y no sale en el teléfono.
             val mundo = viewModel(
                 detalle = RespuestasDelServidorMedidas.detalle(
                     origen = "cliente",
@@ -163,6 +165,31 @@ class RecoleccionViewModelTest {
                     etapa = "registrado",
                     ubicacion = "domicilio_cliente",
                     accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO,
+                    accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
+                )
+            )
+
+            mundo.vm.cargar()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(AccionDeGarantia(etapaDestino = "recolectado", etiqueta = "Recolectar")),
+                mundo.vm.state.value.acciones
+            )
+            assertEquals("recolectado", mundo.vm.state.value.accionElegida)
+        }
+
+    @Test
+    fun `con el servidor anterior un articulo registrado en proceso no ofrece programar`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel(
+                detalle = RespuestasDelServidorMedidas.detalle(
+                    origen = "cliente",
+                    estado = "en_proceso",
+                    etapa = "registrado",
+                    ubicacion = "domicilio_cliente",
+                    accionesDelArticulo =
+                    RespuestasDelServidorMedidas.ARTICULO_CLIENTE_EN_PROCESO_REGISTRADO_SERVIDOR_ANTERIOR,
                     accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_EN_PROCESO
                 )
             )
@@ -194,24 +221,24 @@ class RecoleccionViewModelTest {
     }
 
     @Test
-    fun `un folio abierto no ofrece acciones porque el servidor no las lista`() =
-        runTest(testDispatcher) {
-            val mundo = viewModel(
-                detalle = RespuestasDelServidorMedidas.detalle(
-                    origen = "cliente",
-                    estado = "abierto",
-                    etapa = "registrado",
-                    ubicacion = "domicilio_cliente",
-                    accionesDelArticulo = RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO,
-                    accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_ABIERTO
-                )
+    fun `con el servidor anterior un folio abierto no ofrece acciones`() = runTest(testDispatcher) {
+        val mundo = viewModel(
+            detalle = RespuestasDelServidorMedidas.detalle(
+                origen = "cliente",
+                estado = "abierto",
+                etapa = "registrado",
+                ubicacion = "domicilio_cliente",
+                accionesDelArticulo =
+                RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO_SERVIDOR_ANTERIOR,
+                accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_ABIERTO
             )
+        )
 
-            mundo.vm.cargar()
-            advanceUntilIdle()
+        mundo.vm.cargar()
+        advanceUntilIdle()
 
-            assertTrue(mundo.vm.state.value.acciones.isEmpty())
-        }
+        assertTrue(mundo.vm.state.value.acciones.isEmpty())
+    }
 
     @Test
     fun `un servidor viejo sin acciones_disponibles no ofrece nada y no truena`() =
@@ -385,7 +412,7 @@ class RecoleccionViewModelTest {
                     etapa = "registrado",
                     ubicacion = "domicilio_cliente",
                     accionesDelArticulo =
-                    RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO_EN_DOMICILIO,
+                    RespuestasDelServidorMedidas.ARTICULO_CLIENTE_ABIERTO_REGISTRADO,
                     accionesDelFolio = RespuestasDelServidorMedidas.FOLIO_CLIENTE_ABIERTO
                 )
             )

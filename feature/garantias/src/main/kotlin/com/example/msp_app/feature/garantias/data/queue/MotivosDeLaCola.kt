@@ -70,6 +70,12 @@ internal object MotivosDeLaCola {
      */
     const val INTENTOS_AGOTADOS: String = "Intentos agotados"
 
+    /**
+     * El comando quedó detrás de otro del mismo folio que está detenido
+     * esperando "Reintentar". Se reintenta con él, en el mismo orden.
+     */
+    const val DETRAS_DE_UN_DETENIDO: String = "Espera un envío detenido"
+
     /** Una foto cuyo evento quedó detrás de un rechazo ya no puede subir. */
     const val FOTO_DETENIDA: String = "Foto detenida"
 }

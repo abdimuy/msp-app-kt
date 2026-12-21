@@ -36,7 +36,7 @@ class PasadaDeGarantiasTest {
 
     @Test
     fun `sin trabajo pendiente la corrida termina`() = runTest {
-        val desenlace = pasadaDeGarantias(ProcesadorFalso(), intento = 0)
+        val desenlace = pasadaDeGarantias(ProcesadorFalso(), fallosPrevios = 0)
 
         assertEquals(DesenlaceDeLaPasada.Terminada, desenlace)
     }
@@ -45,7 +45,7 @@ class PasadaDeGarantiasTest {
     fun `con trabajo pendiente la corrida pide otra`() = runTest {
         val procesador = ProcesadorFalso(resultado = ResultadoDeLaCola(comandosPendientes = 1))
 
-        val desenlace = pasadaDeGarantias(procesador, intento = 0)
+        val desenlace = pasadaDeGarantias(procesador, fallosPrevios = 0)
 
         assertEquals(DesenlaceDeLaPasada.QuedaTrabajo, desenlace)
     }
@@ -54,7 +54,7 @@ class PasadaDeGarantiasTest {
     fun `un fallo antes del tope se reintenta sin tocar la cola`() = runTest {
         val procesador = ProcesadorFalso(falla = IllegalStateException("la base no abre"))
 
-        val desenlace = pasadaDeGarantias(procesador, intento = MAX_INTENTOS_GARANTIAS_V2 - 1)
+        val desenlace = pasadaDeGarantias(procesador, fallosPrevios = MAX_INTENTOS_GARANTIAS_V2 - 1)
 
         assertTrue(desenlace is DesenlaceDeLaPasada.Fallo)
         assertEquals(0, procesador.detenciones)
@@ -64,9 +64,38 @@ class PasadaDeGarantiasTest {
     fun `al agotar los intentos lo pendiente queda detenido y no varado`() = runTest {
         val procesador = ProcesadorFalso(falla = IllegalStateException("la base no abre"))
 
-        val desenlace = pasadaDeGarantias(procesador, intento = MAX_INTENTOS_GARANTIAS_V2)
+        val desenlace = pasadaDeGarantias(procesador, fallosPrevios = MAX_INTENTOS_GARANTIAS_V2)
 
         assertEquals(1, procesador.detenciones)
         assertEquals(2, (desenlace as DesenlaceDeLaPasada.Agotada).detenidos)
+    }
+
+    @Test
+    fun `retries por trabajo en cola no cuentan como fallos para el tope`() = runTest {
+        val conTrabajo = ProcesadorFalso(resultado = ResultadoDeLaCola(comandosPendientes = 1))
+        var fallos = 0
+        repeat(MAX_INTENTOS_GARANTIAS_V2 * 2) {
+            fallos = siguientesFallos(pasadaDeGarantias(conTrabajo, fallos), fallos)
+        }
+        val quePerdioLaBase = ProcesadorFalso(falla = IllegalStateException("la base no abre"))
+
+        val desenlace = pasadaDeGarantias(quePerdioLaBase, fallos)
+
+        assertTrue(desenlace is DesenlaceDeLaPasada.Fallo)
+        assertEquals(0, quePerdioLaBase.detenciones)
+    }
+
+    @Test
+    fun `los fallos seguidos si llegan al tope`() = runTest {
+        val falla = ProcesadorFalso(falla = IllegalStateException("la base no abre"))
+        var fallos = 0
+        repeat(MAX_INTENTOS_GARANTIAS_V2) {
+            fallos = siguientesFallos(pasadaDeGarantias(falla, fallos), fallos)
+        }
+
+        val desenlace = pasadaDeGarantias(falla, fallos)
+
+        assertTrue(desenlace is DesenlaceDeLaPasada.Agotada)
+        assertEquals(0, siguientesFallos(desenlace, fallos))
     }
 }

@@ -32,23 +32,39 @@ class PendingGarantiasV2Worker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result =
-        when (val desenlace = pasadaDeGarantias(procesador(), runAttemptCount)) {
-            DesenlaceDeLaPasada.Terminada -> Result.success()
-            DesenlaceDeLaPasada.QuedaTrabajo -> Result.retry()
-            is DesenlaceDeLaPasada.Fallo -> {
-                Log.w(TAG, "Fallo al procesar la cola de garantías; reintentando", desenlace.causa)
-                Result.retry()
-            }
-            is DesenlaceDeLaPasada.Agotada -> {
-                Log.e(
-                    TAG,
-                    "Tope de intentos; ${desenlace.detenidos} comandos quedan detenidos",
-                    desenlace.causa
-                )
-                Result.failure()
-            }
+    /**
+     * Las corridas **que fallaron** seguidas, guardadas fuera de WorkManager.
+     * `runAttemptCount` no sirve: también sube con cada `retry` por trabajo que
+     * sigue en la cola (un 5xx, una referencia o una foto esperando), y tras
+     * diez de ésas una sola excepción detenía todo lo pendiente.
+     */
+    private val fallos by lazy {
+        applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
+
+    override suspend fun doWork(): Result {
+        val previos = fallos.getInt(LLAVE_FALLOS, 0)
+        val desenlace = pasadaDeGarantias(procesador(), fallosPrevios = previos)
+        fallos.edit().putInt(LLAVE_FALLOS, siguientesFallos(desenlace, previos)).apply()
+        return resultadoDe(desenlace)
+    }
+
+    private fun resultadoDe(desenlace: DesenlaceDeLaPasada): Result = when (desenlace) {
+        DesenlaceDeLaPasada.Terminada -> Result.success()
+        DesenlaceDeLaPasada.QuedaTrabajo -> Result.retry()
+        is DesenlaceDeLaPasada.Fallo -> {
+            Log.w(TAG, "Fallo al procesar la cola de garantías; reintentando", desenlace.causa)
+            Result.retry()
         }
+        is DesenlaceDeLaPasada.Agotada -> {
+            Log.e(
+                TAG,
+                "Tope de intentos; ${desenlace.detenidos} comandos quedan detenidos",
+                desenlace.causa
+            )
+            Result.failure()
+        }
+    }
 
     private fun procesador(): ProcesadorDeGarantias = EntryPointAccessors.fromApplication(
         applicationContext,
@@ -57,10 +73,12 @@ class PendingGarantiasV2Worker(
 
     private companion object {
         const val TAG = "GarantiasV2"
+        const val PREFS = "garantias_v2_trabajador"
+        const val LLAVE_FALLOS = "fallos_seguidos"
     }
 }
 
-/** Tope de corridas fallidas antes de detener lo pendiente. */
+/** Tope de corridas fallidas **seguidas** antes de detener lo pendiente. */
 internal const val MAX_INTENTOS_GARANTIAS_V2 = 10
 
 /** Lo que dejó una corrida del trabajador. */
@@ -74,8 +92,10 @@ internal sealed interface DesenlaceDeLaPasada {
 }
 
 /**
- * Una corrida: procesa la cola y, si revienta [MAX_INTENTOS_GARANTIAS_V2]
- * veces, **detiene** lo que seguía pendiente.
+ * Una corrida: procesa la cola y, si ya reventó [MAX_INTENTOS_GARANTIAS_V2]
+ * veces **seguidas** ([fallosPrevios]), **detiene** lo que seguía pendiente.
+ * Una corrida que termina o que sólo deja trabajo para después no es un fallo:
+ * reinicia la cuenta ([siguientesFallos]).
  *
  * Antes, al llegar al tope, el trabajador devolvía `failure` y los comandos se
  * quedaban `pendiente` sin que nada volviera a encolarlo hasta la siguiente
@@ -85,7 +105,7 @@ internal sealed interface DesenlaceDeLaPasada {
 @Suppress("TooGenericExceptionCaught") // Room o red: cualquiera se reintenta
 internal suspend fun pasadaDeGarantias(
     procesador: ProcesadorDeGarantias,
-    intento: Int,
+    fallosPrevios: Int,
     maxIntentos: Int = MAX_INTENTOS_GARANTIAS_V2
 ): DesenlaceDeLaPasada = try {
     val resultado = procesador.procesar()
@@ -93,7 +113,7 @@ internal suspend fun pasadaDeGarantias(
 } catch (cancelada: CancellationException) {
     throw cancelada
 } catch (fallo: Exception) {
-    if (intento >= maxIntentos) {
+    if (fallosPrevios >= maxIntentos) {
         val detenidos = try {
             procesador.detenerPorIntentosAgotados()
         } catch (cancelada: CancellationException) {
@@ -106,6 +126,13 @@ internal suspend fun pasadaDeGarantias(
         DesenlaceDeLaPasada.Fallo(fallo)
     }
 }
+
+/**
+ * La cuenta de fallos seguidos después de [desenlace]: sólo un fallo la sube;
+ * terminar, dejar trabajo para después o detener por tope la reinician.
+ */
+internal fun siguientesFallos(desenlace: DesenlaceDeLaPasada, previos: Int): Int =
+    if (desenlace is DesenlaceDeLaPasada.Fallo) previos + 1 else 0
 
 /**
  * La puerta al grafo de Hilt desde el trabajador.

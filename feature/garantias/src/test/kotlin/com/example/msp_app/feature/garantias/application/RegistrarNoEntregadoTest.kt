@@ -86,6 +86,16 @@ class RegistrarNoEntregadoTest {
     }
 
     @Test
+    fun `un folio de piso no registra no entregado`() = runTest {
+        val m = mundo(folios = listOf(folio().copy(origen = OrigenDeFolio.PISO)))
+
+        val resultado = m.caso.ejecutar(FOLIO, "no_habia_nadie", null, null)
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DE_PISO), resultado)
+        assertNada(m)
+    }
+
+    @Test
     fun `sin motivo no encola`() = runTest {
         val m = mundo()
 
