@@ -70,16 +70,34 @@ class NoSePudoEntregarViewModelTest {
     }
 
     @Test
-    fun `los motivos salen del catalogo y se preselecciona el primero`() = runTest(testDispatcher) {
+    fun `los motivos salen del catalogo y ninguno viene preseleccionado`() =
+        runTest(testDispatcher) {
+            val mundo = viewModel()
+            advanceUntilIdle()
+
+            val estado = mundo.vm.state.value
+            assertFalse(estado.cargando)
+            assertEquals(CON_MOTIVOS.motivosNoEntrega, estado.motivos)
+            assertNull("el cobrador elige el motivo", estado.motivoElegido)
+            assertFalse(estado.sinCatalogo)
+            assertFalse("sin motivo elegido no se registra", estado.sePuedeRegistrar)
+        }
+
+    @Test
+    fun `sin elegir motivo no se registra aunque haya catalogo`() = runTest(testDispatcher) {
         val mundo = viewModel()
         advanceUntilIdle()
 
-        val estado = mundo.vm.state.value
-        assertFalse(estado.cargando)
-        assertEquals(CON_MOTIVOS.motivosNoEntrega, estado.motivos)
-        assertEquals("no_habia_nadie", estado.motivoElegido)
-        assertFalse(estado.sinCatalogo)
-        assertTrue(estado.sePuedeRegistrar)
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        assertEquals(FalloDeCaptura.SIN_MOTIVO, mundo.vm.state.value.fallo)
+        assertFalse(mundo.vm.state.value.registrado)
+        assertTrue(mundo.cola.encolados.isEmpty())
+        assertEquals(0, mundo.encolado.veces)
+
+        mundo.vm.elegirMotivo("no_habia_nadie")
+        assertTrue(mundo.vm.state.value.sePuedeRegistrar)
     }
 
     @Test
@@ -156,6 +174,7 @@ class NoSePudoEntregarViewModelTest {
         )
         advanceUntilIdle()
 
+        mundo.vm.elegirMotivo("no_habia_nadie")
         mundo.vm.registrar()
         advanceUntilIdle()
 
@@ -171,6 +190,7 @@ class NoSePudoEntregarViewModelTest {
         val mundo = viewModel(fallaLaCola = true)
         advanceUntilIdle()
 
+        mundo.vm.elegirMotivo("no_habia_nadie")
         mundo.vm.registrar()
         advanceUntilIdle()
 
@@ -185,6 +205,7 @@ class NoSePudoEntregarViewModelTest {
         val mundo = viewModel()
         advanceUntilIdle()
 
+        mundo.vm.elegirMotivo("no_habia_nadie")
         mundo.vm.registrar()
         mundo.vm.registrar()
         advanceUntilIdle()
@@ -198,8 +219,10 @@ class NoSePudoEntregarViewModelTest {
             folios = listOf(folioListo().copy(estadoLocal = EstadoLocalDeFolio.RECHAZADO))
         )
         advanceUntilIdle()
+        mundo.vm.elegirMotivo("no_habia_nadie")
         mundo.vm.registrar()
         advanceUntilIdle()
+        assertEquals(FalloDeCaptura.FOLIO_RECHAZADO, mundo.vm.state.value.fallo)
 
         mundo.vm.elegirMotivo("otro")
         assertNull(mundo.vm.state.value.fallo)

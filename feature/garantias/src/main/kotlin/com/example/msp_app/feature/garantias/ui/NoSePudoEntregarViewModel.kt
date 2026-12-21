@@ -82,11 +82,11 @@ class NoSePudoEntregarViewModel @Inject constructor(
             } catch (_: Exception) {
                 CatalogoDeGarantias.SIN_CATALOGO
             }
-            val motivos = leido.motivosNoEntrega
+            // Sin preselección: el cobrador elige el motivo. Preseleccionar el
+            // primero registraba ese motivo aunque nadie lo hubiera escogido.
             mutable.value = mutable.value.copy(
                 cargando = false,
-                motivos = motivos,
-                motivoElegido = motivos.firstOrNull()?.codigo
+                motivos = leido.motivosNoEntrega
             )
         }
     }
