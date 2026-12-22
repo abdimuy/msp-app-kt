@@ -5,6 +5,7 @@ import com.example.msp_app.data.api.V2ApiProvider
 import com.example.msp_app.feature.garantias.data.catalogo.V2CatalogosDeGarantiasApi
 import com.example.msp_app.feature.garantias.data.http.V2GarantiasApi
 import com.example.msp_app.feature.garantias.domain.port.EncoladoDeGarantiasPort
+import com.example.msp_app.workers.reiniciarFallosDeGarantiasV2
 import com.example.msp_app.workmanager.enqueuePendingGarantiasV2Worker
 import dagger.Module
 import dagger.Provides
@@ -58,5 +59,7 @@ object GarantiasPortsModule {
     fun provideEncoladoDeGarantias(@ApplicationContext context: Context): EncoladoDeGarantiasPort =
         object : EncoladoDeGarantiasPort {
             override fun encolar() = enqueuePendingGarantiasV2Worker(context)
+
+            override fun reiniciarIntentos() = reiniciarFallosDeGarantiasV2(context)
         }
 }

@@ -311,6 +311,13 @@ interface FirmaDeConformidadPort {
  */
 interface EncoladoDeGarantiasPort {
     fun encolar()
+
+    /**
+     * Pone en cero los fallos seguidos del trabajador. "Reintentar" lo pide
+     * antes de despertarlo: sin esto, tras un tope de intentos la siguiente
+     * corrida que fallara volvería a detener todo de inmediato.
+     */
+    fun reiniciarIntentos() = Unit
 }
 
 /**

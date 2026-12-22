@@ -63,18 +63,20 @@ object RecoleccionRecienAbierta {
                 it.articuloRef != null
         }
 
-    private val EN_COLA = setOf(EstadoDeComando.PENDIENTE, EstadoDeComando.DETENIDO)
-
     /**
      * Hay un avance de [articuloRef] que todavía puede salir: pendiente, o
-     * detenido esperando "Reintentar". Mientras exista, no se ofrece otro.
+     * detenido esperando "Reintentar" ([SalidaDeComandos.reintentables]). Uno
+     * detenido detrás de un rechazo no cuenta: su única salida es "Descartar".
+     * Mientras exista uno que sí puede salir, no se ofrece otro.
      */
-    fun hayAvanceEnCola(comandos: List<ComandoDeGarantia>, articuloRef: String): Boolean =
-        comandos.any {
+    fun hayAvanceEnCola(comandos: List<ComandoDeGarantia>, articuloRef: String): Boolean {
+        val reintentables = SalidaDeComandos.reintentables(comandos).map { it.id }.toSet()
+        return comandos.any {
             it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO &&
                 it.articuloRef == articuloRef &&
-                it.estado in EN_COLA
+                (it.estado == EstadoDeComando.PENDIENTE || it.id in reintentables)
         }
+    }
 
     /**
      * La acción de recolección para el artículo [articuloRef], o `null` si no

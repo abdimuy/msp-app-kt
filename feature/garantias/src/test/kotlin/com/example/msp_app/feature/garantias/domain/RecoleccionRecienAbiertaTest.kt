@@ -7,7 +7,9 @@ import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.ui.GarantiasFixtures
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -75,6 +77,35 @@ class RecoleccionRecienAbiertaTest {
         val conAvance = recienAbierto + GarantiasFixtures.comando(id = 3, articuloRef = ARTICULO)
 
         assertNull(RecoleccionRecienAbierta.accionPara(folioDeCliente, conAvance, ARTICULO, null))
+    }
+
+    @Test
+    fun `un avance detenido detras de un rechazo no cuenta como en cola`() {
+        val rechazado = GarantiasFixtures.comando(
+            id = 1,
+            estado = EstadoDeComando.RECHAZADO,
+            articuloRef = ARTICULO
+        )
+        val detenido = GarantiasFixtures.comando(
+            id = 2,
+            estado = EstadoDeComando.DETENIDO,
+            articuloRef = ARTICULO,
+            ultimoError = "Artículo rechazado"
+        )
+        val esperaReintentar = detenido.copy(
+            ultimoError = SalidaDeComandos.MOTIVO_INTENTOS_AGOTADOS
+        )
+
+        assertFalse(RecoleccionRecienAbierta.hayAvanceEnCola(listOf(rechazado, detenido), ARTICULO))
+        assertTrue(
+            RecoleccionRecienAbierta.hayAvanceEnCola(listOf(rechazado, esperaReintentar), ARTICULO)
+        )
+        assertTrue(
+            RecoleccionRecienAbierta.hayAvanceEnCola(
+                listOf(detenido.copy(id = 3, estado = EstadoDeComando.PENDIENTE)),
+                ARTICULO
+            )
+        )
     }
 
     @Test

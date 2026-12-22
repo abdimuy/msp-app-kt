@@ -20,10 +20,38 @@ import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
  *   procesar la cola. El primero muere con el rechazo del que depende; el
  *   segundo sí se puede reintentar.
  *
+ * ## Qué detenido depende de un rechazo
+ *
+ * Lo dice el motivo con que la cola lo detuvo, no sólo su posición: un
+ * detenido con [ESPERA_REINTENTAR] nunca depende de un rechazo aunque sea del
+ * mismo artículo y de `ID` mayor. Es el caso de una recolección nueva
+ * capturada **después** de que la anterior se rechazara: la cola la detiene
+ * detrás de otro detenido o al agotar intentos, y "Descartar" no debe
+ * llevársela con sus fotos. La cola detiene a los dependientes de un rechazo
+ * en el momento del rechazo, así que lo que llegó pendiente después no puede
+ * depender de él.
+ *
+ * Los textos de [ESPERA_REINTENTAR] se guardan en Room (`ultimoError`): no se
+ * cambian sin migrar las filas que ya estén en los teléfonos, o un detenido
+ * viejo volvería a contar como dependiente de un rechazo.
+ *
  * Un fallo de red o un 5xx no llega a ninguno de los dos: el comando sigue
  * `pendiente` y el trabajador lo reintenta como siempre.
  */
 object SalidaDeComandos {
+
+    /** El trabajador agotó sus intentos sin terminar la pasada. */
+    const val MOTIVO_INTENTOS_AGOTADOS: String = "Intentos agotados"
+
+    /** El comando quedó detrás de otro detenido del mismo folio. */
+    const val MOTIVO_DETRAS_DE_UN_DETENIDO: String = "Espera un envío detenido"
+
+    /**
+     * Los motivos de un detenido que espera "Reintentar": la cola los puso sin
+     * que hubiera un rechazo detrás.
+     */
+    val ESPERA_REINTENTAR: Set<String> =
+        setOf(MOTIVO_INTENTOS_AGOTADOS, MOTIVO_DETRAS_DE_UN_DETENIDO)
 
     /**
      * Si [candidato] no puede viajar porque [rechazado] no entró.
@@ -51,6 +79,7 @@ object SalidaDeComandos {
             comando.estado == EstadoDeComando.RECHAZADO ||
                 (
                     comando.estado == EstadoDeComando.DETENIDO &&
+                        comando.ultimoError !in ESPERA_REINTENTAR &&
                         rechazados.any { dependeDe(comando, it) }
                     )
         }

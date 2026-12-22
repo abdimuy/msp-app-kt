@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.application
 
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
+import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ComandoNuevo
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
@@ -141,9 +142,10 @@ class RecolectarGarantia @Inject constructor(
     private fun hayRecoleccionDetenida(
         recoleccion: RecoleccionDeGarantia,
         comandosDelFolio: List<ComandoDeGarantia>
-    ): Boolean = comandosDelFolio.any {
+    ): Boolean = SalidaDeComandos.reintentables(comandosDelFolio).any {
+        // Sólo un detenido que espera "Reintentar": uno detrás de un rechazo
+        // ya no saldrá (su salida es "Descartar") y no bloquea otra captura.
         it.operacion == OperacionDeGarantia.AVANZAR_ARTICULO &&
-            it.estado == EstadoDeComando.DETENIDO &&
             it.articuloRef == recoleccion.articuloRef
     }
 

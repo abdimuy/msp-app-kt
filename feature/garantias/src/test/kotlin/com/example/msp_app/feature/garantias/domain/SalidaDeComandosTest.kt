@@ -85,4 +85,23 @@ class SalidaDeComandosTest {
         assertEquals(listOf(2L), SalidaDeComandos.descartables(comandos).map { it.id })
         assertEquals(listOf(1L), SalidaDeComandos.reintentables(comandos).map { it.id })
     }
+
+    @Test
+    fun `una recoleccion capturada despues del rechazo y detenida por la cola se reintenta`() {
+        val comandos = listOf(
+            comando(3, OperacionDeGarantia.AVANZAR_ARTICULO, EstadoDeComando.RECHAZADO, "a"),
+            comando(4, OperacionDeGarantia.AVANZAR_ARTICULO, EstadoDeComando.DETENIDO, "b")
+                .copy(ultimoError = SalidaDeComandos.MOTIVO_INTENTOS_AGOTADOS),
+            comando(5, OperacionDeGarantia.AVANZAR_ARTICULO, EstadoDeComando.DETENIDO, "a")
+                .copy(ultimoError = "Artículo rechazado"),
+            comando(6, OperacionDeGarantia.AVANZAR_ARTICULO, EstadoDeComando.DETENIDO, "a")
+                .copy(ultimoError = SalidaDeComandos.MOTIVO_DETRAS_DE_UN_DETENIDO),
+            comando(7, OperacionDeGarantia.AVANZAR_ARTICULO, EstadoDeComando.DETENIDO, "a")
+                .copy(ultimoError = SalidaDeComandos.MOTIVO_INTENTOS_AGOTADOS)
+        )
+
+        // El 5 sí quedó detrás del rechazo; el 6 y el 7 llegaron después.
+        assertEquals(listOf(3L, 5L), SalidaDeComandos.descartables(comandos).map { it.id })
+        assertEquals(listOf(4L, 6L, 7L), SalidaDeComandos.reintentables(comandos).map { it.id })
+    }
 }

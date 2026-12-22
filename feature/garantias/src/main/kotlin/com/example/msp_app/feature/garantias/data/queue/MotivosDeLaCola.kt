@@ -1,6 +1,7 @@
 package com.example.msp_app.feature.garantias.data.queue
 
 import com.example.msp_app.feature.garantias.domain.ResultadoDeLaLlamada
+import com.example.msp_app.feature.garantias.domain.SalidaDeComandos
 
 /**
  * Los textos que la cola escribe en `ULTIMO_ERROR` y que la pantalla muestra
@@ -68,13 +69,13 @@ internal object MotivosDeLaCola {
      * El trabajador agotó sus intentos sin terminar la pasada. A diferencia de
      * los otros motivos de detención, éste sí se reintenta desde el detalle.
      */
-    const val INTENTOS_AGOTADOS: String = "Intentos agotados"
+    const val INTENTOS_AGOTADOS: String = SalidaDeComandos.MOTIVO_INTENTOS_AGOTADOS
 
     /**
      * El comando quedó detrás de otro del mismo folio que está detenido
      * esperando "Reintentar". Se reintenta con él, en el mismo orden.
      */
-    const val DETRAS_DE_UN_DETENIDO: String = "Espera un envío detenido"
+    const val DETRAS_DE_UN_DETENIDO: String = SalidaDeComandos.MOTIVO_DETRAS_DE_UN_DETENIDO
 
     /** Una foto cuyo evento quedó detrás de un rechazo ya no puede subir. */
     const val FOTO_DETENIDA: String = "Foto detenida"

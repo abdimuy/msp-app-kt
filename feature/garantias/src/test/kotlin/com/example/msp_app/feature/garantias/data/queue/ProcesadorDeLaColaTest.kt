@@ -497,6 +497,47 @@ class ProcesadorDeLaColaTest {
     }
 
     @Test
+    fun `una recoleccion nueva tras un rechazo detenida detras de otro se reintenta y no se descarta`() =
+        runTest {
+            val rechazado = avanzarDelFolio(id = 3).copy(
+                estado = EstadoDeComando.RECHAZADO,
+                ultimoError = "el folio no admite esa operación en su estado actual"
+            )
+            val otroArticulo = avanzarDelFolio(id = 4).copy(
+                articuloRef = "articulo-local-2",
+                articuloId = "articulo-servidor-2",
+                estado = EstadoDeComando.DETENIDO,
+                ultimoError = MotivosDeLaCola.INTENTOS_AGOTADOS
+            )
+            val nueva = avanzarDelFolio(id = 6)
+            val mundo = Mundo(comandos = listOf(rechazado, otroArticulo, nueva))
+
+            mundo.procesador.procesar()
+
+            assertEquals(EstadoDeComando.DETENIDO, mundo.cola.estadoDe(nueva.id))
+            val cola = mundo.cola.delFolio("folio-local-1")
+            assertEquals(listOf(4L, 6L), SalidaDeComandos.reintentables(cola).map { it.id })
+            assertEquals(listOf(3L), SalidaDeComandos.descartables(cola).map { it.id })
+        }
+
+    @Test
+    fun `una recoleccion nueva tras un rechazo detenida por intentos agotados se reintenta`() =
+        runTest {
+            val rechazado = avanzarDelFolio(id = 3).copy(
+                estado = EstadoDeComando.RECHAZADO,
+                ultimoError = "el folio no admite esa operación en su estado actual"
+            )
+            val nueva = avanzarDelFolio(id = 6)
+            val mundo = Mundo(comandos = listOf(rechazado, nueva))
+
+            mundo.procesador.detenerPorIntentosAgotados()
+
+            val cola = mundo.cola.delFolio("folio-local-1")
+            assertEquals(listOf(6L), SalidaDeComandos.reintentables(cola).map { it.id })
+            assertEquals(listOf(3L), SalidaDeComandos.descartables(cola).map { it.id })
+        }
+
+    @Test
     fun `tras reintentar el avance y la entrega salen en su orden`() = runTest {
         val avance = avanzarDelFolio(id = 1)
         val entregar = entregaDelFolio(id = 2)

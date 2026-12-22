@@ -15,11 +15,15 @@ import org.junit.Test
 class ReintentarFolioTest {
 
     @Test
-    fun `reactiva el folio y despues despierta al trabajador`() = runTest {
+    fun `reactiva el folio, reinicia los intentos y despues despierta al trabajador`() = runTest {
         val bitacora = mutableListOf<String>()
         val encolado = object : EncoladoDeGarantiasPort {
             override fun encolar() {
                 bitacora += "encolar"
+            }
+
+            override fun reiniciarIntentos() {
+                bitacora += "reiniciar"
             }
         }
         val caso = ReintentarFolio(
@@ -31,6 +35,6 @@ class ReintentarFolioTest {
         val reactivados = caso.ejecutar("folio-local-1")
 
         assertEquals(1, reactivados)
-        assertEquals(listOf("reactivar:folio-local-1", "encolar"), bitacora)
+        assertEquals(listOf("reactivar:folio-local-1", "reiniciar", "encolar"), bitacora)
     }
 }

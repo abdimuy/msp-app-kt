@@ -1,6 +1,7 @@
 package com.example.msp_app.workers
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -38,14 +39,15 @@ class PendingGarantiasV2Worker(
      * sigue en la cola (un 5xx, una referencia o una foto esperando), y tras
      * diez de ésas una sola excepción detenía todo lo pendiente.
      */
-    private val fallos by lazy {
-        applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    }
+    private val fallos by lazy { preferenciasDeFallos(applicationContext) }
 
     override suspend fun doWork(): Result {
-        val previos = fallos.getInt(LLAVE_FALLOS, 0)
+        val previos = fallos.getInt(LLAVE_FALLOS_GARANTIAS_V2, 0)
         val desenlace = pasadaDeGarantias(procesador(), fallosPrevios = previos)
-        fallos.edit().putInt(LLAVE_FALLOS, siguientesFallos(desenlace, previos)).apply()
+        fallos.edit().putInt(
+            LLAVE_FALLOS_GARANTIAS_V2,
+            siguientesFallos(desenlace, previos)
+        ).apply()
         return resultadoDe(desenlace)
     }
 
@@ -73,8 +75,6 @@ class PendingGarantiasV2Worker(
 
     private companion object {
         const val TAG = "GarantiasV2"
-        const val PREFS = "garantias_v2_trabajador"
-        const val LLAVE_FALLOS = "fallos_seguidos"
     }
 }
 
@@ -125,6 +125,20 @@ internal suspend fun pasadaDeGarantias(
     } else {
         DesenlaceDeLaPasada.Fallo(fallo)
     }
+}
+
+private const val PREFS_GARANTIAS_V2 = "garantias_v2_trabajador"
+internal const val LLAVE_FALLOS_GARANTIAS_V2 = "fallos_seguidos"
+
+internal fun preferenciasDeFallos(context: Context): SharedPreferences =
+    context.getSharedPreferences(PREFS_GARANTIAS_V2, Context.MODE_PRIVATE)
+
+/**
+ * "Reintentar" desde el detalle: la cuenta de fallos seguidos vuelve a cero
+ * para que la siguiente corrida tenga sus [MAX_INTENTOS_GARANTIAS_V2] completos.
+ */
+fun reiniciarFallosDeGarantiasV2(context: Context) {
+    preferenciasDeFallos(context).edit().putInt(LLAVE_FALLOS_GARANTIAS_V2, 0).apply()
 }
 
 /**

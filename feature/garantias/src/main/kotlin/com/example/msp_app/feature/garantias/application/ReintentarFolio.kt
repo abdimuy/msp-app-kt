@@ -23,6 +23,7 @@ class ReintentarFolio @Inject constructor(
     /** Devuelve cuántos comandos volvieron a la cola. */
     suspend fun ejecutar(folioRef: String): Int {
         val reactivados = reintento.reactivar(folioRef, reloj.now())
+        encolado.reiniciarIntentos()
         encolado.encolar()
         return reactivados
     }
