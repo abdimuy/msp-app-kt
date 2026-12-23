@@ -8,7 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 
 private const val SCHEMA_TEST_DB = "schema-integrity-test.db"
-private const val LATEST_SCHEMA_VERSION = 40
+private const val LATEST_SCHEMA_VERSION = 41
 
 /**
  * Guardia de drift de esquema sobre v40 (tablas de la captura de garantías v2,
@@ -50,7 +50,7 @@ class SchemaIntegrityTest : RobolectricTestBase() {
     )
 
     @Test
-    fun `el 40 json exportado coincide con el esquema real de AppDatabase`() {
+    fun `el 41 json exportado coincide con el esquema real de AppDatabase`() {
         migrationTestHelper.createDatabase(SCHEMA_TEST_DB, LATEST_SCHEMA_VERSION).close()
 
         migrationTestHelper.runMigrationsAndValidate(SCHEMA_TEST_DB, LATEST_SCHEMA_VERSION, true)

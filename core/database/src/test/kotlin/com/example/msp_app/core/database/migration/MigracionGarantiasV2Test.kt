@@ -16,6 +16,9 @@ import org.junit.Test
 /** Las dos versiones entre las que corre la migración de garantías v2: 39→40. */
 private const val VERSION_ANTERIOR = 39
 private const val VERSION_NUEVA = 40
+
+/** La versión a la que llega el camino real de producción hoy (la 40→41 va después). */
+private const val VERSION_ACTUAL = 41
 private val MIGRACION_NUEVA = MIGRATION_39_40
 
 /** Tablas de usuario de la versión anterior (las de 39.json, la base de la flota 2.21.0). */
@@ -170,7 +173,7 @@ class MigracionGarantiasV2Test : RobolectricTestBase() {
             .build()
         try {
             val db = abierta.openHelper.readableDatabase
-            assertEquals(VERSION_NUEVA, db.version)
+            assertEquals(VERSION_ACTUAL, db.version)
             tablasDeDinero.forEach { tabla ->
                 assertEquals(
                     "$tabla sobrevive byte a byte",

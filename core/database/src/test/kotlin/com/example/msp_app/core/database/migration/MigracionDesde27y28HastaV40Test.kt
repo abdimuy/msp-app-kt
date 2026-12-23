@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-private const val ULTIMA_VERSION = 40
+private const val ULTIMA_VERSION = 41
 
 /**
  * E-APP-063: un teléfono con una base de cualquier versión exportada (v27, v28,

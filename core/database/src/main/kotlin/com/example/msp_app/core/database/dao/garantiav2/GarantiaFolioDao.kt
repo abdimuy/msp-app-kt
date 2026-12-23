@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.example.msp_app.core.database.entities.garantiav2.GarantiaFolioSeguidoEntity
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Los folios que este teléfono abrió o tocó (`garantia_folios_seguidos`).
@@ -61,6 +62,18 @@ interface GarantiaFolioDao {
             "WHERE ID = :id"
     )
     suspend fun marcarEstado(id: String, estado: String, error: String?, ahora: String)
+
+    /**
+     * El folio más reciente, no rechazado, que este teléfono abrió para una
+     * venta (por su folio). Se observa: la pantalla de la venta cambia de
+     * "Abrir" a "Ver" en cuanto el folio se guarda.
+     */
+    @Query(
+        "SELECT * FROM garantia_folios_seguidos " +
+            "WHERE CLIENTE_ID = :clienteId AND VENTA_FOLIO = :ventaFolio " +
+            "AND ESTADO_LOCAL != 'rechazado' ORDER BY ABIERTO_EN DESC LIMIT 1"
+    )
+    fun observarDeLaVenta(clienteId: Int, ventaFolio: String): Flow<GarantiaFolioSeguidoEntity?>
 
     @Query("SELECT COUNT(*) FROM garantia_folios_seguidos WHERE ESTADO_LOCAL = 'pendiente_envio'")
     suspend fun pendientesDeEnvio(): Int

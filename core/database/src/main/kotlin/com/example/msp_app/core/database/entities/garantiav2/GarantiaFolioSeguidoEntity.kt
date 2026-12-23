@@ -54,5 +54,13 @@ data class GarantiaFolioSeguidoEntity(
     /** Instante de apertura en el teléfono, formato de cable de `AppTime`. */
     @ColumnInfo(name = "ABIERTO_EN") val ABIERTO_EN: String,
     @ColumnInfo(name = "ACTUALIZADO_EN") val ACTUALIZADO_EN: String,
-    @ColumnInfo(name = "ULTIMO_ERROR") val ULTIMO_ERROR: String? = null
+    @ColumnInfo(name = "ULTIMO_ERROR") val ULTIMO_ERROR: String? = null,
+    /**
+     * El folio de la venta tal como lo vio el cobrador en su cuenta (el de
+     * `sales.FOLIO`). Sólo se llena cuando el folio se abrió **sin** `venta_id`
+     * (sin señal o con la venta fuera de la lista del servidor): es lo que el
+     * teléfono manda como `venta_folio` y lo que sirve para reconocer, sin red,
+     * qué venta ya tiene garantía abierta desde este teléfono. Nace en la v41.
+     */
+    @ColumnInfo(name = "VENTA_FOLIO") val VENTA_FOLIO: String? = null
 )

@@ -37,7 +37,7 @@ import org.junit.Test
 class AppDatabaseTest : RobolectricTestBase() {
 
     @Test
-    fun `AppDatabase se instancia in-memory y reporta version 40`() {
+    fun `AppDatabase se instancia in-memory y reporta version 41`() {
         val db = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
             AppDatabase::class.java
@@ -46,7 +46,7 @@ class AppDatabaseTest : RobolectricTestBase() {
             .build()
 
         try {
-            assertEquals(40, db.openHelper.readableDatabase.version)
+            assertEquals(41, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }

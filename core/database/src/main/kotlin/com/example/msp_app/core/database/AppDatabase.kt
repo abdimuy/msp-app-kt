@@ -86,6 +86,7 @@ import com.example.msp_app.core.database.migrations.MIGRATION_35_36
 import com.example.msp_app.core.database.migrations.MIGRATION_36_37
 import com.example.msp_app.core.database.migrations.MIGRATION_38_39
 import com.example.msp_app.core.database.migrations.MIGRATION_39_40
+import com.example.msp_app.core.database.migrations.MIGRATION_40_41
 import com.example.msp_app.core.database.migrations.MIGRATION_P3
 
 @Database(
@@ -126,7 +127,7 @@ import com.example.msp_app.core.database.migrations.MIGRATION_P3
         GarantiaCatalogoCacheEntity::class
     ],
     views = [OverduePaymentsEntity::class],
-    version = 40,
+    version = 41,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -248,7 +249,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_36_37,
                     MIGRATION_P3,
                     MIGRATION_38_39,
-                    MIGRATION_39_40
+                    MIGRATION_39_40,
+                    MIGRATION_40_41
                 )
                 .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
         }
