@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -161,7 +162,8 @@ fun DetalleVentaScreen(
     onCondonar: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onVerContactos: (Int) -> Unit = {},
-    onVerTicket: (String) -> Unit = {}
+    onVerTicket: (String) -> Unit = {},
+    garantiaV2: GarantiaV2DeLaVenta? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val detalle = state.detalle
@@ -194,6 +196,7 @@ fun DetalleVentaScreen(
             // mapa la enseña como ausente.
             onVerUbicacionDelContacto = { punto, pagoId -> onVerUbicacion(punto, "", pagoId) },
             onVerTicket = onVerTicket,
+            garantiaV2 = garantiaV2,
             controles = ControlesDeLaVenta(
                 onAlternarTema = viewModel::alternarTema,
                 onAlternarPrivacidad = viewModel::alternarPrivacidad
@@ -202,6 +205,17 @@ fun DetalleVentaScreen(
         )
     }
 }
+
+/**
+ * La ranura de garantías v2 del detalle de venta. `:feature:pagos` no conoce
+ * garantías: `:app` pasa [entrada], que pinta "Abrir garantía" o "Ver
+ * garantía" para el cliente y el folio de la venta y navega por su cuenta.
+ * `null` (la captura v2 apagada) deja el detalle como estaba.
+ */
+@Immutable
+data class GarantiaV2DeLaVenta(
+    val entrada: @Composable (clienteId: Int, folio: String) -> Unit
+)
 
 /** El ojo y el sol/luna, juntos para no pasar de siete lambdas sueltas. */
 data class ControlesDeLaVenta(
@@ -240,6 +254,7 @@ fun DetalleVentaContent(
     onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)? = null,
     onVerTicket: ((String) -> Unit)? = null,
     onCondonar: () -> Unit = {},
+    garantiaV2: GarantiaV2DeLaVenta? = null,
     controles: ControlesDeLaVenta = ControlesDeLaVenta()
 ) {
     // Cuál renglón está preguntando, por su `ContactoDeCobranza.id`.
@@ -279,7 +294,8 @@ fun DetalleVentaContent(
                         onVerGarantia = onVerGarantia,
                         onVerContactos = onVerContactos,
                         onVerDatos = { verDatos = true },
-                        onVerUbicacionDelContacto = onVerUbicacionDelContacto
+                        onVerUbicacionDelContacto = onVerUbicacionDelContacto,
+                        garantiaV2 = garantiaV2
                     ),
                     toque = ToqueDeLaFila(
                         // La línea del CLIENTE entero: "el último de la cuenta"
@@ -368,7 +384,8 @@ private data class AccionesDelCuerpo(
     val onVerGarantia: () -> Unit,
     val onVerContactos: () -> Unit,
     val onVerDatos: () -> Unit,
-    val onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)?
+    val onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)?,
+    val garantiaV2: GarantiaV2DeLaVenta? = null
 )
 
 @Composable
@@ -483,10 +500,15 @@ private fun CuerpoDeLaVenta(
             }
         }
 
+        // Con garantías v2 encendidas, la entrada sale del módulo de garantías
+        // (funciona sin señal); la tarjeta legada se queda si la venta ya tiene
+        // una garantía del sistema anterior.
+        val garantiaV2 = acciones.garantiaV2?.takeIf { detalle.folio.isNotBlank() }
+        if (detalle.garantia != null || garantiaV2 != null) LabelDeSeccion("garantía")
         detalle.garantia?.let { garantia ->
-            LabelDeSeccion("garantía")
             TarjetaDeGarantia(garantia = garantia, onVerGarantia = acciones.onVerGarantia)
         }
+        garantiaV2?.entrada?.invoke(detalle.clienteId, detalle.folio)
         Spacer(Modifier.height(MspTheme.spacing.lg))
         // El aire que el dock tapa, con el alto que la barra misma midió.
         Spacer(Modifier.height(aireAbajo).testTag(AIRE_DEL_DOCK_TAG))

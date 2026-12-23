@@ -161,6 +161,7 @@ fun NavGraphBuilder.destinosDePagos(
     onCondonar: (Int) -> Unit,
     onVerContactos: (Int) -> Unit = {},
     ubicacion: UbicacionEnLaBitacora = UbicacionEnLaBitacora(),
+    garantiaV2: GarantiaV2DeLaVenta? = null,
     envoltura: @Composable (
         contenido: @Composable () -> Unit
     ) -> Unit = { contenido -> contenido() }
@@ -185,7 +186,8 @@ fun NavGraphBuilder.destinosDePagos(
                     ubicacion.onVerLugares(null, ventaId, direccion, pagoId)
                 },
                 onCondonar = onCondonar,
-                onVerTicket = ubicacion.onVerTicket
+                onVerTicket = ubicacion.onVerTicket,
+                garantiaV2 = garantiaV2
             )
         }
     }

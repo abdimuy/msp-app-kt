@@ -8,8 +8,11 @@ import com.example.msp_app.BuildConfig
 import com.example.msp_app.core.navegacion.ui.AperturaPorGesto
 import com.example.msp_app.core.speech.ui.DescargaDelDictadoConectada
 import com.example.msp_app.core.speech.ui.DictadoRutas
+import com.example.msp_app.feature.garantias.ui.GarantiasV2Rutas
+import com.example.msp_app.feature.garantias.ui.components.EntradaDeGarantiaDeVenta
 import com.example.msp_app.feature.garantias.ui.destinoDeGarantiasV2
 import com.example.msp_app.feature.pagos.ui.DineroDeLaCuenta
+import com.example.msp_app.feature.pagos.ui.GarantiaV2DeLaVenta
 import com.example.msp_app.feature.pagos.ui.PagosRutas
 import com.example.msp_app.feature.pagos.ui.UbicacionEnElDetalle
 import com.example.msp_app.feature.pagos.ui.UbicacionEnLaBitacora
@@ -218,6 +221,27 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
         // misma ruta y el mismo id que ya usa `GuaranteeSection`.
         onVerGarantia = { creditoId ->
             navController.navigate(Screen.Guarantee.createRoute(creditoId.toString()))
+        },
+        // Garantías v2 en el detalle de venta nuevo: la entrada (y lo que decide,
+        // también sin señal) vive en `:feature:garantias`; aquí sólo se coloca y
+        // se navega. Apagada (`null`) deja la tarjeta legada como estaba.
+        garantiaV2 = if (BuildConfig.GARANTIAS_V2) {
+            GarantiaV2DeLaVenta { clienteId, folio ->
+                EntradaDeGarantiaDeVenta(
+                    clienteId = clienteId,
+                    ventaFolio = folio,
+                    onAbrirGarantia = { cliente, ventaFolio ->
+                        navController.navigate(
+                            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(cliente, ventaFolio)
+                        )
+                    },
+                    onVerGarantia = { referencia ->
+                        navController.navigate(GarantiasV2Rutas.entradaVerFolio(referencia))
+                    }
+                )
+            }
+        } else {
+            null
         },
         // Puerta NUEVA (el dueño la pidió en el detalle de venta nuevo, no
         // sólo en el legado): condonar sigue siendo `NewForgivenessDialog`,
