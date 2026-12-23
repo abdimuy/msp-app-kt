@@ -55,6 +55,18 @@ interface GarantiaFolioDao {
     )
     suspend fun marcarAbierto(id: String, folioId: String, ahora: String)
 
+    /**
+     * La venta que se ligó al folio. Toca sólo esas dos columnas: el trabajador
+     * de la cola puede marcar el folio abierto al mismo tiempo y no debe
+     * perder su `FOLIO_ID` por un reemplazo de la fila entera.
+     */
+    @Query(
+        "UPDATE garantia_folios_seguidos " +
+            "SET VENTA_ID = :ventaId, VENTA_FOLIO = :ventaFolio, ACTUALIZADO_EN = :ahora " +
+            "WHERE ID = :id"
+    )
+    suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: String)
+
     /** `pendiente_envio`, `abierto` o `rechazado`, con su último error. */
     @Query(
         "UPDATE garantia_folios_seguidos " +

@@ -437,6 +437,9 @@ class AbrirFolioViewModelTest {
             val lenta = object : com.example.msp_app.feature.garantias.domain.port.VentasDelClientePort {
                 override suspend fun ventas(clienteId: Int) =
                     kotlinx.coroutines.delay(60_000).let { ContratoDeVentasDelCliente.cliente() }
+
+                override suspend fun ventaPorFolio(clienteId: Int, folio: String) =
+                    ventas(clienteId)
             }
             val aperturas = AperturasFalsas()
             val vm = AbrirFolioViewModel(
@@ -585,6 +588,49 @@ class AbrirFolioViewModelTest {
 
             assertEquals("clave-1", m.vm.state.value.folioCreado)
             assertFalse(json(m.aperturas.guardadas.single().abrir.cuerpo).has("venta_id"))
+        }
+
+    @Test
+    fun `volver a cargar no cambia el sin venta que el cobrador eligio ni borra lo escrito`() =
+        runTest(testDispatcher) {
+            val m = mundo(clientes = listOf(ClienteDeGarantia(24037, "JOSÉ LUIS RAMÍREZ OCHOA")))
+            m.vm.cambiarBusqueda("ramírez")
+            advanceUntilIdle()
+            m.vm.elegirCliente(m.vm.state.value.clientes.single())
+            advanceUntilIdle()
+            assertEquals(
+                ContratoDeVentasDelCliente.VENTA_LIQUIDADA,
+                m.vm.state.value.ventaElegidaId
+            )
+            m.vm.elegirSinVenta()
+            m.vm.cambiarDescripcionDelArticulo("Colchón matrimonial")
+
+            m.vm.recargarVentas()
+            advanceUntilIdle()
+
+            val estado = m.vm.state.value
+            assertTrue(estado.sinVenta)
+            assertNull("no se le elige una venta", estado.ventaElegidaId)
+            assertTrue(estado.articulosSeleccionados.isEmpty())
+            assertTrue(estado.capturaLibre)
+            assertEquals("Colchón matrimonial", estado.descripcionDelArticulo)
+        }
+
+    @Test
+    fun `el folio del detalle con espacios se compara recortado con el de la lista`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+
+            m.vm.abrirDesdeVentaLocal(24037, " S00118233 ")
+            advanceUntilIdle()
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233")
+            advanceUntilIdle()
+
+            assertEquals("la segunda llamada es la misma venta: no relee", 1, m.ventas.pedidos.size)
+            assertEquals(
+                ContratoDeVentasDelCliente.VENTA_LIQUIDADA,
+                m.vm.state.value.ventaElegidaId
+            )
         }
 
     @Test

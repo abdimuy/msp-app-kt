@@ -106,6 +106,16 @@ internal class FoliosFalsos(
 
     override suspend fun marcarAbierto(id: String, folioId: String, ahora: Instant) = Unit
 
+    /** Lo que se ligó, para que la prueba lo lea y el Flow de la venta lo vea. */
+    val ligadas = mutableListOf<Triple<String, Int, String>>()
+
+    override suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: Instant) {
+        ligadas += Triple(id, ventaId, ventaFolio)
+        val i = folios.indexOfFirst { it.id == id }
+        if (i >= 0) folios[i] = folios[i].copy(ventaId = ventaId, ventaFolio = ventaFolio)
+        observados.value = folios.toList()
+    }
+
     override suspend fun marcarEstado(
         id: String,
         estado: EstadoLocalDeFolio,

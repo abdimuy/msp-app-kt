@@ -42,9 +42,15 @@ class LeerVentasDelCliente @Inject constructor(
 
     // Cualquier fallo de lectura (un JSON ilegible incluido) se pinta en
     // pantalla; no puede tumbarla. La cancelación sí se propaga.
+    suspend fun ejecutar(clienteId: Int): VentasLeidas = leer { ventas.ventas(clienteId) }
+
+    /** Sólo la venta con ese [folio] (0 o 1), de cualquier antigüedad. */
+    suspend fun ejecutarPorFolio(clienteId: Int, folio: String): VentasLeidas =
+        leer { ventas.ventaPorFolio(clienteId, folio) }
+
     @Suppress("TooGenericExceptionCaught")
-    suspend fun ejecutar(clienteId: Int): VentasLeidas = try {
-        VentasLeidas.Listas(ventas.ventas(clienteId))
+    private suspend fun leer(lectura: suspend () -> ClienteConVentas): VentasLeidas = try {
+        VentasLeidas.Listas(lectura())
     } catch (cancelada: CancellationException) {
         throw cancelada
     } catch (_: IOException) {

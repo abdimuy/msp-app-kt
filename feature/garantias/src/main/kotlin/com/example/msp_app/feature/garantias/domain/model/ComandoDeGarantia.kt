@@ -77,6 +77,11 @@ object RutasDeGarantia {
     /** Las ventas del cliente para abrir un folio desde una venta (lectura, no comando). */
     fun ventasDelCliente(clienteId: Int): String = "v2/garantias/clientes/$clienteId/ventas"
 
+    /** Lo mismo, sólo la venta con ese folio (0 o 1), sea de la fecha que sea. */
+    fun ventasDelClientePorFolio(clienteId: Int, folio: String): String =
+        "${ventasDelCliente(clienteId)}?folio=" +
+            java.net.URLEncoder.encode(folio, "UTF-8").replace("+", "%20")
+
     /**
      * Completa [plantilla] con los ids que ya conoce el servidor.
      *

@@ -24,6 +24,18 @@ internal class VentasDelClienteFalsas(
         val respuesta = if (pendientes.size > 1) pendientes.removeAt(0) else pendientes.single()
         return respuesta.resultado.getOrThrow()
     }
+
+    /** Los folios que se buscaron uno por uno, en orden. */
+    val foliosPedidos = mutableListOf<String>()
+
+    /** `null`: la consulta por folio no existe en el servidor (falla con 404). */
+    var porFolio: ((String) -> ClienteConVentas)? = null
+
+    override suspend fun ventaPorFolio(clienteId: Int, folio: String): ClienteConVentas {
+        foliosPedidos += folio
+        val buscar = porFolio ?: throw com.example.msp_app.feature.garantias.domain.FalloDelServidor(404)
+        return buscar(folio)
+    }
 }
 
 /** Una respuesta del servidor falso (`Result` no puede ir en un `vararg`). */

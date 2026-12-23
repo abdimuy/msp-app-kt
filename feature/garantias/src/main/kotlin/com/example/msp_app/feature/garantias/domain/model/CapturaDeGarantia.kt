@@ -53,16 +53,29 @@ data class AperturaDeGarantia(
      */
     val datosDeClienteCompletos: Boolean
         get() = origen == OrigenDeFolio.PISO ||
-            (clienteId != null && (ventaId != null || ventaFolioParaEnviar != null || sinVenta))
+            (clienteId != null && (ventaId != null || !ventaFolio.isNullOrBlank() || sinVenta))
 
     /**
      * El `venta_folio` que viaja en el cuerpo: sólo cuando **no** hay [ventaId]
      * ni [sinVenta]. El servidor responde 422 si llegan `venta_id` y
      * `venta_folio` juntos; con [ventaId] el folio sólo se guarda en el
      * teléfono ([ventaFolio]) para reconocer la venta sin señal.
+     *
+     * Un folio de más de [MAX_VENTA_FOLIO] caracteres no cabe en el campo del
+     * servidor: se manda el folio sin venta y la oficina la vincula después.
      */
     val ventaFolioParaEnviar: String?
-        get() = ventaFolio?.trim()?.takeIf { it.isNotEmpty() && ventaId == null && !sinVenta }
+        get() = ventaFolio?.trim()?.takeIf {
+            it.isNotEmpty() &&
+                it.codePointCount(0, it.length) <= MAX_VENTA_FOLIO &&
+                ventaId == null &&
+                !sinVenta
+        }
+
+    companion object {
+        /** `maxLength` de `venta_folio` en `POST /v2/garantias`. */
+        const val MAX_VENTA_FOLIO: Int = 20
+    }
 }
 
 /**

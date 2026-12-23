@@ -119,6 +119,10 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
             val delServidor = remota?.venta
             val abierta = delServidor?.garantiaAbierta
             return when {
+                // Un folio que el servidor todavía no confirmó (sigue en la
+                // cola) no sale en ninguna lectura: sin él se abriría otro.
+                local != null && local.folioId == null ->
+                    EntradaDeGarantiaDeVenta.Ver(local.id, null)
                 abierta != null -> {
                     val referencia = when {
                         local?.folioId == abierta.id -> local.id

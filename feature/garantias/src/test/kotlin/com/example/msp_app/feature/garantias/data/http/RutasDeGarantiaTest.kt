@@ -70,4 +70,16 @@ class RutasDeGarantiaTest {
             RutasDeGarantia.resolver(RutasDeGarantia.IMAGENES, "folio-1")
         }
     }
+
+    @Test
+    fun `la busqueda de la venta por folio codifica el folio en la consulta`() {
+        assertEquals(
+            "v2/garantias/clientes/24037/ventas?folio=S00118233",
+            RutasDeGarantia.ventasDelClientePorFolio(24037, "S00118233")
+        )
+        assertEquals(
+            "v2/garantias/clientes/1/ventas?folio=A%2FB%201%26",
+            RutasDeGarantia.ventasDelClientePorFolio(1, "A/B 1&")
+        )
+    }
 }

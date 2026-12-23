@@ -48,7 +48,11 @@ class VincularVentaDeGarantiaTest {
         runTest {
             val (caso, cola, encolado) = caso()
 
-            val resultado = caso.ejecutar(folioDeCliente.id, ventaId = 118233)
+            val resultado = caso.ejecutar(
+                folioDeCliente.id,
+                ventaId = 118233,
+                ventaFolio = "S00118233"
+            )
 
             assertEquals(ResultadoDeCaptura.Encolado(folioDeCliente.id), resultado)
             val comando = cola.encolados.single()
@@ -65,10 +69,38 @@ class VincularVentaDeGarantiaTest {
         }
 
     @Test
+    fun `al encolar la vinculacion la venta queda ligada en el folio local`() = runTest {
+        val folios = FoliosFalsos(mutableListOf(folioDeCliente))
+        val (caso, _, _) = caso(folios = folios)
+
+        caso.ejecutar(folioDeCliente.id, ventaId = 118233, ventaFolio = " S00118233 ")
+
+        assertEquals(listOf(Triple(folioDeCliente.id, 118233, "S00118233")), folios.ligadas)
+        val local = folios.porId(folioDeCliente.id)!!
+        assertEquals(118233, local.ventaId)
+        assertEquals("S00118233", local.ventaFolio)
+        assertEquals(
+            "el estado y el id del servidor no se tocan",
+            folioDeCliente.folioId,
+            local.folioId
+        )
+    }
+
+    @Test
+    fun `una vinculacion bloqueada no toca la venta del folio local`() = runTest {
+        val folios = FoliosFalsos(mutableListOf(folioDeCliente))
+        val (caso, _, _) = caso(folios = folios)
+
+        caso.ejecutar(folioDeCliente.id, ventaId = 0, ventaFolio = "S1")
+
+        assertTrue(folios.ligadas.isEmpty())
+    }
+
+    @Test
     fun `un folio que no es de este telefono no se encola`() = runTest {
         val (caso, cola, _) = caso(folios = FoliosFalsos())
 
-        val resultado = caso.ejecutar("no-existe", ventaId = 1)
+        val resultado = caso.ejecutar("no-existe", ventaId = 1, ventaFolio = "S1")
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DESCONOCIDO), resultado)
         assertTrue(cola.encolados.isEmpty())
@@ -82,11 +114,11 @@ class VincularVentaDeGarantiaTest {
 
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_RECHAZADO),
-            caso.ejecutar("r", ventaId = 1)
+            caso.ejecutar("r", ventaId = 1, ventaFolio = "S1")
         )
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DE_PISO),
-            caso.ejecutar("p", ventaId = 1)
+            caso.ejecutar("p", ventaId = 1, ventaFolio = "S1")
         )
         assertTrue(cola.encolados.isEmpty())
     }
@@ -97,7 +129,7 @@ class VincularVentaDeGarantiaTest {
 
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_VENTA_ELEGIDA),
-            caso.ejecutar(folioDeCliente.id, ventaId = 0)
+            caso.ejecutar(folioDeCliente.id, ventaId = 0, ventaFolio = "S1")
         )
         assertTrue(cola.encolados.isEmpty())
     }
@@ -114,7 +146,7 @@ class VincularVentaDeGarantiaTest {
             val (caso, _, _) = caso(
                 cola = ColaFalsa(mutableListOf(vinculacion(1, estado)))
             )
-            return caso.ejecutar(folioDeCliente.id, ventaId = 1)
+            return caso.ejecutar(folioDeCliente.id, ventaId = 1, ventaFolio = "S1")
         }
 
         assertEquals(

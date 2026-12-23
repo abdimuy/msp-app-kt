@@ -30,10 +30,10 @@ import org.junit.Test
 class AbrirFolioDeGarantiaTest {
 
     @Test
-    fun `una clave de mas de 50 caracteres no se encola`() = runTest {
+    fun `una clave de mas de 30 caracteres no se encola`() = runTest {
         val mundo = Mundo()
 
-        val resultado = mundo.abrir.ejecutar(apertura(clave = "a".repeat(51)))
+        val resultado = mundo.abrir.ejecutar(apertura(clave = "a".repeat(31)))
 
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA),
@@ -44,14 +44,45 @@ class AbrirFolioDeGarantiaTest {
     }
 
     @Test
-    fun `una clave de 50 caracteres si se encola`() = runTest {
+    fun `una clave de 30 caracteres si se encola`() = runTest {
         val mundo = Mundo()
 
-        val resultado = mundo.abrir.ejecutar(apertura(clave = "a".repeat(50)))
+        val resultado = mundo.abrir.ejecutar(apertura(clave = "a".repeat(30)))
 
         assertTrue(resultado is ResultadoDeCaptura.Encolado)
         assertEquals(1, mundo.aperturas.guardadas.size)
         assertEquals(1, mundo.encolado.veces)
+    }
+
+    @Test
+    fun `los largos del articulo cuentan caracteres y no unidades UTF-16`() = runTest {
+        val emoji = "\uD83D\uDECB" // 1 caracter, 2 unidades UTF-16
+        val justo = Mundo().abrir.ejecutar(
+            apertura(clave = emoji.repeat(30), descripcionDelArticulo = emoji.repeat(300))
+        )
+        val clavePasada = Mundo().abrir.ejecutar(apertura(clave = emoji.repeat(31)))
+        val descripcionPasada = Mundo().abrir.ejecutar(
+            apertura(descripcionDelArticulo = emoji.repeat(301))
+        )
+
+        assertTrue(justo is ResultadoDeCaptura.Encolado)
+        assertEquals(
+            ResultadoDeCaptura.Bloqueado(FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA),
+            clavePasada
+        )
+        assertEquals(
+            ResultadoDeCaptura.Bloqueado(FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA),
+            descripcionPasada
+        )
+    }
+
+    @Test
+    fun `los espacios de los lados no cuentan en la descripcion del articulo`() = runTest {
+        val resultado = Mundo().abrir.ejecutar(
+            apertura(descripcionDelArticulo = "  " + "a".repeat(300) + "  ")
+        )
+
+        assertTrue(resultado is ResultadoDeCaptura.Encolado)
     }
 
     @Test
@@ -79,11 +110,11 @@ class AbrirFolioDeGarantiaTest {
     }
 
     @Test
-    fun `una descripcion del articulo de mas de 500 caracteres no se encola`() = runTest {
+    fun `una descripcion del articulo de mas de 300 caracteres no se encola`() = runTest {
         val mundo = Mundo()
 
         val resultado = mundo.abrir.ejecutar(
-            apertura(descripcionDelArticulo = "a".repeat(501))
+            apertura(descripcionDelArticulo = "a".repeat(301))
         )
 
         assertEquals(
@@ -95,11 +126,11 @@ class AbrirFolioDeGarantiaTest {
     }
 
     @Test
-    fun `una descripcion del articulo de 500 caracteres si se encola`() = runTest {
+    fun `una descripcion del articulo de 300 caracteres si se encola`() = runTest {
         val mundo = Mundo()
 
         val resultado = mundo.abrir.ejecutar(
-            apertura(descripcionDelArticulo = "a".repeat(500))
+            apertura(descripcionDelArticulo = "a".repeat(300))
         )
 
         assertTrue(resultado is ResultadoDeCaptura.Encolado)

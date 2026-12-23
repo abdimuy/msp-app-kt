@@ -1453,6 +1453,9 @@ private class FoliosFalsos : FoliosSeguidosPort {
     override suspend fun pendientesDeEnvio(): Int = 0
 
     override fun delaVenta(clienteId: Int, ventaFolio: String): Flow<FolioSeguido?> = flowOf(null)
+
+    override suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: Instant) =
+        Unit
 }
 
 private class ResolucionFalsa : ResolucionDeReferenciasPort {

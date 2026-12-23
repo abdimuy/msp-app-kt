@@ -199,6 +199,12 @@ interface FoliosSeguidosPort {
     suspend fun pendientesDeEnvio(): Int
 
     /**
+     * La venta que se ligó al folio (la vinculación quedó en la cola): sin
+     * señal, la ficha de esa venta pasa de "Abrir" a "Ver".
+     */
+    suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: Instant)
+
+    /**
      * El folio más reciente, no rechazado, que este teléfono abrió para la
      * venta con [ventaFolio] de [clienteId]. Es lo que dice, sin señal, que una
      * venta ya tiene garantía.

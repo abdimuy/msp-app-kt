@@ -203,13 +203,14 @@ class AbrirFolioViewModel @Inject constructor(
      */
     fun abrirDesdeVentaLocal(clienteId: Int, ventaFolio: String) {
         val estado = mutable.value
-        if (estado.clienteElegido?.clienteId == clienteId && estado.ventaFolioLocal == ventaFolio) return
+        val folio = ventaFolio.trim()
+        if (estado.clienteElegido?.clienteId == clienteId && estado.ventaFolioLocal == folio) return
         mutable.value = AbrirFolioUiState(
             origen = OrigenDeFolio.CLIENTE,
             clienteElegido = ClienteDeGarantia(clienteId = clienteId, nombre = ""),
-            ventaFolioLocal = ventaFolio.trim()
+            ventaFolioLocal = folio
         )
-        cargarVentas(clienteId, ventaPreferida = null, ventaFolio = ventaFolio.trim())
+        cargarVentas(clienteId, ventaPreferida = null, ventaFolio = folio)
     }
 
     /** "Sin venta · se vincula después": el folio se abre con el cliente solo. */
@@ -374,7 +375,9 @@ class AbrirFolioViewModel @Inject constructor(
         val delDetalle = ventaFolio?.let { buscado ->
             cliente.ventas.firstOrNull { it.folio.trim() == buscado }
         }
+        // Si el cobrador eligió "Sin venta", volver a cargar no le elige una.
         val venta = when {
+            mutable.value.sinVenta -> null
             ventaFolio != null -> delDetalle?.takeIf { it.garantiaAbierta == null }
             ventaPreferida != null -> abribles.firstOrNull { it.ventaId == ventaPreferida }
             else -> abribles.firstOrNull()

@@ -44,6 +44,7 @@ class VincularVentaDeGarantia @Inject constructor(
     suspend fun ejecutar(
         folioRef: String,
         ventaId: Int,
+        ventaFolio: String,
         ubicacion: Ubicacion? = null
     ): ResultadoDeCaptura {
         val fallo = validar(folioRef, ventaId)
@@ -64,22 +65,32 @@ class VincularVentaDeGarantia @Inject constructor(
                 folioRef = folioRef
             )
         )
+        // Ya en la cola: la venta queda ligada en el teléfono para que su ficha
+        // muestre "Ver" aunque no haya señal.
+        folios.marcarVenta(folioRef, ventaId, ventaFolio.trim(), ahora)
         encolado.encolar()
         return ResultadoDeCaptura.Encolado(folioRef)
     }
 
     private suspend fun validar(folioRef: String, ventaId: Int): FalloDeCaptura? {
-        val folio = folios.porId(folioRef) ?: return FalloDeCaptura.FOLIO_DESCONOCIDO
-        if (folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO) return FalloDeCaptura.FOLIO_RECHAZADO
-        if (folio.origen != OrigenDeFolio.CLIENTE) return FalloDeCaptura.FOLIO_DE_PISO
-        if (ventaId <= 0) return FalloDeCaptura.SIN_VENTA_ELEGIDA
+        val folio = folios.porId(folioRef)
+        return when {
+            folio == null -> FalloDeCaptura.FOLIO_DESCONOCIDO
+            folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO -> FalloDeCaptura.FOLIO_RECHAZADO
+            folio.origen != OrigenDeFolio.CLIENTE -> FalloDeCaptura.FOLIO_DE_PISO
+            ventaId <= 0 -> FalloDeCaptura.SIN_VENTA_ELEGIDA
+            vinculacionEnCola(folioRef) -> FalloDeCaptura.VINCULACION_YA_EN_COLA
+            else -> null
+        }
+    }
+
+    private suspend fun vinculacionEnCola(folioRef: String): Boolean {
         val comandos = cola.delFolio(folioRef)
         val reintentables = SalidaDeComandos.reintentables(comandos).map { it.id }.toSet()
-        val yaEnCola = comandos.any {
+        return comandos.any {
             it.operacion == OperacionDeGarantia.VINCULAR_VENTA &&
                 (it.estado == EstadoDeComando.PENDIENTE || it.id in reintentables)
         }
-        return if (yaEnCola) FalloDeCaptura.VINCULACION_YA_EN_COLA else null
     }
 
     private companion object {

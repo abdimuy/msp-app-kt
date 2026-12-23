@@ -13,4 +13,7 @@ import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 interface VentasDelClientePort {
 
     suspend fun ventas(clienteId: Int): ClienteConVentas
+
+    /** La misma forma, con sólo la venta de ese [folio] (0 o 1), de cualquier antigüedad. */
+    suspend fun ventaPorFolio(clienteId: Int, folio: String): ClienteConVentas
 }

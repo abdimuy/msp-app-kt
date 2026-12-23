@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.ui
 
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
+import com.example.msp_app.feature.garantias.application.VincularVentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
@@ -173,6 +174,68 @@ class GarantiaDeLaVentaViewModelTest {
             )
 
             assertEquals(EntradaDeGarantiaDeVenta.Abrir, estadoTras(vm(folios)))
+        }
+
+    @Test
+    fun `un folio local que el servidor no confirmo siempre se ofrece ver aunque la lista no lo muestre`() =
+        runTest(testDispatcher) {
+            // La lectura (cliente, venta sin folio abierto) es POSTERIOR al folio
+            // local: antes de la regla, "Abrir" y un segundo folio.
+            val folios = FoliosFalsos(
+                mutableListOf(
+                    folioLocal(folioId = null, abiertoEn = ahora.minus(Duration.ofMinutes(5)))
+                )
+            )
+
+            assertEquals(EntradaDeGarantiaDeVenta.Ver("local-1", null), estadoTras(vm(folios)))
+        }
+
+    @Test
+    fun `un folio local sin confirmar gana incluso a un folio abierto que el servidor muestra`() =
+        runTest(testDispatcher) {
+            val folios = FoliosFalsos(
+                mutableListOf(
+                    folioLocal(
+                        ventaFolio = "S00109874",
+                        abiertoEn = ahora.minus(Duration.ofMinutes(5))
+                    )
+                )
+            )
+
+            assertEquals(
+                EntradaDeGarantiaDeVenta.Ver("local-1", null),
+                estadoTras(vm(folios), folio = "S00109874")
+            )
+        }
+
+    @Test
+    fun `al ligar la venta a un folio sin venta la ficha de esa venta pasa de abrir a ver sin senal`() =
+        runTest(testDispatcher) {
+            val folios =
+                FoliosFalsos(
+                    mutableListOf(
+                        folioLocal(
+                            folioId = "srv-1",
+                            ventaFolio = null,
+                            estado = EstadoLocalDeFolio.ABIERTO
+                        )
+                    )
+                )
+            val vincular = VincularVentaDeGarantia(
+                folios = folios,
+                cola = ColaFalsa(),
+                cuerpos = CuerposFalsos(),
+                claves = ClavesFalsas(),
+                encolado = EncoladoFalso(),
+                reloj = FakeClock(ahora)
+            )
+            val vm = vm(folios, sinSenal())
+            assertEquals(EntradaDeGarantiaDeVenta.Abrir, estadoTras(vm))
+
+            vincular.ejecutar("local-1", ventaId = 118233, ventaFolio = "S00118233")
+            advanceUntilIdle()
+
+            assertEquals(EntradaDeGarantiaDeVenta.Ver("local-1", null), vm.state.value)
         }
 
     @Test

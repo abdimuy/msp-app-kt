@@ -83,7 +83,8 @@ data class VinculacionUiState(
     val fallo: FalloDeVentas? = null,
     val ventaElegidaId: Int? = null,
     val guardando: Boolean = false,
-    val falloDeCaptura: FalloDeCaptura? = null
+    val falloDeCaptura: FalloDeCaptura? = null,
+    val falloTecnico: Boolean = false
 )
 
 /**
@@ -193,15 +194,35 @@ class DetalleDeFolioViewModel @Inject constructor(
         val detalle = mutable.value.detalle ?: return
         if (!detalle.seOfreceVincular) return
         val clienteId = detalle.detalle?.clienteId ?: detalle.folio?.clienteId ?: return
+        val capturado = (detalle.detalle?.ventaFolioCapturado ?: detalle.folio?.ventaFolio)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
         mutable.value = mutable.value.copy(vinculacion = VinculacionUiState())
         viewModelScope.launch {
+            // La venta que se capturó al abrir va primero: puede ser de cualquier
+            // antigüedad y no salir en la lista general. Si esa lectura falla
+            // (servidor sin la consulta, sin señal) la lista general sigue.
+            val buscada = capturado?.let { folio ->
+                (
+                    withContext(
+                        io
+                    ) { leerVentas.ejecutarPorFolio(clienteId, folio) } as? VentasLeidas.Listas
+                    )
+                    ?.cliente?.ventas
+                    ?.filter { it.folio.trim() == folio }
+            }.orEmpty()
             val leidas = withContext(io) { leerVentas.ejecutar(clienteId) }
             val actual = mutable.value.vinculacion ?: return@launch
             mutable.value = mutable.value.copy(
-                vinculacion = when (leidas) {
-                    is VentasLeidas.Listas ->
-                        actual.copy(cargando = false, ventas = leidas.cliente.ventas, fallo = null)
-                    is VentasLeidas.Fallo -> actual.copy(cargando = false, fallo = leidas.fallo)
+                vinculacion = when {
+                    leidas is VentasLeidas.Listas -> actual.copy(
+                        cargando = false,
+                        ventas = conLaBuscadaPrimero(buscada, leidas.cliente.ventas),
+                        fallo = null
+                    )
+                    buscada.isNotEmpty() -> actual.copy(cargando = false, ventas = buscada, fallo = null)
+                    leidas is VentasLeidas.Fallo -> actual.copy(cargando = false, fallo = leidas.fallo)
+                    else -> actual
                 }
             )
         }
@@ -226,11 +247,18 @@ class DetalleDeFolioViewModel @Inject constructor(
     fun vincular() {
         val hoja = mutable.value.vinculacion ?: return
         if (hoja.guardando) return
-        mutable.value = mutable.value.copy(vinculacion = hoja.copy(guardando = true, falloDeCaptura = null))
+        val elegida = hoja.ventas.firstOrNull { it.ventaId == hoja.ventaElegidaId }
+        mutable.value = mutable.value.copy(
+            vinculacion = hoja.copy(guardando = true, falloDeCaptura = null, falloTecnico = false)
+        )
         viewModelScope.launch {
             val resultado = try {
                 withContext(io) {
-                    vincularVenta.ejecutar(refObservada.value, hoja.ventaElegidaId ?: SIN_VENTA)
+                    vincularVenta.ejecutar(
+                        refObservada.value,
+                        elegida?.ventaId ?: SIN_VENTA,
+                        elegida?.folio.orEmpty()
+                    )
                 }
             } catch (cancelada: CancellationException) {
                 throw cancelada
@@ -246,7 +274,7 @@ class DetalleDeFolioViewModel @Inject constructor(
                     vinculacion = hoja.copy(guardando = false, falloDeCaptura = resultado.fallo)
                 )
                 null -> mutable.value = mutable.value.copy(
-                    vinculacion = hoja.copy(guardando = false, falloDeCaptura = FalloDeCaptura.SIN_VENTA_ELEGIDA)
+                    vinculacion = hoja.copy(guardando = false, falloTecnico = true)
                 )
             }
         }
@@ -346,3 +374,10 @@ class DetalleDeFolioViewModel @Inject constructor(
         }
     }
 }
+
+/** La venta buscada por su folio va primero y no se repite si también sale en la lista. */
+private fun conLaBuscadaPrimero(
+    buscada: List<VentaDeGarantia>,
+    lista: List<VentaDeGarantia>
+): List<VentaDeGarantia> =
+    buscada + lista.filter { venta -> buscada.none { it.ventaId == venta.ventaId } }

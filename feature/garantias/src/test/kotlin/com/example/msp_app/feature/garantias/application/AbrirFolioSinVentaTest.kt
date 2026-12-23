@@ -73,6 +73,31 @@ class AbrirFolioSinVentaTest {
     }
 
     @Test
+    fun `un folio de venta de 20 caracteres viaja y uno de 21 se abre sin venta`() = runTest {
+        val justo = "S".repeat(20)
+        val largo = "S".repeat(21)
+
+        val conJusto = caso.ejecutar(apertura(ventaFolio = justo))
+        val conLargo = caso.ejecutar(apertura(ventaFolio = largo))
+
+        assertTrue(conJusto is ResultadoDeCaptura.Encolado)
+        assertTrue(
+            "sin venta_folio ni venta_id no es un error: se vincula despues",
+            conLargo is ResultadoDeCaptura.Encolado
+        )
+        val (primera, segunda) = aperturas.guardadas.map {
+            JsonParser.parseString(it.abrir.cuerpo).asJsonObject
+        }
+        assertEquals(justo, primera.get("venta_folio").asString)
+        assertTrue(!segunda.has("venta_folio") && !segunda.has("venta_id"))
+        assertEquals(
+            "el telefono sigue reconociendo la venta",
+            largo,
+            aperturas.guardadas[1].folio.ventaFolio
+        )
+    }
+
+    @Test
     fun `sin cliente no se encola aunque diga sin venta`() = runTest {
         val resultado = caso.ejecutar(apertura(clienteId = null, sinVenta = true))
 

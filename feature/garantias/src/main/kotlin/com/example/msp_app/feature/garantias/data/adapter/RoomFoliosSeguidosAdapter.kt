@@ -35,6 +35,10 @@ class RoomFoliosSeguidosAdapter @Inject constructor(
     override suspend fun porFolioId(folioId: String): FolioSeguido? =
         dao.porFolioId(folioId)?.aFolio()
 
+    override suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: Instant) {
+        dao.marcarVenta(id, ventaId, ventaFolio, AppTime.toWireFormat(ahora))
+    }
+
     override suspend fun marcarAbierto(id: String, folioId: String, ahora: Instant) {
         dao.marcarAbierto(id, folioId, AppTime.toWireFormat(ahora))
     }

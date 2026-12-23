@@ -309,6 +309,9 @@ private fun HojaDeVinculacion(
         hoja.falloDeCaptura?.let {
             AvisoDeGarantia(texto = TextosDeGarantias.textoDe(it), esError = true)
         }
+        if (hoja.falloTecnico) {
+            AvisoDeGarantia(texto = TextosDeGarantias.NO_SE_PUDO_GUARDAR, esError = true)
+        }
         MspPrimaryFieldButton(
             text = if (hoja.guardando) TextosDeGarantias.GUARDANDO else TextosDeGarantias.VINCULAR,
             onClick = onVincular,

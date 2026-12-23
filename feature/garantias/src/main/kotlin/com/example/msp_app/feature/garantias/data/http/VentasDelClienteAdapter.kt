@@ -23,4 +23,11 @@ class VentasDelClienteAdapter @Inject constructor(
     } catch (fallo: HttpException) {
         throw FalloDelServidor(fallo.code(), fallo)
     }
+
+    override suspend fun ventaPorFolio(clienteId: Int, folio: String): ClienteConVentas = try {
+        api.ventasDelCliente(RutasDeGarantia.ventasDelClientePorFolio(clienteId, folio))
+            .aDominio(clienteId)
+    } catch (fallo: HttpException) {
+        throw FalloDelServidor(fallo.code(), fallo)
+    }
 }

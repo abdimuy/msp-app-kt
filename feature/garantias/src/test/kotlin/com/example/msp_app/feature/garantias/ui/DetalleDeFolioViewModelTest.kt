@@ -941,6 +941,126 @@ class DetalleDeFolioViewModelTest {
     }
 
     @Test
+    fun `una falla tecnica al vincular se dice como falla tecnica y no como falta de venta`() =
+        runTest(testDispatcher) {
+            val mundo = Mundo()
+            val vm = viewModel(
+                foliosIniciales = listOf(folioPorVincular()),
+                detalle = detallePorVincular(),
+                mundo = mundo
+            )
+            vm.cargar()
+            advanceUntilIdle()
+            vm.abrirVinculacion()
+            advanceUntilIdle()
+            vm.elegirVentaParaVincular(ContratoDeVentasDelCliente.VENTA_LIQUIDADA)
+            mundo.cola.fallaAlEncolar = true
+
+            vm.vincular()
+            advanceUntilIdle()
+
+            val hoja = checkNotNull(vm.state.value.vinculacion)
+            assertTrue(hoja.falloTecnico)
+            assertNull(hoja.falloDeCaptura)
+            assertFalse(hoja.guardando)
+        }
+
+    private fun ventaVieja() = ContratoDeVentasDelCliente.cliente().ventas.first()
+        .copy(ventaId = 99_999, folio = "S00000007")
+
+    private fun conLaVentaVieja() = ContratoDeVentasDelCliente.cliente().let {
+        it.copy(ventas = listOf(ventaVieja()))
+    }
+
+    @Test
+    fun `la venta capturada se busca por su folio y sale primero aunque no este en la lista`() =
+        runTest(testDispatcher) {
+            val ventas =
+                VentasDelClienteFalsas(RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente()))
+            ventas.porFolio = { conLaVentaVieja() }
+            val vm = viewModel(
+                foliosIniciales = listOf(folioPorVincular()),
+                detalle = detallePorVincular().let { it.copy(ventaFolioCapturado = "S00000007") },
+                ventas = ventas
+            )
+            vm.cargar()
+            advanceUntilIdle()
+
+            vm.abrirVinculacion()
+            advanceUntilIdle()
+
+            assertEquals(listOf("S00000007"), ventas.foliosPedidos)
+            val hoja = checkNotNull(vm.state.value.vinculacion)
+            assertEquals(99_999, hoja.ventas.first().ventaId)
+            assertEquals(3, hoja.ventas.size)
+        }
+
+    @Test
+    fun `sin folio capturado no se hace la busqueda por folio`() = runTest(testDispatcher) {
+        val ventas =
+            VentasDelClienteFalsas(RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente()))
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular().copy(ventaFolioCapturado = null),
+            ventas = ventas
+        )
+        vm.cargar()
+        advanceUntilIdle()
+
+        vm.abrirVinculacion()
+        advanceUntilIdle()
+
+        assertTrue(ventas.foliosPedidos.isEmpty())
+        assertEquals(2, checkNotNull(vm.state.value.vinculacion).ventas.size)
+    }
+
+    @Test
+    fun `si el servidor no tiene la busqueda por folio la lista general sigue`() =
+        runTest(testDispatcher) {
+            val ventas =
+                VentasDelClienteFalsas(RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente()))
+            val vm = viewModel(
+                foliosIniciales = listOf(folioPorVincular()),
+                detalle = detallePorVincular(),
+                ventas = ventas
+            )
+            vm.cargar()
+            advanceUntilIdle()
+
+            vm.abrirVinculacion()
+            advanceUntilIdle()
+
+            assertEquals(listOf("S00118233"), ventas.foliosPedidos)
+            val hoja = checkNotNull(vm.state.value.vinculacion)
+            assertNull(hoja.fallo)
+            assertEquals(2, hoja.ventas.size)
+        }
+
+    @Test
+    fun `la venta capturada no se repite si tambien sale en la lista`() = runTest(testDispatcher) {
+        val ventas =
+            VentasDelClienteFalsas(RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente()))
+        ventas.porFolio = { folio ->
+            ContratoDeVentasDelCliente.cliente().let { c ->
+                c.copy(ventas = c.ventas.filter { it.folio == folio })
+            }
+        }
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular().copy(ventaFolioCapturado = "S00109874"),
+            ventas = ventas
+        )
+        vm.cargar()
+        advanceUntilIdle()
+
+        vm.abrirVinculacion()
+        advanceUntilIdle()
+
+        val hoja = checkNotNull(vm.state.value.vinculacion)
+        assertEquals(listOf(109874, 118233), hoja.ventas.map { it.ventaId })
+    }
+
+    @Test
     fun `vincular sin elegir venta no encola y dice por que`() = runTest(testDispatcher) {
         val mundo = Mundo()
         val vm = viewModel(

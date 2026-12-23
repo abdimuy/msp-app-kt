@@ -101,8 +101,8 @@ class AbrirFolioDeGarantia @Inject constructor(
     /**
      * Las reglas del servidor que se pueden aplicar antes de encolar.
      *
-     * Los largos son los del contrato (`maxLength:"500"` en las descripciones y
-     * `maxLength:"50"` en la clave del artículo). Sin ellos, un error de dedo
+     * Los largos son los del servidor: 500 en la descripción del folio, 300 en
+     * la del artículo y 30 en su clave. Sin ellos, un error de dedo
      * encola un comando que muere en 422 y deja el folio rechazado para
      * siempre, sin forma de corregirlo desde el teléfono.
      */
@@ -128,10 +128,10 @@ class AbrirFolioDeGarantia @Inject constructor(
         when {
             origen == OrigenDeFolio.PISO && articulo.clave.isBlank() ->
                 FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO
-            articulo.clave.length > MAX_CLAVE_DEL_ARTICULO ->
+            articulo.clave.largo() > MAX_CLAVE_DEL_ARTICULO ->
                 FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA
             articulo.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
-            articulo.descripcion.length > MAX_DESCRIPCION ->
+            articulo.descripcion.trim().largo() > MAX_DESCRIPCION_DEL_ARTICULO ->
                 FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA
             else -> null
         }
@@ -142,7 +142,13 @@ class AbrirFolioDeGarantia @Inject constructor(
         /** `maxLength:"500"` de `description` en `POST /v2/garantias` y sus artículos. */
         const val MAX_DESCRIPCION = 500
 
-        /** `maxLength:"50"` de `clave` en `POST /v2/garantias/{id}/articulos`. */
-        const val MAX_CLAVE_DEL_ARTICULO = 50
+        /** Largo máximo de la clave de un artículo en el servidor (30 caracteres). */
+        const val MAX_CLAVE_DEL_ARTICULO = 30
+
+        /** Largo máximo de la descripción de un artículo en el servidor (300 caracteres). */
+        const val MAX_DESCRIPCION_DEL_ARTICULO = 300
+
+        /** El servidor cuenta caracteres (runas), no unidades UTF-16. */
+        private fun String.largo(): Int = codePointCount(0, length)
     }
 }
