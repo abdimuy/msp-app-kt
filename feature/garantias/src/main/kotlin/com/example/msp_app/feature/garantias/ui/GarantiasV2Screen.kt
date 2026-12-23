@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,12 +61,7 @@ fun GarantiasV2Screen(
             MspTheme(animateColors = animateColors, content = contenido)
         }
     ) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(MspTheme.colors.background)
-                .statusBarsPadding()
-        ) {
+        MarcoDeGarantias(modifier = modifier) {
             val nav = rememberNavController()
             // La primera pantalla de la pila no tiene a dónde volver dentro
             // de este NavHost: "Volver" sale a la pantalla de `:app` que entró.
@@ -103,6 +99,9 @@ fun GarantiasV2Screen(
                         ventaId = pila.arguments?.getInt(GarantiasV2Rutas.ARG_VENTA)
                             ?: GarantiasV2Rutas.SIN_ID,
                         ventaFolio = pila.arguments?.getString(GarantiasV2Rutas.ARG_VENTA_FOLIO),
+                        clienteNombre = pila.arguments
+                            ?.getString(GarantiasV2Rutas.ARG_CLIENTE_NOMBRE).orEmpty(),
+                        ventaFecha = pila.arguments?.getString(GarantiasV2Rutas.ARG_VENTA_FECHA),
                         onAtras = volver,
                         onFolioCreado = { folioRef ->
                             nav.navigate(GarantiasV2Rutas.folio(folioRef)) {
@@ -172,7 +171,26 @@ fun GarantiasV2Screen(
     }
 }
 
-/** La bandeja de "mis folios": la primera lectura la dispara su ruta. */
+/**
+ * El marco de todas las pantallas de garantías: el fondo llega a los bordes y
+ * el contenido se corre bajo la barra de estado **y sobre la barra de
+ * navegación** del sistema (gestos o tres botones). Sin el segundo inset, el
+ * botón de abajo de cada pantalla quedaba tapado por esa barra.
+ */
+@Composable
+internal fun MarcoDeGarantias(modifier: Modifier = Modifier, contenido: @Composable () -> Unit) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MspTheme.colors.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        contenido()
+    }
+}
+
+/** La bandeja de "mis garantías": la primera lectura la dispara su ruta. */
 @Composable
 private fun RutaDeBandeja(
     onAtras: () -> Unit,
@@ -219,16 +237,18 @@ private fun RutaDeAbrirFolio(
     clienteId: Int,
     ventaId: Int,
     ventaFolio: String?,
+    clienteNombre: String,
+    ventaFecha: String?,
     onAtras: () -> Unit,
     onFolioCreado: (String) -> Unit,
     onVerFolio: (String) -> Unit,
     viewModel: AbrirFolioViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(clienteId, ventaId, ventaFolio) {
+    LaunchedEffect(clienteId, ventaId, ventaFolio, clienteNombre, ventaFecha) {
         when {
             clienteId > 0 && ventaId > 0 -> viewModel.abrirDesdeVenta(clienteId, ventaId)
             clienteId > 0 && !ventaFolio.isNullOrBlank() ->
-                viewModel.abrirDesdeVentaLocal(clienteId, ventaFolio)
+                viewModel.abrirDesdeVentaLocal(clienteId, ventaFolio, clienteNombre, ventaFecha)
         }
     }
     val state by viewModel.state.collectAsStateWithLifecycle()

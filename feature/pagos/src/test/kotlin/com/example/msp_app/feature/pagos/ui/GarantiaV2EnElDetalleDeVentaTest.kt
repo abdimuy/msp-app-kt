@@ -105,18 +105,22 @@ class GarantiaV2EnElDetalleDeVentaTest : RobolectricTestBase() {
 
     @Test
     fun `con la ranura puesta se pinta con el cliente y el folio de la venta`() {
-        var recibido: Pair<Int, String>? = null
+        var recibido: VentaParaGarantia? = null
 
         montar(
-            GarantiaV2DeLaVenta { clienteId, folio ->
-                recibido = clienteId to folio
+            GarantiaV2DeLaVenta { venta ->
+                recibido = venta
                 Text(text = "slot", modifier = Modifier.testTag(TAG_DE_LA_RANURA))
             }
         )
 
         composeTestRule.onNodeWithTag(TAG_DE_LA_RANURA).assertExists()
         val venta = PagosFixtures.datosDeVentas().first { it.ventaId == PagosFixtures.VENTA_EN_PROMESA }
-        assertEquals(venta.clienteId to venta.folio, recibido)
+        assertEquals(venta.clienteId, recibido?.clienteId)
+        assertEquals(venta.folio, recibido?.folio)
+        // El nombre y la fecha viajan con la venta: la captura los muestra sin señal.
+        assertEquals(venta.clienteNombre, recibido?.clienteNombre)
+        assertEquals(venta.fechaVenta?.toString(), recibido?.fecha)
     }
 
     @Test

@@ -72,9 +72,9 @@ fun BandejaDeGarantiasContenido(
         EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_BANDEJA, onAtras = onAtras)
         if (!state.cargando && !state.fallo && state.folios.isNotEmpty()) {
             val etiquetaAbiertos = if (state.folios.size == 1) {
-                "1 folio abierto"
+                "1 garantía abierta"
             } else {
-                "${state.folios.size} folios abiertos"
+                "${state.folios.size} garantías abiertas"
             }
             Text(
                 text = etiquetaAbiertos,

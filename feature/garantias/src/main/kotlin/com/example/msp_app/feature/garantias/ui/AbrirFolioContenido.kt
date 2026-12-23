@@ -24,7 +24,6 @@ import com.example.msp_app.core.designsystem.component.ChipStatus
 import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.component.MspStatusChip
-import com.example.msp_app.core.designsystem.component.PrimaryFieldButtonVariant
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeVenta
@@ -87,33 +86,35 @@ fun AbrirFolioContenido(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
         ) {
-            Origen(origen = state.origen, onOrigen = onOrigen)
-            if (state.origen == OrigenDeFolio.CLIENTE) {
-                FlujoDeCliente(
-                    state = state,
-                    acciones = AccionesDeCliente(
-                        onBusqueda = onBusqueda,
-                        onCliente = onCliente,
-                        onCambiarCliente = onCambiarCliente,
-                        onVenta = onVenta,
-                        onAlternarArticulo = onAlternarArticulo,
-                        onCalle = onCalle,
-                        onRecargarVentas = onRecargarVentas,
-                        onVerFolio = onVerFolio,
-                        onDescripcion = onDescripcion,
+            val acciones = AccionesDeCliente(
+                onBusqueda = onBusqueda,
+                onCliente = onCliente,
+                onCambiarCliente = onCambiarCliente,
+                onVenta = onVenta,
+                onAlternarArticulo = onAlternarArticulo,
+                onCalle = onCalle,
+                onRecargarVentas = onRecargarVentas,
+                onVerFolio = onVerFolio,
+                onDescripcion = onDescripcion,
+                onClave = onClave,
+                onDescripcionDelArticulo = onDescripcionDelArticulo,
+                onSinVenta = onSinVenta,
+                onElegirLaVentaLocal = onElegirLaVentaLocal
+            )
+            if (state.entradaDeVenta) {
+                FlujoDeVenta(state = state, acciones = acciones)
+            } else {
+                Origen(origen = state.origen, onOrigen = onOrigen)
+                if (state.origen == OrigenDeFolio.CLIENTE) {
+                    FlujoDeCliente(state = state, acciones = acciones)
+                } else {
+                    FlujoDePiso(
+                        state = state,
                         onClave = onClave,
                         onDescripcionDelArticulo = onDescripcionDelArticulo,
-                        onSinVenta = onSinVenta,
-                        onElegirLaVentaLocal = onElegirLaVentaLocal
+                        onDescripcion = onDescripcion
                     )
-                )
-            } else {
-                FlujoDePiso(
-                    state = state,
-                    onClave = onClave,
-                    onDescripcionDelArticulo = onDescripcionDelArticulo,
-                    onDescripcion = onDescripcion
-                )
+                }
             }
             state.fallo?.let { fallo ->
                 AvisoDeGarantia(texto = TextosDeGarantias.textoDe(fallo), esError = true)
@@ -156,19 +157,114 @@ private fun textoBotonAbrir(state: AbrirFolioUiState): String = when {
     else -> TextosDeGarantias.GUARDAR_FOLIO
 }
 
+/** Qué mueble es: de un cliente o de la tienda, cada uno con su aclaración. */
 @Composable
 private fun Origen(origen: OrigenDeFolio, onOrigen: (OrigenDeFolio) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-        listOf(OrigenDeFolio.CLIENTE, OrigenDeFolio.PISO).forEach { candidato ->
-            MspPrimaryFieldButton(
-                text = TextosDeGarantias.textoDe(candidato),
-                onClick = { onOrigen(candidato) },
-                modifier = Modifier.weight(1f),
-                variant = if (candidato == origen) {
-                    PrimaryFieldButtonVariant.Primary
-                } else {
-                    PrimaryFieldButtonVariant.Ghost
-                }
+    MspCard {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = MspTheme.spacing.xs,
+                vertical = MspTheme.spacing.xs
+            )
+        ) {
+            OpcionDeOrigen(
+                titulo = TextosDeGarantias.MUEBLE_DE_CLIENTE,
+                pie = TextosDeGarantias.MUEBLE_DE_CLIENTE_PIE,
+                elegida = origen == OrigenDeFolio.CLIENTE,
+                onElegir = { onOrigen(OrigenDeFolio.CLIENTE) }
+            )
+            HorizontalDivider(color = MspTheme.colors.outline)
+            OpcionDeOrigen(
+                titulo = TextosDeGarantias.MUEBLE_DE_TIENDA,
+                pie = TextosDeGarantias.MUEBLE_DE_TIENDA_PIE,
+                elegida = origen == OrigenDeFolio.PISO,
+                onElegir = { onOrigen(OrigenDeFolio.PISO) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpcionDeOrigen(titulo: String, pie: String, elegida: Boolean, onElegir: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ALTO_DE_FILA)
+            .clickable(onClick = onElegir),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
+    ) {
+        RadioButton(selected = elegida, onClick = onElegir)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = titulo, style = MspTheme.type.cardTitle, color = MspTheme.colors.onSurface)
+            Text(text = pie, style = MspTheme.type.caption, color = MspTheme.colors.onSurfaceMuted)
+        }
+    }
+}
+
+/**
+ * La captura desde el detalle de una venta: el cliente y la venta ya se
+ * conocen, así que sólo se pide el artículo y la falla. Con la lista del
+ * servidor que nombra la venta se eligen sus artículos; sin ella (sin señal, o
+ * la venta no sale) el artículo se escribe a mano.
+ */
+@Composable
+private fun FlujoDeVenta(state: AbrirFolioUiState, acciones: AccionesDeCliente) {
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)) {
+        EncabezadoDeLaVenta(
+            nombre = state.nombreDelCliente,
+            folio = state.ventaFolioLocal.orEmpty(),
+            fecha = state.ventaFecha
+        )
+        val cliente = state.ventasDelCliente
+        val venta = cliente?.ventas?.firstOrNull { it.folio.trim() == state.ventaFolioLocal }
+        val abierta = venta?.garantiaAbierta
+        when {
+            state.cargandoVentas -> AvisoDeGarantia(texto = TextosDeGarantias.CARGANDO_ARTICULOS)
+            abierta != null -> {
+                AvisoDeGarantia(
+                    texto = "${TextosDeGarantias.VENTA_CON_GARANTIA_ABIERTA} ${abierta.folio}",
+                    esError = true
+                )
+                FolioAbiertoDeVenta(garantia = abierta, onVerFolio = acciones.onVerFolio)
+            }
+            cliente != null && state.ventaElegida != null ->
+                ArticulosDeLaVenta(state = state, cliente = cliente, acciones = acciones)
+            state.capturaLibre -> CapturaLibre(
+                state = state,
+                cliente = cliente,
+                acciones = acciones
+            )
+            state.falloDeVentas != null ->
+                AvisoDeGarantia(
+                    texto = TextosDeGarantias.textoDe(state.falloDeVentas),
+                    esError = true
+                )
+        }
+    }
+}
+
+/** Cliente y venta de la que se abre la garantía; sólo se leen. */
+@Composable
+private fun EncabezadoDeLaVenta(nombre: String, folio: String, fecha: String?) {
+    MspCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MspTheme.spacing.md, vertical = MspTheme.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+        ) {
+            if (nombre.isNotBlank()) {
+                Text(
+                    text = nombre,
+                    style = MspTheme.type.cardTitle,
+                    color = MspTheme.colors.onSurface
+                )
+            }
+            Text(
+                text = TextosDeVenta.lineaDeLaVenta(folio, fecha),
+                style = MspTheme.type.caption,
+                color = MspTheme.colors.onSurfaceMuted
             )
         }
     }
@@ -279,7 +375,7 @@ private fun CapturaLibre(
             }
         )
     }
-    if (state.falloDeVentas != null) {
+    if (state.falloDeVentas != null && !state.entradaDeVenta) {
         AccionDeTexto(texto = TextosDeGarantias.RECARGAR, onClick = acciones.onRecargarVentas)
     }
     EtiquetaDeSeccion(texto = TextosDeGarantias.ARTICULO_CON_FALLA)
@@ -304,13 +400,19 @@ private fun CapturaLibre(
             onValor = acciones.onCalle
         )
     }
-    EtiquetaDeSeccion(texto = TextosDeGarantias.SECCION_QUE_PASO)
+    EtiquetaDeSeccion(texto = tituloDeLaFalla(state))
     CampoDeGarantia(
         etiqueta = TextosDeGarantias.DESCRIPCION_DEL_FOLIO_MARCADOR,
         valor = state.descripcion,
         onValor = acciones.onDescripcion,
         lineas = 3
     )
+}
+
+private fun tituloDeLaFalla(state: AbrirFolioUiState): String = if (state.entradaDeVenta) {
+    TextosDeGarantias.DESCRIPCION_DEL_FOLIO
+} else {
+    TextosDeGarantias.SECCION_QUE_PASO
 }
 
 @Composable
@@ -332,9 +434,24 @@ private fun VentasYArticulos(
         onVenta = acciones.onVenta,
         onVerFolio = acciones.onVerFolio
     )
+    ArticulosDeLaVenta(state = state, cliente = cliente, acciones = acciones)
+}
 
+/** Los artículos de la venta elegida, su vigencia, la calle si falta y la falla. */
+@Composable
+private fun ArticulosDeLaVenta(
+    state: AbrirFolioUiState,
+    cliente: ClienteConVentas,
+    acciones: AccionesDeCliente
+) {
     val venta = state.ventaElegida ?: return
-    EtiquetaDeSeccion(texto = TextosDeGarantias.SECCION_ARTICULOS_FALLA)
+    EtiquetaDeSeccion(
+        texto = if (state.entradaDeVenta) {
+            TextosDeGarantias.ARTICULOS_CON_FALLA
+        } else {
+            TextosDeGarantias.SECCION_ARTICULOS_FALLA
+        }
+    )
     SeccionDeArticulosDeVenta(
         articulos = venta.articulos,
         seleccionados = state.articulosSeleccionados,
@@ -350,7 +467,7 @@ private fun VentasYArticulos(
         )
     }
 
-    EtiquetaDeSeccion(texto = TextosDeGarantias.SECCION_QUE_PASO)
+    EtiquetaDeSeccion(texto = tituloDeLaFalla(state))
     CampoDeGarantia(
         etiqueta = TextosDeGarantias.DESCRIPCION_DEL_FOLIO_MARCADOR,
         valor = state.descripcion,

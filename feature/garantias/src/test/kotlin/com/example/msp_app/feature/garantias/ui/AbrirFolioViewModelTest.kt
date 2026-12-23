@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -664,6 +665,73 @@ class AbrirFolioViewModelTest {
             assertFalse(m.vm.state.value.sinVenta)
             assertFalse(m.vm.state.value.capturaLibre)
         }
+
+    @Test
+    fun `desde la venta el nombre y la fecha se ven sin senal y no hay origen ni cambiar ni sin venta`() =
+        runTest(testDispatcher) {
+            val m = mundo(
+                ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal")))
+            )
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233", "JOSÉ LUIS RAMÍREZ OCHOA", "2026-03-14")
+            advanceUntilIdle()
+
+            val estado = m.vm.state.value
+            assertTrue(estado.entradaDeVenta)
+            assertEquals("JOSÉ LUIS RAMÍREZ OCHOA", estado.nombreDelCliente)
+            assertEquals("2026-03-14", estado.ventaFecha)
+            // Sin lista: artículo a mano, sin elegir otra venta.
+            assertTrue(estado.capturaLibre)
+            assertFalse(estado.sinVenta)
+
+            // Ninguno de los controles que la entrada de venta no muestra la mueve.
+            m.vm.elegirOrigen(OrigenDeFolio.PISO)
+            m.vm.elegirSinVenta()
+            m.vm.cambiarCliente()
+            m.vm.cambiarBusqueda("otro")
+            advanceUntilIdle()
+            val despues = m.vm.state.value
+            assertEquals(OrigenDeFolio.CLIENTE, despues.origen)
+            assertFalse(despues.sinVenta)
+            assertEquals(24037, despues.clienteElegido?.clienteId)
+            assertEquals("JOSÉ LUIS RAMÍREZ OCHOA", despues.nombreDelCliente)
+            assertEquals("", despues.busquedaDeCliente)
+        }
+
+    @Test
+    fun `desde la venta con la venta en la lista se eligen sus articulos y el nombre del telefono manda`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233", "Nombre del teléfono", null)
+            advanceUntilIdle()
+
+            val estado = m.vm.state.value
+            assertTrue(estado.entradaDeVenta)
+            assertFalse(estado.capturaLibre)
+            assertNotNull(estado.ventaElegida)
+            assertEquals(listOf(5012, 5013), estado.ventaElegida?.articulos?.map { it.articuloId })
+            assertEquals("Nombre del teléfono", estado.nombreDelCliente)
+        }
+
+    @Test
+    fun `la bandeja sigue con origen y sin venta`() = runTest(testDispatcher) {
+        val m = mundo(clientes = listOf(ClienteDeGarantia(24037, "JOSÉ LUIS RAMÍREZ OCHOA")))
+
+        m.vm.elegirOrigen(OrigenDeFolio.PISO)
+        assertEquals(OrigenDeFolio.PISO, m.vm.state.value.origen)
+        m.vm.elegirOrigen(OrigenDeFolio.CLIENTE)
+        m.vm.cambiarBusqueda("ramírez")
+        advanceUntilIdle()
+        m.vm.elegirCliente(m.vm.state.value.clientes.single())
+        advanceUntilIdle()
+        m.vm.elegirSinVenta()
+
+        assertFalse(m.vm.state.value.entradaDeVenta)
+        assertTrue(m.vm.state.value.sinVenta)
+        m.vm.cambiarCliente()
+        assertNull(m.vm.state.value.clienteElegido)
+    }
 
     private fun json(texto: String?): JsonObject =
         JsonParser.parseString(checkNotNull(texto)).asJsonObject

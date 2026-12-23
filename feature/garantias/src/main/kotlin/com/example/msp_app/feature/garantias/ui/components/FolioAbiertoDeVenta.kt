@@ -17,11 +17,12 @@ import com.example.msp_app.core.designsystem.component.ChipStatus
 import com.example.msp_app.core.designsystem.component.MspStatusChip
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.domain.model.GarantiaAbierta
+import com.example.msp_app.feature.garantias.ui.TextosDeGarantias
 
 private val ALTO_TOCABLE = 50.dp
 
 /**
- * El chip "Garantía GA-002781" con **Ver folio**, para una venta que ya tiene
+ * El chip "Garantía GA-002781" con **Ver garantía**, para una venta que ya tiene
  * una garantía abierta. Se usa en "abrir folio" y en la ficha del cliente.
  *
  * Sin `id` (respuesta incompleta del servidor) se pinta sólo el chip: no hay a
@@ -40,12 +41,15 @@ fun FolioAbiertoDeVenta(
     ) {
         MspStatusChip(status = ChipStatus.Promise, text = "Garantía ${garantia.folio}")
         if (garantia.id.isNotBlank()) {
-            AccionDeTexto(texto = "Ver folio", onClick = { onVerFolio(garantia.id) })
+            AccionDeTexto(
+                texto = TextosDeGarantias.VER_GARANTIA,
+                onClick = { onVerFolio(garantia.id) }
+            )
         }
     }
 }
 
-/** Un enlace de texto con área tocable de 50 dp, como "Cambiar" o "Ver folio". */
+/** Un enlace de texto con área tocable de 50 dp, como "Cambiar" o "Ver garantía". */
 @Composable
 fun AccionDeTexto(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(

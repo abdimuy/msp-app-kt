@@ -214,7 +214,20 @@ fun DetalleVentaScreen(
  */
 @Immutable
 data class GarantiaV2DeLaVenta(
-    val entrada: @Composable (clienteId: Int, folio: String) -> Unit
+    val entrada: @Composable (venta: VentaParaGarantia) -> Unit
+)
+
+/**
+ * Lo que el detalle ya sabe de la venta y `:app` lleva a la captura de la
+ * garantía: así la pantalla muestra cliente y venta aun sin señal. [fecha] va
+ * como `AAAA-MM-DD`.
+ */
+@Immutable
+data class VentaParaGarantia(
+    val clienteId: Int,
+    val folio: String,
+    val clienteNombre: String,
+    val fecha: String?
 )
 
 /** El ojo y el sol/luna, juntos para no pasar de siete lambdas sueltas. */
@@ -508,7 +521,14 @@ private fun CuerpoDeLaVenta(
         detalle.garantia?.let { garantia ->
             TarjetaDeGarantia(garantia = garantia, onVerGarantia = acciones.onVerGarantia)
         }
-        garantiaV2?.entrada?.invoke(detalle.clienteId, detalle.folio)
+        garantiaV2?.entrada?.invoke(
+            VentaParaGarantia(
+                clienteId = detalle.clienteId,
+                folio = detalle.folio,
+                clienteNombre = detalle.clienteNombre,
+                fecha = detalle.fechaVenta?.toString()
+            )
+        )
         Spacer(Modifier.height(MspTheme.spacing.lg))
         // El aire que el dock tapa, con el alto que la barra misma midió.
         Spacer(Modifier.height(aireAbajo).testTag(AIRE_DEL_DOCK_TAG))

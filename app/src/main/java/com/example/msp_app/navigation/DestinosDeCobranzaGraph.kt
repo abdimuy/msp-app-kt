@@ -226,13 +226,18 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
         // también sin señal) vive en `:feature:garantias`; aquí sólo se coloca y
         // se navega. Apagada (`null`) deja la tarjeta legada como estaba.
         garantiaV2 = if (BuildConfig.GARANTIAS_V2) {
-            GarantiaV2DeLaVenta { clienteId, folio ->
+            GarantiaV2DeLaVenta { venta ->
                 EntradaDeGarantiaDeVenta(
-                    clienteId = clienteId,
-                    ventaFolio = folio,
-                    onAbrirGarantia = { cliente, ventaFolio ->
+                    clienteId = venta.clienteId,
+                    ventaFolio = venta.folio,
+                    onAbrirGarantia = { _, _ ->
                         navController.navigate(
-                            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(cliente, ventaFolio)
+                            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(
+                                clienteId = venta.clienteId,
+                                ventaFolio = venta.folio,
+                                clienteNombre = venta.clienteNombre,
+                                ventaFecha = venta.fecha
+                            )
                         )
                     },
                     onVerGarantia = { referencia ->

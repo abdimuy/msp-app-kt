@@ -36,7 +36,8 @@ class GarantiasV2RutasTest : RobolectricTestBase() {
             GarantiasV2Rutas.abrirDesdeVenta(24037, 118233)
         )
         assertEquals(
-            "garantias-v2/abrir?clienteId={clienteId}&ventaId={ventaId}&ventaFolio={ventaFolio}",
+            "garantias-v2/abrir?clienteId={clienteId}&ventaId={ventaId}&ventaFolio={ventaFolio}" +
+                "&clienteNombre={clienteNombre}&ventaFecha={ventaFecha}",
             GarantiasV2Rutas.ABRIR_CON_VENTA
         )
     }
@@ -70,6 +71,29 @@ class GarantiasV2RutasTest : RobolectricTestBase() {
         assertEquals(
             GarantiasV2Rutas.ABRIR_CON_VENTA,
             inicioDe(EntradaDeGarantias.AbrirDesdeVentaLocal(24037, "S1"))
+        )
+    }
+
+    @Test
+    fun `la entrada desde la venta lleva el nombre y la fecha codificados`() {
+        assertEquals(
+            "garantias-v2/entrada?clienteId=24037&ventaFolio=S00118233" +
+                "&clienteNombre=JOS%C3%89%20L.%20RAM%C3%8DREZ&ventaFecha=2026-03-14",
+            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(
+                24037,
+                "S00118233",
+                "JOSÉ L. RAMÍREZ",
+                "2026-03-14"
+            )
+        )
+        assertEquals(
+            EntradaDeGarantias.AbrirDesdeVentaLocal(24037, "S1", "ANA", "2026-03-14"),
+            entradaDe(24037, -1, null, "S1", "ANA", "2026-03-14")
+        )
+        // Sin nombre ni fecha la ruta es la de antes.
+        assertEquals(
+            EntradaDeGarantias.AbrirDesdeVentaLocal(24037, "S1", "", null),
+            entradaDe(24037, -1, null, "S1", null, " ")
         )
     }
 }

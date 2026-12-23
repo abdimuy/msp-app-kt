@@ -27,21 +27,21 @@ internal object TextosDeGarantias {
     // ── Encabezados ─────────────────────────────────────────────────────────
 
     const val TITULO_BANDEJA: String = "Garantías"
-    const val TITULO_ABRIR: String = "Abrir folio"
-    const val TITULO_DETALLE: String = "Detalle del folio"
+    const val TITULO_ABRIR: String = "Nueva garantía"
+    const val TITULO_DETALLE: String = "Detalle de la garantía"
     const val TITULO_RECOLECCION: String = "Recolectar"
     const val TITULO_ENTREGA: String = "Entregar"
     const val TITULO_NO_ENTREGADO: String = "No se pudo entregar"
     const val TITULO_HISTORIAL: String = "Entregados y cerrados"
     const val FILTRO_ENTREGADOS: String = "Entregados"
     const val FILTRO_CERRADOS: String = "Cerrados"
-    const val SIN_HISTORIAL: String = "Sin folios terminados"
+    const val SIN_HISTORIAL: String = "Sin garantías terminadas"
     const val VOLVER: String = "Volver"
 
     // ── Bandeja ─────────────────────────────────────────────────────────────
 
-    const val NUEVO_FOLIO: String = "Abrir folio"
-    const val SIN_FOLIOS: String = "Sin folios"
+    const val NUEVO_FOLIO: String = "Nueva garantía"
+    const val SIN_FOLIOS: String = "Sin garantías"
     const val SIN_FOLIOS_PIE: String = "Abre uno desde la venta del cliente"
     const val GRUPO_POR_ENTREGAR: String = "Por entregar"
     const val GRUPO_POR_RECOLECTAR: String = "Por recolectar"
@@ -59,8 +59,13 @@ internal object TextosDeGarantias {
     // ── Abrir folio ─────────────────────────────────────────────────────────
 
     const val ORIGEN: String = "Origen"
-    const val ORIGEN_PISO: String = "De piso"
-    const val ORIGEN_CLIENTE: String = "De cliente"
+    const val ORIGEN_PISO: String = "De la tienda"
+    const val ORIGEN_CLIENTE: String = "De un cliente"
+    const val MUEBLE_DE_CLIENTE: String = "Mueble de un cliente"
+    const val MUEBLE_DE_CLIENTE_PIE: String = "Lo compró un cliente y tiene una falla"
+    const val MUEBLE_DE_TIENDA: String = "Mueble de la tienda"
+    const val MUEBLE_DE_TIENDA_PIE: String = "Exhibición o bodega, sin cliente"
+    const val ARTICULOS_CON_FALLA: String = "Artículos con falla"
     const val CAMBIAR: String = "Cambiar"
     const val SECCION_CLIENTE: String = "1 · Cliente"
     const val SECCION_VENTA: String = "2 · Venta"
@@ -75,8 +80,9 @@ internal object TextosDeGarantias {
     const val CLIENTE_ELEGIDO: String = "Cliente elegido"
     const val SIN_VENTAS: String = "Sin ventas"
     const val CARGANDO_VENTAS: String = "Cargando ventas"
+    const val CARGANDO_ARTICULOS: String = "Cargando artículos"
     const val CALLE: String = "Calle"
-    const val VER_FOLIO: String = "Ver folio"
+    const val VER_FOLIO: String = "Ver garantía"
     const val GARANTIA: String = "Garantía"
     const val VENTA_CON_GARANTIA_ABIERTA: String = "La venta ya tiene abierta la garantía"
     const val VIGENTE_HASTA: String = "Garantía vigente hasta"
@@ -85,8 +91,8 @@ internal object TextosDeGarantias {
     const val DESCRIPCION_DEL_FOLIO_MARCADOR: String = "Falla reportada por el cliente"
     const val CLAVE_DEL_ARTICULO: String = "Clave del artículo"
     const val DESCRIPCION_DEL_ARTICULO: String = "Descripción del artículo"
-    const val GUARDAR_FOLIO: String = "Abrir folio"
-    const val GUARDANDO: String = "Guardando folio"
+    const val GUARDAR_FOLIO: String = "Registrar garantía"
+    const val GUARDANDO: String = "Guardando garantía"
     const val PRIMER_ARTICULO: String = "Primer artículo"
     const val NO_SE_PUDO_GUARDAR: String = "No se pudo guardar"
 
@@ -98,12 +104,12 @@ internal object TextosDeGarantias {
     const val SIN_ARTICULOS: String = "Sin artículos"
     const val RECOLECTAR: String = "Recolectar"
     const val ENTREGAR: String = "Entregar"
-    const val FOLIO_CERRADO: String = "Folio cerrado"
+    const val FOLIO_CERRADO: String = "Garantía cerrada"
     const val SIN_SENAL: String = "Sin señal"
     const val SIN_PERMISO: String = "Sin permiso"
     const val PENDIENTE_ENVIO: String = "Pendiente de envío"
-    const val FOLIO_RECHAZADO: String = "Folio rechazado"
-    const val FOLIO_DESCONOCIDO: String = "Folio desconocido"
+    const val FOLIO_RECHAZADO: String = "Garantía rechazada"
+    const val FOLIO_DESCONOCIDO: String = "Garantía desconocida"
     const val DETENIDOS: String = "Detenidos"
     const val ENVIO_DETENIDO: String = "Envío detenido"
     const val REINTENTAR: String = "Reintentar"
@@ -158,7 +164,7 @@ internal object TextosDeGarantias {
     const val MOTIVO_OTRO: String = "Otro motivo"
     const val NOTA_NO_ENTREGADO: String = "Nota"
     const val OPCIONAL: String = "Opcional"
-    const val PIE_NO_ENTREGADO: String = "El artículo regresa y el folio sigue abierto"
+    const val PIE_NO_ENTREGADO: String = "El artículo regresa y la garantía sigue abierta"
     const val REGISTRAR: String = "Registrar"
     const val UBICACION_DE_LA_ENTREGA: String = "Ubicación de la entrega"
     const val ESPERANDO_UBICACION: String = "Esperando ubicación"
@@ -213,7 +219,7 @@ internal object TextosDeGarantias {
 
     /** El nombre corto de un comando detenido, para la sección del detalle. */
     fun textoDe(operacion: OperacionDeGarantia): String = when (operacion) {
-        OperacionDeGarantia.ABRIR_FOLIO -> "Abrir folio"
+        OperacionDeGarantia.ABRIR_FOLIO -> "Registrar garantía"
         OperacionDeGarantia.AGREGAR_ARTICULO -> "Agregar artículo"
         OperacionDeGarantia.INICIAR_PROCESO -> "Iniciar proceso"
         OperacionDeGarantia.AVANZAR_ARTICULO -> "Recolectar"
@@ -262,7 +268,7 @@ internal object TextosDeGarantias {
         FalloDeCaptura.NOTA_MUY_LARGA -> "Nota demasiado larga"
         FalloDeCaptura.ENTREGA_YA_EN_COLA -> ENTREGA_EN_COLA
         FalloDeCaptura.AVANCE_YA_EN_COLA -> AVANCE_EN_COLA
-        FalloDeCaptura.FOLIO_DE_PISO -> "Folio de piso: no se entrega"
+        FalloDeCaptura.FOLIO_DE_PISO -> "Garantía de la tienda: no se entrega"
         FalloDeCaptura.SIN_VENTA_ELEGIDA -> "Elige una venta"
         FalloDeCaptura.VINCULACION_YA_EN_COLA -> VINCULACION_EN_COLA
     }

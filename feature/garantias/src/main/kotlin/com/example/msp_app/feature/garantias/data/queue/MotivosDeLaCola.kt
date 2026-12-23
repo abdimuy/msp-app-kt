@@ -33,7 +33,7 @@ internal object MotivosDeLaCola {
     const val SIN_REFERENCIAS: String = "Falta identificador"
 
     /** `abrir` respondió 2xx pero sin el `id` del folio. */
-    const val SIN_ID_DE_FOLIO: String = "Falta el folio"
+    const val SIN_ID_DE_FOLIO: String = "Falta el número de garantía"
 
     /** El servidor aceptó el comando pero el detalle todavía no lo cuenta. */
     const val SIN_RESOLVER: String = "Cambio no registrado"

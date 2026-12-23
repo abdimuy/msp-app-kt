@@ -7,18 +7,28 @@ import java.time.LocalDate
  */
 internal object TextosDeVenta {
 
-    /** "Abrir folio con 1 artículo" / "Abrir folio con 3 artículos". */
-    fun abrirConArticulos(cuantos: Int): String =
-        if (cuantos == 1) "Abrir folio con 1 artículo" else "Abrir folio con $cuantos artículos"
+    /** "Registrar garantía con 1 artículo" / "Registrar garantía con 3 artículos". */
+    fun abrirConArticulos(cuantos: Int): String = if (cuantos == 1) {
+        "Registrar garantía con 1 artículo"
+    } else {
+        "Registrar garantía con $cuantos artículos"
+    }
 
     /** "Venta del 14 mar 2026"; sin fecha, el folio. */
     fun tituloDeVenta(fecha: LocalDate?, folio: String): String =
         fecha?.let { "Venta del ${FechasDeGarantia.corta(it)}" } ?: "Venta $folio"
 
-    /** "Folio S00118233 · 2 artículos". */
+    /** "Venta S00118233 · 14 mar 2026"; la fecha llega como `AAAA-MM-DD` y puede faltar. */
+    fun lineaDeLaVenta(folio: String, fecha: String?): String {
+        val corta = fecha?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?.let { FechasDeGarantia.corta(it) }
+        return listOfNotNull("Venta $folio".trim(), corta).joinToString(" · ")
+    }
+
+    /** "Venta S00118233 · 2 artículos". */
     fun pieDeVenta(folio: String, articulos: Int): String {
         val cuantos = if (articulos == 1) "1 artículo" else "$articulos artículos"
-        return if (folio.isBlank()) cuantos else "Folio $folio · $cuantos"
+        return if (folio.isBlank()) cuantos else "Venta $folio · $cuantos"
     }
 }
 

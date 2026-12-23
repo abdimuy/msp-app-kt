@@ -64,7 +64,9 @@ data class AbrirFolioUiState(
     val folioCreado: String? = null,
     val ventaFolioLocal: String? = null,
     val ventaFueraDeLista: Boolean = false,
-    val sinVenta: Boolean = false
+    val sinVenta: Boolean = false,
+    val desdeVentaLocal: Boolean = false,
+    val ventaFecha: String? = null
 ) {
     /** La venta elegida, tal como la mandó el servidor. */
     val ventaElegida: VentaDeGarantia?
@@ -81,6 +83,19 @@ data class AbrirFolioUiState(
             ventaElegida == null &&
             !cargandoVentas &&
             (sinVenta || ventaFueraDeLista)
+
+    /**
+     * La captura se abrió desde el detalle de una venta: siempre es una
+     * garantía de ese cliente y esa venta, sin pestañas de origen, sin cambiar
+     * de cliente y sin "Sin venta". El nombre sale del teléfono.
+     */
+    val entradaDeVenta: Boolean
+        get() = desdeVentaLocal && ventaFolioLocal != null
+
+    /** El nombre que se ve en el encabezado: el del teléfono, o el del servidor si faltó. */
+    val nombreDelCliente: String
+        get() = clienteElegido?.nombre?.ifBlank { null }
+            ?: ventasDelCliente?.nombre.orEmpty()
 
     /** La venta del detalle se ofrece como opción cuando no hay lista que la nombre. */
     val ofreceLaVentaLocal: Boolean
@@ -138,6 +153,7 @@ class AbrirFolioViewModel @Inject constructor(
     val state: StateFlow<AbrirFolioUiState> = mutable.asStateFlow()
 
     fun elegirOrigen(origen: OrigenDeFolio) {
+        if (mutable.value.desdeVentaLocal) return
         mutable.value = mutable.value.copy(origen = origen, fallo = null)
     }
 
@@ -159,6 +175,7 @@ class AbrirFolioViewModel @Inject constructor(
 
     /** Busca por nombre y deja las coincidencias en [AbrirFolioUiState.clientes]. */
     fun cambiarBusqueda(valor: String) {
+        if (mutable.value.desdeVentaLocal) return
         mutable.value = mutable.value.copy(busquedaDeCliente = valor, clienteElegido = null)
         buscarClientes(valor)
     }
@@ -201,20 +218,28 @@ class AbrirFolioViewModel @Inject constructor(
      * conocen el cliente y el folio de la venta, no su `venta_id` del servidor.
      * La lista del servidor se intenta, pero no se exige (ver el KDoc).
      */
-    fun abrirDesdeVentaLocal(clienteId: Int, ventaFolio: String) {
+    fun abrirDesdeVentaLocal(
+        clienteId: Int,
+        ventaFolio: String,
+        clienteNombre: String = "",
+        ventaFecha: String? = null
+    ) {
         val estado = mutable.value
         val folio = ventaFolio.trim()
         if (estado.clienteElegido?.clienteId == clienteId && estado.ventaFolioLocal == folio) return
         mutable.value = AbrirFolioUiState(
             origen = OrigenDeFolio.CLIENTE,
-            clienteElegido = ClienteDeGarantia(clienteId = clienteId, nombre = ""),
-            ventaFolioLocal = folio
+            clienteElegido = ClienteDeGarantia(clienteId = clienteId, nombre = clienteNombre.trim()),
+            ventaFolioLocal = folio,
+            desdeVentaLocal = true,
+            ventaFecha = ventaFecha?.takeIf { it.isNotBlank() }
         )
         cargarVentas(clienteId, ventaPreferida = null, ventaFolio = folio)
     }
 
     /** "Sin venta · se vincula después": el folio se abre con el cliente solo. */
     fun elegirSinVenta() {
+        if (mutable.value.desdeVentaLocal) return
         mutable.value = mutable.value.copy(
             sinVenta = true,
             ventaElegidaId = null,
@@ -247,6 +272,7 @@ class AbrirFolioViewModel @Inject constructor(
 
     /** Limpia el cliente elegido para buscar otro ("Cambiar"). */
     fun cambiarCliente() {
+        if (mutable.value.desdeVentaLocal) return
         mutable.value = mutable.value.copy(
             clienteElegido = null,
             cargandoVentas = false,
@@ -383,7 +409,10 @@ class AbrirFolioViewModel @Inject constructor(
             else -> abribles.firstOrNull()
         }
         return mutable.value.copy(
-            clienteElegido = ClienteDeGarantia(cliente.clienteId, cliente.nombre),
+            clienteElegido = ClienteDeGarantia(
+                cliente.clienteId,
+                mutable.value.clienteElegido?.nombre?.ifBlank { null } ?: cliente.nombre
+            ),
             cargandoVentas = false,
             falloDeVentas = null,
             ventasDelCliente = cliente,
