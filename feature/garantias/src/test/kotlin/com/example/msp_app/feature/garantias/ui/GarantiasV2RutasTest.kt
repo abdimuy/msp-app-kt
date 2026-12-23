@@ -37,7 +37,7 @@ class GarantiasV2RutasTest : RobolectricTestBase() {
         )
         assertEquals(
             "garantias-v2/abrir?clienteId={clienteId}&ventaId={ventaId}&ventaFolio={ventaFolio}" +
-                "&clienteNombre={clienteNombre}&ventaFecha={ventaFecha}",
+                "&clienteNombre={clienteNombre}&ventaFecha={ventaFecha}&sinVenta={sinVenta}",
             GarantiasV2Rutas.ABRIR_CON_VENTA
         )
     }
@@ -94,6 +94,29 @@ class GarantiasV2RutasTest : RobolectricTestBase() {
         assertEquals(
             EntradaDeGarantias.AbrirDesdeVentaLocal(24037, "S1", "", null),
             entradaDe(24037, -1, null, "S1", null, " ")
+        )
+    }
+
+    @Test
+    fun `no esta en el telefono arma la entrada sin venta con el cliente y su nombre`() {
+        assertEquals(
+            "garantias-v2/entrada?clienteId=24037&sinVenta=true&clienteNombre=Jos%C3%A9%20Luis",
+            GarantiasV2Rutas.entradaAbrirSinVenta(24037, "José Luis")
+        )
+        assertEquals(
+            EntradaDeGarantias.AbrirSinVentaDeCliente(24037, "José Luis"),
+            entradaDe(
+                clienteId = 24037,
+                ventaId = GarantiasV2Rutas.SIN_ID,
+                folioId = null,
+                clienteNombre = "José Luis",
+                sinVenta = true
+            )
+        )
+        // Sin la bandera, el mismo cliente sin venta no abre captura sin venta.
+        assertEquals(
+            EntradaDeGarantias.Bandeja,
+            entradaDe(clienteId = 24037, ventaId = GarantiasV2Rutas.SIN_ID, folioId = null)
         )
     }
 }

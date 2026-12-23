@@ -54,6 +54,9 @@ object GarantiasV2Rutas {
     /** La fecha de la venta del detalle, `AAAA-MM-DD` (opcional). */
     const val ARG_VENTA_FECHA: String = "ventaFecha"
 
+    /** `true` cuando la venta no está en el teléfono: el cliente viene del detalle. */
+    const val ARG_SIN_VENTA: String = "sinVenta"
+
     /** El `id` del servidor de un folio a abrir directo (opcional). */
     const val ARG_FOLIO_ID: String = "folioId"
 
@@ -64,13 +67,14 @@ object GarantiasV2Rutas {
     const val ABRIR_CON_VENTA: String =
         "$ABRIR?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}" +
             "&$ARG_VENTA_FOLIO={$ARG_VENTA_FOLIO}&$ARG_CLIENTE_NOMBRE={$ARG_CLIENTE_NOMBRE}" +
-            "&$ARG_VENTA_FECHA={$ARG_VENTA_FECHA}"
+            "&$ARG_VENTA_FECHA={$ARG_VENTA_FECHA}&$ARG_SIN_VENTA={$ARG_SIN_VENTA}"
 
     /** El destino que registra `:app`; sin argumentos abre la bandeja. */
     const val ENTRADA: String =
         "$INICIO/entrada?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}" +
             "&$ARG_VENTA_FOLIO={$ARG_VENTA_FOLIO}&$ARG_FOLIO_ID={$ARG_FOLIO_ID}" +
-            "&$ARG_CLIENTE_NOMBRE={$ARG_CLIENTE_NOMBRE}&$ARG_VENTA_FECHA={$ARG_VENTA_FECHA}"
+            "&$ARG_CLIENTE_NOMBRE={$ARG_CLIENTE_NOMBRE}&$ARG_VENTA_FECHA={$ARG_VENTA_FECHA}" +
+            "&$ARG_SIN_VENTA={$ARG_SIN_VENTA}"
 
     /** Valor de [ARG_CLIENTE] y [ARG_VENTA] cuando no vienen. */
     const val SIN_ID: Int = -1
@@ -140,6 +144,17 @@ object GarantiasV2Rutas {
         if (!ventaFecha.isNullOrBlank()) append("&$ARG_VENTA_FECHA=${Uri.encode(ventaFecha)}")
     }
 
+    /**
+     * Desde `:app`, en el detalle de un cliente con "No está en el teléfono":
+     * la garantía del cliente sin venta, que se vincula después.
+     */
+    fun entradaAbrirSinVenta(clienteId: Int, clienteNombre: String = ""): String = buildString {
+        append("$INICIO/entrada?$ARG_CLIENTE=$clienteId&$ARG_SIN_VENTA=true")
+        if (clienteNombre.isNotBlank()) {
+            append("&$ARG_CLIENTE_NOMBRE=${Uri.encode(clienteNombre)}")
+        }
+    }
+
     /** Desde `:app`: el detalle del folio [folioId] (el `id` del servidor). */
     fun entradaVerFolio(folioId: String): String =
         "$INICIO/entrada?$ARG_FOLIO_ID=${Uri.encode(folioId)}"
@@ -155,11 +170,15 @@ sealed interface EntradaDeGarantias {
         val clienteNombre: String = "",
         val ventaFecha: String? = null
     ) : EntradaDeGarantias
+    data class AbrirSinVentaDeCliente(
+        val clienteId: Int,
+        val clienteNombre: String = ""
+    ) : EntradaDeGarantias
     data class VerFolio(val folioId: String) : EntradaDeGarantias
 }
 
 /** Registra el destino de la captura de garantías v2 en el grafo de navegación. */
-fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit) {
+fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit, onRegistrada: () -> Unit = onAtras) {
     composable(
         route = GarantiasV2Rutas.ENTRADA,
         arguments = listOf(
@@ -190,6 +209,10 @@ fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit) {
                 type = NavType.StringType
                 nullable = true
                 defaultValue = null
+            },
+            navArgument(GarantiasV2Rutas.ARG_SIN_VENTA) {
+                type = NavType.BoolType
+                defaultValue = false
             }
         )
     ) { entrada ->
@@ -202,8 +225,10 @@ fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit) {
                 folioId = args?.getString(GarantiasV2Rutas.ARG_FOLIO_ID),
                 ventaFolio = args?.getString(GarantiasV2Rutas.ARG_VENTA_FOLIO),
                 clienteNombre = args?.getString(GarantiasV2Rutas.ARG_CLIENTE_NOMBRE),
-                ventaFecha = args?.getString(GarantiasV2Rutas.ARG_VENTA_FECHA)
-            )
+                ventaFecha = args?.getString(GarantiasV2Rutas.ARG_VENTA_FECHA),
+                sinVenta = args?.getBoolean(GarantiasV2Rutas.ARG_SIN_VENTA) ?: false
+            ),
+            onRegistrada = onRegistrada
         )
     }
 }
@@ -215,9 +240,12 @@ internal fun entradaDe(
     folioId: String?,
     ventaFolio: String? = null,
     clienteNombre: String? = null,
-    ventaFecha: String? = null
+    ventaFecha: String? = null,
+    sinVenta: Boolean = false
 ): EntradaDeGarantias = when {
     !folioId.isNullOrBlank() -> EntradaDeGarantias.VerFolio(folioId)
+    clienteId > 0 && sinVenta ->
+        EntradaDeGarantias.AbrirSinVentaDeCliente(clienteId, clienteNombre.orEmpty())
     clienteId > 0 && ventaId > 0 -> EntradaDeGarantias.AbrirDesdeVenta(clienteId, ventaId)
     clienteId > 0 && !ventaFolio.isNullOrBlank() ->
         EntradaDeGarantias.AbrirDesdeVentaLocal(
@@ -237,7 +265,8 @@ internal fun entradaDe(
 internal fun inicioDe(entrada: EntradaDeGarantias): String = when (entrada) {
     EntradaDeGarantias.Bandeja -> GarantiasV2Rutas.INICIO
     is EntradaDeGarantias.AbrirDesdeVenta,
-    is EntradaDeGarantias.AbrirDesdeVentaLocal -> GarantiasV2Rutas.ABRIR_CON_VENTA
+    is EntradaDeGarantias.AbrirDesdeVentaLocal,
+    is EntradaDeGarantias.AbrirSinVentaDeCliente -> GarantiasV2Rutas.ABRIR_CON_VENTA
     is EntradaDeGarantias.VerFolio -> GarantiasV2Rutas.FOLIO
 }
 
@@ -246,6 +275,7 @@ internal fun argumentosDeAbrir(entrada: EntradaDeGarantias) = listOf(
         type = NavType.IntType
         defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVenta)?.clienteId
             ?: (entrada as? EntradaDeGarantias.AbrirDesdeVentaLocal)?.clienteId
+            ?: (entrada as? EntradaDeGarantias.AbrirSinVentaDeCliente)?.clienteId
             ?: GarantiasV2Rutas.SIN_ID
     },
     navArgument(GarantiasV2Rutas.ARG_VENTA) {
@@ -262,11 +292,16 @@ internal fun argumentosDeAbrir(entrada: EntradaDeGarantias) = listOf(
         type = NavType.StringType
         nullable = true
         defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVentaLocal)?.clienteNombre
+            ?: (entrada as? EntradaDeGarantias.AbrirSinVentaDeCliente)?.clienteNombre
     },
     navArgument(GarantiasV2Rutas.ARG_VENTA_FECHA) {
         type = NavType.StringType
         nullable = true
         defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVentaLocal)?.ventaFecha
+    },
+    navArgument(GarantiasV2Rutas.ARG_SIN_VENTA) {
+        type = NavType.BoolType
+        defaultValue = entrada is EntradaDeGarantias.AbrirSinVentaDeCliente
     }
 )
 

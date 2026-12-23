@@ -297,6 +297,7 @@ fun NavGraphBuilder.destinoDeDetalleCliente(
     onRegistrarVisita: (Int, Int?) -> Unit,
     dinero: DineroDeLaCuenta = DineroDeLaCuenta(),
     ubicacion: UbicacionEnElDetalle = UbicacionEnElDetalle(),
+    garantiaV2: GarantiaV2DelCliente? = null,
     envoltura: @Composable (
         contenido: @Composable () -> Unit
     ) -> Unit = { contenido -> contenido() }
@@ -320,6 +321,7 @@ fun NavGraphBuilder.destinoDeDetalleCliente(
                     ubicacion.onVerLugares(clienteId, direccion)
                 },
                 onCondonar = dinero.onCondonar,
+                garantiaV2 = garantiaV2,
                 suelo = ubicacion.suelo
             )
         }

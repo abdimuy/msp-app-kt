@@ -715,6 +715,54 @@ class AbrirFolioViewModelTest {
         }
 
     @Test
+    fun `desde el cliente con no esta en el telefono es sin venta con el cliente puesto y sin controles`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+
+            m.vm.abrirSinVentaDeCliente(24037, "JOSÉ LUIS RAMÍREZ OCHOA")
+            advanceUntilIdle()
+
+            val estado = m.vm.state.value
+            assertTrue(estado.entradaDeCliente)
+            assertFalse(estado.entradaDeVenta)
+            assertEquals("JOSÉ LUIS RAMÍREZ OCHOA", estado.nombreDelCliente)
+            // Aunque el servidor trae ventas, no se elige ninguna: es sin venta.
+            assertTrue(estado.sinVenta)
+            assertNull(estado.ventaElegida)
+            assertTrue(estado.capturaLibre)
+
+            // Ni el origen, ni "Cambiar", ni buscar otro cliente la mueven.
+            m.vm.elegirOrigen(OrigenDeFolio.PISO)
+            m.vm.cambiarCliente()
+            m.vm.cambiarBusqueda("otro")
+            m.vm.elegirSinVenta()
+            advanceUntilIdle()
+            val despues = m.vm.state.value
+            assertEquals(OrigenDeFolio.CLIENTE, despues.origen)
+            assertEquals(24037, despues.clienteElegido?.clienteId)
+            assertTrue(despues.sinVenta)
+        }
+
+    @Test
+    fun `desde el cliente sin venta el folio se encola con el cliente y sin venta`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+            m.vm.abrirSinVentaDeCliente(24037, "JOSÉ LUIS RAMÍREZ OCHOA")
+            advanceUntilIdle()
+            m.vm.cambiarDescripcionDelArticulo("Lavadora blanca 19 kg")
+            m.vm.cambiarDescripcion("No enciende")
+
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            assertNotNull(m.vm.state.value.folioCreado)
+            val abrir = json(m.aperturas.guardadas.single().abrir.cuerpo)
+            assertEquals(24037, abrir.get("cliente_id").asInt)
+            assertFalse(abrir.has("venta_id"))
+            assertFalse(abrir.has("venta_folio"))
+        }
+
+    @Test
     fun `la bandeja sigue con origen y sin venta`() = runTest(testDispatcher) {
         val m = mundo(clientes = listOf(ClienteDeGarantia(24037, "JOSÉ LUIS RAMÍREZ OCHOA")))
 

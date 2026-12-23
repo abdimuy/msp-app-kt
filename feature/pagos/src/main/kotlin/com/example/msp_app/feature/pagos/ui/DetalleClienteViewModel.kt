@@ -199,6 +199,26 @@ class DetalleClienteViewModel @Inject constructor(
         return null
     }
 
+    /**
+     * "Garantía", desde el cliente: **siempre pregunta**, aun con una sola venta,
+     * porque la hoja trae además "No está en el teléfono" y la garantía también
+     * se abre sobre ventas ya liquidadas (por eso lista TODAS, no sólo las
+     * cobrables). Con una sola venta viene marcada; con ninguna, la opción de
+     * "no está en el teléfono"; con varias, ninguna: no se adivina cuál.
+     */
+    fun elegirGarantia() {
+        val ventas = state.value.detalle?.ventas.orEmpty()
+        mutableState.value = mutableState.value.copy(
+            eleccionDeCuenta = EleccionDeCuenta(
+                elegida = when {
+                    ventas.isEmpty() -> SIN_VENTA_EN_EL_TELEFONO
+                    else -> ventas.singleOrNull()?.ventaId
+                },
+                destino = DestinoDeLaCuenta.GARANTIA
+            )
+        )
+    }
+
     /** Cambia la cuenta marcada dentro de la hoja. Nada se registra todavía. */
     fun elegirCuenta(ventaId: Int) {
         val eleccion = mutableState.value.eleccionDeCuenta ?: return

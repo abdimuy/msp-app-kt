@@ -50,6 +50,12 @@ const val MENU_CONDONAR_TAG: String = "pagos_dock_menu_condonar"
 /** `testTag` del renglón "Notas" dentro del menú. */
 const val MENU_NOTAS_TAG: String = "pagos_dock_menu_notas"
 
+/** `testTag` del renglón "Garantía" dentro del menú. */
+const val MENU_GARANTIA_TAG: String = "pagos_dock_menu_garantia"
+
+/** `testTag` del punto de la celda "Más": algo dentro del menú tiene estado. */
+const val DISTINTIVO_DE_MAS_TAG: String = "pagos_dock_mas_distintivo"
+
 /**
  * **Lo que vive dentro del "⋯" del dock.**
  *
@@ -81,10 +87,51 @@ const val MENU_NOTAS_TAG: String = "pagos_dock_menu_notas"
 @Immutable
 data class MenuDelDock(
     val condonar: AccionDeCondonar? = null,
-    val notas: AccionDeNotas? = null
+    val notas: AccionDeNotas? = null,
+    val garantia: AccionDeGarantia? = null
 ) {
-    internal val vacio: Boolean get() = condonar == null && notas == null
+    internal val vacio: Boolean get() = condonar == null && notas == null && garantia == null
+
+    /**
+     * El menú se ofrece con la celda rotulada "Más" y no con los tres puntos
+     * pelados: sólo cuando trae Garantía, que es lo que se quiere que se vea.
+     * Con la captura de garantías apagada el menú es el de siempre.
+     */
+    internal val conCeldaRotulada: Boolean get() = garantia != null
+
+    /**
+     * El punto de la celda "Más": algo ahí dentro merece mirarse sin abrirlo. El
+     * peso lo decide la advertencia de Notas (rojo); una garantía abierta o una
+     * nota escrita van en marca. El `Boolean` es "advierte". `null` si adentro no hay nada con estado.
+     */
+    internal val distintivoDeMas: Pair<Boolean, String>?
+        get() = when {
+            notas?.advierte == true -> true to "Con advertencia"
+            garantia?.conEstado == true && notas?.conContenido == true ->
+                false to "Con garantía y notas"
+            garantia?.conEstado == true -> false to "Con garantía"
+            notas?.conContenido == true -> false to "Con notas"
+            else -> null
+        }
 }
+
+/**
+ * **Garantía, dentro del menú.**
+ *
+ * [texto] ya trae el estado cuando lo hay —"Nueva garantía", "Garantía ·
+ * por enviar", "Garantía G-123 · abierta"— y [apoyo] el dato a la derecha
+ * ("1 abierta" en el cliente). Los decide quien conoce las garantías (`:app`
+ * con `:feature:garantias`); `:feature:pagos` sólo los pinta y llama [onAbrir].
+ * [conEstado] es `true` cuando ya hay una garantía por ver (abierta o por
+ * enviar): enciende el punto de la celda "Más".
+ */
+@Immutable
+data class AccionDeGarantia(
+    val texto: String,
+    val onAbrir: () -> Unit,
+    val conEstado: Boolean,
+    val apoyo: String? = null
+)
 
 /**
  * **Condonar, desde el cliente.**
@@ -193,6 +240,7 @@ internal fun HojaDelMenu(
     modifier: Modifier = Modifier
 ) {
     val renglones = buildList {
+        menu.garantia?.let { add(it) }
         menu.condonar?.let { add(it) }
         menu.notas?.let { add(it) }
     }
@@ -231,6 +279,17 @@ internal fun HojaDelMenu(
                 translationY = (1f - avance) * DESPLAZAMIENTO.toPx()
             }
             when (accion) {
+                is AccionDeGarantia -> RenglonDelMenu(
+                    texto = accion.texto,
+                    apoyo = accion.apoyo,
+                    contenido = MspTheme.colors.onSurface,
+                    onClick = {
+                        onCerrar()
+                        accion.onAbrir()
+                    },
+                    modifier = fila.testTag(MENU_GARANTIA_TAG)
+                )
+
                 is AccionDeCondonar -> RenglonDelMenu(
                     texto = "Condonar",
                     apoyo = if (accion.cuentas > 1) "${accion.cuentas} cuentas" else null,

@@ -66,8 +66,21 @@ data class AbrirFolioUiState(
     val ventaFueraDeLista: Boolean = false,
     val sinVenta: Boolean = false,
     val desdeVentaLocal: Boolean = false,
-    val ventaFecha: String? = null
+    val ventaFecha: String? = null,
+    val desdeCliente: Boolean = false
 ) {
+    /** El cliente (y la venta, si la hay) vienen del detalle: no se cambian ni se buscan. */
+    val entradaFija: Boolean
+        get() = desdeVentaLocal || desdeCliente
+
+    /**
+     * La captura se abrió desde el detalle de un cliente con "No está en el
+     * teléfono": garantía de ese cliente, sin venta (se vincula después), con el
+     * artículo escrito a mano. Sin pestañas, sin búsqueda y sin "Cambiar".
+     */
+    val entradaDeCliente: Boolean
+        get() = desdeCliente && clienteElegido != null
+
     /** La venta elegida, tal como la mandó el servidor. */
     val ventaElegida: VentaDeGarantia?
         get() = ventasDelCliente?.ventas?.firstOrNull { it.ventaId == ventaElegidaId }
@@ -153,7 +166,7 @@ class AbrirFolioViewModel @Inject constructor(
     val state: StateFlow<AbrirFolioUiState> = mutable.asStateFlow()
 
     fun elegirOrigen(origen: OrigenDeFolio) {
-        if (mutable.value.desdeVentaLocal) return
+        if (mutable.value.entradaFija) return
         mutable.value = mutable.value.copy(origen = origen, fallo = null)
     }
 
@@ -175,7 +188,7 @@ class AbrirFolioViewModel @Inject constructor(
 
     /** Busca por nombre y deja las coincidencias en [AbrirFolioUiState.clientes]. */
     fun cambiarBusqueda(valor: String) {
-        if (mutable.value.desdeVentaLocal) return
+        if (mutable.value.entradaFija) return
         mutable.value = mutable.value.copy(busquedaDeCliente = valor, clienteElegido = null)
         buscarClientes(valor)
     }
@@ -237,9 +250,27 @@ class AbrirFolioViewModel @Inject constructor(
         cargarVentas(clienteId, ventaPreferida = null, ventaFolio = folio)
     }
 
+    /**
+     * Abre el formulario desde el detalle de un cliente cuando la venta no está
+     * en el teléfono: cliente preelegido, sin venta y con el artículo a mano. El
+     * nombre sale del teléfono; las ventas se leen sólo para saber si el cliente
+     * necesita la calle.
+     */
+    fun abrirSinVentaDeCliente(clienteId: Int, clienteNombre: String = "") {
+        val estado = mutable.value
+        if (estado.desdeCliente && estado.clienteElegido?.clienteId == clienteId) return
+        mutable.value = AbrirFolioUiState(
+            origen = OrigenDeFolio.CLIENTE,
+            clienteElegido = ClienteDeGarantia(clienteId = clienteId, nombre = clienteNombre.trim()),
+            sinVenta = true,
+            desdeCliente = true
+        )
+        cargarVentas(clienteId, ventaPreferida = null)
+    }
+
     /** "Sin venta · se vincula después": el folio se abre con el cliente solo. */
     fun elegirSinVenta() {
-        if (mutable.value.desdeVentaLocal) return
+        if (mutable.value.entradaFija) return
         mutable.value = mutable.value.copy(
             sinVenta = true,
             ventaElegidaId = null,
@@ -272,7 +303,7 @@ class AbrirFolioViewModel @Inject constructor(
 
     /** Limpia el cliente elegido para buscar otro ("Cambiar"). */
     fun cambiarCliente() {
-        if (mutable.value.desdeVentaLocal) return
+        if (mutable.value.entradaFija) return
         mutable.value = mutable.value.copy(
             clienteElegido = null,
             cargandoVentas = false,

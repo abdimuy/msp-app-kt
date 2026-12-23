@@ -7,6 +7,7 @@ import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
+import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
@@ -38,7 +39,32 @@ sealed interface EntradaDeGarantiaDeVenta {
      * servidor si lo abrió otro; el detalle entiende las dos. [folioLegible] es
      * el `GA-…` cuando el servidor lo dijo.
      */
-    data class Ver(val referencia: String, val folioLegible: String?) : EntradaDeGarantiaDeVenta
+    data class Ver(
+        val referencia: String,
+        val folioLegible: String?,
+        val estado: EstadoDeLaGarantia = EstadoDeLaGarantia.ABIERTA
+    ) : EntradaDeGarantiaDeVenta
+}
+
+/**
+ * Cómo está la garantía de la venta, en una palabra para el dock.
+ *
+ * [POR_ENVIAR] y [RECHAZADA] sólo las conoce este teléfono; [ABIERTA] es lo que
+ * el servidor dice de una garantía que sigue abierta (no publica una etapa en la
+ * lista de ventas).
+ */
+enum class EstadoDeLaGarantia { POR_ENVIAR, ABIERTA, RECHAZADA }
+
+/** "Nueva garantía" o el estado de la existente: el renglón del menú del dock. */
+fun EntradaDeGarantiaDeVenta.rotuloDelMenu(): String = when (this) {
+    EntradaDeGarantiaDeVenta.Abrir -> TextosDeGarantias.NUEVO_FOLIO
+    is EntradaDeGarantiaDeVenta.Ver -> when (estado) {
+        EstadoDeLaGarantia.POR_ENVIAR -> "${TextosDeGarantias.GARANTIA} · por enviar"
+        EstadoDeLaGarantia.RECHAZADA -> "${TextosDeGarantias.GARANTIA} · revisar"
+        EstadoDeLaGarantia.ABIERTA ->
+            folioLegible?.let { "${TextosDeGarantias.GARANTIA} $it · abierta" }
+                ?: "${TextosDeGarantias.GARANTIA} · abierta"
+    }
 }
 
 /** La lista del servidor ya leída: la venta de este detalle (o `null`) y cuándo se leyó. */
@@ -122,7 +148,7 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
                 // Un folio que el servidor todavía no confirmó (sigue en la
                 // cola) no sale en ninguna lectura: sin él se abriría otro.
                 local != null && local.folioId == null ->
-                    EntradaDeGarantiaDeVenta.Ver(local.id, null)
+                    EntradaDeGarantiaDeVenta.Ver(local.id, null, estadoDe(local))
                 abierta != null -> {
                     val referencia = when {
                         local?.folioId == abierta.id -> local.id
@@ -136,9 +162,16 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
                 // local ya se cerró, salvo que sea posterior a la lectura.
                 delServidor != null && (local == null || local.abiertoEn <= remota.leidaEn) ->
                     EntradaDeGarantiaDeVenta.Abrir
-                local != null -> EntradaDeGarantiaDeVenta.Ver(local.id, null)
+                local != null -> EntradaDeGarantiaDeVenta.Ver(local.id, null, estadoDe(local))
                 else -> EntradaDeGarantiaDeVenta.Abrir
             }
+        }
+
+        /** Sólo un folio que aún no tiene `id` del servidor está "por enviar". */
+        private fun estadoDe(local: FolioSeguido): EstadoDeLaGarantia = when {
+            local.estadoLocal == EstadoLocalDeFolio.RECHAZADO -> EstadoDeLaGarantia.RECHAZADA
+            local.folioId == null -> EstadoDeLaGarantia.POR_ENVIAR
+            else -> EstadoDeLaGarantia.ABIERTA
         }
     }
 }

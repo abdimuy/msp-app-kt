@@ -72,7 +72,14 @@ data class EleccionDeCuenta(
  * el destino en vez de decir "continuar" a secas — un cobrador que llegó por el
  * "⋯" tiene que poder leer, en la hoja, que lo que sigue es condonar.
  */
-enum class DestinoDeLaCuenta { ABONO, CONDONACION }
+enum class DestinoDeLaCuenta { ABONO, CONDONACION, GARANTIA }
+
+/**
+ * La "cuenta" que elige la hoja cuando la garantía es de una venta que **no está
+ * en el teléfono**: no es ninguna venta, se vincula después. Ningún `ventaId`
+ * real es negativo.
+ */
+const val SIN_VENTA_EN_EL_TELEFONO: Int = -1
 
 /**
  * Estado observable del detalle de venta.

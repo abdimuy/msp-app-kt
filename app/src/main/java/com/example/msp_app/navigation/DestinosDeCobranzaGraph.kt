@@ -1,6 +1,7 @@
 package com.example.msp_app.navigation
 
 import android.content.Context
+import android.widget.Toast
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -8,14 +9,20 @@ import com.example.msp_app.BuildConfig
 import com.example.msp_app.core.navegacion.ui.AperturaPorGesto
 import com.example.msp_app.core.speech.ui.DescargaDelDictadoConectada
 import com.example.msp_app.core.speech.ui.DictadoRutas
+import com.example.msp_app.feature.garantias.ui.EntradaDeGarantiaDeVenta
 import com.example.msp_app.feature.garantias.ui.GarantiasV2Rutas
-import com.example.msp_app.feature.garantias.ui.components.EntradaDeGarantiaDeVenta
+import com.example.msp_app.feature.garantias.ui.components.estadoDeLaGarantiaDeLaVenta
+import com.example.msp_app.feature.garantias.ui.components.garantiasDelCliente
 import com.example.msp_app.feature.garantias.ui.destinoDeGarantiasV2
+import com.example.msp_app.feature.garantias.ui.rotuloDelMenu
 import com.example.msp_app.feature.pagos.ui.DineroDeLaCuenta
 import com.example.msp_app.feature.pagos.ui.GarantiaV2DeLaVenta
+import com.example.msp_app.feature.pagos.ui.GarantiaV2DelCliente
 import com.example.msp_app.feature.pagos.ui.PagosRutas
+import com.example.msp_app.feature.pagos.ui.ResumenDeGarantias
 import com.example.msp_app.feature.pagos.ui.UbicacionEnElDetalle
 import com.example.msp_app.feature.pagos.ui.UbicacionEnLaBitacora
+import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
 import com.example.msp_app.feature.pagos.ui.destinoDeBitacora
 import com.example.msp_app.feature.pagos.ui.destinoDeDetalleCliente
 import com.example.msp_app.feature.pagos.ui.destinoDeListaDeClientes
@@ -134,6 +141,35 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
             // fotografiando algo que no depende de la red.
             suelo = { punto, tocar -> SueloDelUltimoCobro(punto, tocar) }
         ),
+        // "Garantía" en el menú "Más" del dock del cliente. Pregunta de cuál
+        // venta (o "No está en el teléfono") y navega a la captura con el
+        // cliente y la venta ya puestos; la cuenta de abiertas viene del
+        // módulo de garantías. Apagada (`null`) deja el menú como estaba.
+        garantiaV2 = if (BuildConfig.GARANTIAS_V2) {
+            GarantiaV2DelCliente(
+                resumen = { clienteId ->
+                    val garantias = garantiasDelCliente(clienteId)
+                    ResumenDeGarantias(garantias.abiertas, garantias.porEnviar)
+                },
+                onDeVenta = { venta ->
+                    navController.navigate(
+                        GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(
+                            clienteId = venta.clienteId,
+                            ventaFolio = venta.folio,
+                            clienteNombre = venta.clienteNombre,
+                            ventaFecha = venta.fecha
+                        )
+                    )
+                },
+                onSinVenta = { clienteId, nombre ->
+                    navController.navigate(
+                        GarantiasV2Rutas.entradaAbrirSinVenta(clienteId, nombre)
+                    )
+                }
+            )
+        } else {
+            null
+        },
         // Spec §2.2.1: pantalla con flecha → el menú se abre deslizando desde la
         // barra superior, nunca desde el borde (que es "atrás" del sistema).
         envoltura = { contenido ->
@@ -227,22 +263,26 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
         // se navega. Apagada (`null`) deja la tarjeta legada como estaba.
         garantiaV2 = if (BuildConfig.GARANTIAS_V2) {
             GarantiaV2DeLaVenta { venta ->
-                EntradaDeGarantiaDeVenta(
-                    clienteId = venta.clienteId,
-                    ventaFolio = venta.folio,
-                    onAbrirGarantia = { _, _ ->
+                val entrada = estadoDeLaGarantiaDeLaVenta(venta.clienteId, venta.folio)
+                AccionDeGarantia(
+                    texto = entrada.rotuloDelMenu(),
+                    // Nunca se ofrece una segunda garantía de la misma venta.
+                    onAbrir = {
                         navController.navigate(
-                            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(
-                                clienteId = venta.clienteId,
-                                ventaFolio = venta.folio,
-                                clienteNombre = venta.clienteNombre,
-                                ventaFecha = venta.fecha
-                            )
+                            when (entrada) {
+                                EntradaDeGarantiaDeVenta.Abrir ->
+                                    GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(
+                                        clienteId = venta.clienteId,
+                                        ventaFolio = venta.folio,
+                                        clienteNombre = venta.clienteNombre,
+                                        ventaFecha = venta.fecha
+                                    )
+                                is EntradaDeGarantiaDeVenta.Ver ->
+                                    GarantiasV2Rutas.entradaVerFolio(entrada.referencia)
+                            }
                         )
                     },
-                    onVerGarantia = { referencia ->
-                        navController.navigate(GarantiasV2Rutas.entradaVerFolio(referencia))
-                    }
+                    conEstado = entrada is EntradaDeGarantiaDeVenta.Ver
                 )
             }
         } else {
@@ -391,7 +431,16 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
     // devlocal (`BuildConfig.GARANTIAS_V2`): la entrada GARANTIAS del menú
     // sigue apuntando a la pantalla legada, que no se toca (brief D1).
     if (BuildConfig.GARANTIAS_V2) {
-        destinoDeGarantiasV2(onAtras = { navController.popBackStack() })
+        destinoDeGarantiasV2(
+            onAtras = { navController.popBackStack() },
+            // Registrada desde el detalle de una venta o de un cliente: se vuelve
+            // a él con un aviso corto; su fila ya dice "Ver garantía".
+            onRegistrada = {
+                Toast.makeText(navController.context, "Garantía registrada", Toast.LENGTH_SHORT)
+                    .show()
+                navController.popBackStack()
+            }
+        )
     }
 
     destinoDeCondonacion(navController)

@@ -106,7 +106,7 @@ class GarantiaDeLaVentaViewModelTest {
         val folios = FoliosFalsos(mutableListOf(folioLocal()))
 
         assertEquals(
-            EntradaDeGarantiaDeVenta.Ver("local-1", null),
+            EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
             estadoTras(vm(folios, sinSenal()))
         )
     }
@@ -187,7 +187,10 @@ class GarantiaDeLaVentaViewModelTest {
                 )
             )
 
-            assertEquals(EntradaDeGarantiaDeVenta.Ver("local-1", null), estadoTras(vm(folios)))
+            assertEquals(
+                EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
+                estadoTras(vm(folios))
+            )
         }
 
     @Test
@@ -203,7 +206,7 @@ class GarantiaDeLaVentaViewModelTest {
             )
 
             assertEquals(
-                EntradaDeGarantiaDeVenta.Ver("local-1", null),
+                EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
                 estadoTras(vm(folios), folio = "S00109874")
             )
         }
@@ -235,7 +238,10 @@ class GarantiaDeLaVentaViewModelTest {
             vincular.ejecutar("local-1", ventaId = 118233, ventaFolio = "S00118233")
             advanceUntilIdle()
 
-            assertEquals(EntradaDeGarantiaDeVenta.Ver("local-1", null), vm.state.value)
+            assertEquals(
+                EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.ABIERTA),
+                vm.state.value
+            )
         }
 
     @Test
@@ -245,7 +251,10 @@ class GarantiaDeLaVentaViewModelTest {
                 mutableListOf(folioLocal(abiertoEn = ahora.plus(Duration.ofMinutes(1))))
             )
 
-            assertEquals(EntradaDeGarantiaDeVenta.Ver("local-1", null), estadoTras(vm(folios)))
+            assertEquals(
+                EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
+                estadoTras(vm(folios))
+            )
         }
 
     @Test
@@ -259,7 +268,10 @@ class GarantiaDeLaVentaViewModelTest {
         folios.sembrar(folioLocal())
         advanceUntilIdle()
 
-        assertEquals(EntradaDeGarantiaDeVenta.Ver("local-1", null), vm.state.value)
+        assertEquals(
+            EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
+            vm.state.value
+        )
     }
 
     @Test
@@ -269,7 +281,7 @@ class GarantiaDeLaVentaViewModelTest {
         val folios = FoliosFalsos(mutableListOf(folioLocal(ventaFolio = "S00000001")))
 
         assertEquals(
-            EntradaDeGarantiaDeVenta.Ver("local-1", null),
+            EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
             estadoTras(vm(folios), folio = "S00000001")
         )
     }
@@ -288,6 +300,34 @@ class GarantiaDeLaVentaViewModelTest {
         assertEquals(
             EntradaDeGarantiaDeVenta.Abrir,
             GarantiaDeLaVentaViewModel.decidir(null, LecturaDeLaVenta(sinId, ahora))
+        )
+    }
+
+    @Test
+    fun `un folio local por enviar se lee por enviar y uno ya confirmado se lee abierto`() =
+        runTest(testDispatcher) {
+            val porEnviar = estadoTras(vm(FoliosFalsos(mutableListOf(folioLocal())), sinSenal()))
+            assertEquals(
+                EntradaDeGarantiaDeVenta.Ver("local-1", null, EstadoDeLaGarantia.POR_ENVIAR),
+                porEnviar
+            )
+            assertEquals("Garantía · por enviar", porEnviar.rotuloDelMenu())
+        }
+
+    @Test
+    fun `el rotulo del menu dice nueva garantia o el estado de la existente`() {
+        assertEquals("Nueva garantía", EntradaDeGarantiaDeVenta.Abrir.rotuloDelMenu())
+        assertEquals(
+            "Garantía G-123 · abierta",
+            EntradaDeGarantiaDeVenta.Ver("x", "G-123").rotuloDelMenu()
+        )
+        assertEquals(
+            "Garantía · abierta",
+            EntradaDeGarantiaDeVenta.Ver("x", null).rotuloDelMenu()
+        )
+        assertEquals(
+            "Garantía · revisar",
+            EntradaDeGarantiaDeVenta.Ver("x", null, EstadoDeLaGarantia.RECHAZADA).rotuloDelMenu()
         )
     }
 }

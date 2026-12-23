@@ -51,6 +51,7 @@ import com.example.msp_app.feature.pagos.domain.model.SenalDeFicha
 import com.example.msp_app.feature.pagos.domain.model.UbicacionDelCobro
 import com.example.msp_app.feature.pagos.ui.components.AIRE_DEL_DOCK_TAG
 import com.example.msp_app.feature.pagos.ui.components.AccionDeCondonar
+import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
 import com.example.msp_app.feature.pagos.ui.components.AccionDeNotas
 import com.example.msp_app.feature.pagos.ui.components.AccionesDelCliente
 import com.example.msp_app.feature.pagos.ui.components.AfordanteDeLaFicha
@@ -149,9 +150,11 @@ fun DetalleClienteScreen(
     onVerUbicacion: (UbicacionDelCobro, direccion: String) -> Unit,
     modifier: Modifier = Modifier,
     onCondonar: (Int) -> Unit = {},
+    garantiaV2: GarantiaV2DelCliente? = null,
     suelo: (@Composable (UbicacionDelCobro?, onTocar: () -> Unit) -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val resumenDeGarantias = garantiaV2?.resumen?.invoke(viewModel.clienteId)
     // Vuelve a leer al reanudarse — no al recibir un pago o una visita nuevos:
     // esta pantalla no los sabe, solo sabe que estuvo pausada. Ver su KDoc.
     RecargaAlVolver(viewModel::recargar)
@@ -183,17 +186,23 @@ fun DetalleClienteScreen(
                 // confirmar porque confirmar la cierra.
                 onContinuar = {
                     val destino = viewModel.state.value.eleccionDeCuenta?.destino
+                    val detalle = viewModel.state.value.detalle
                     viewModel.confirmarCuenta()?.let { ventaId ->
-                        if (destino == DestinoDeLaCuenta.CONDONACION) {
-                            onCondonar(ventaId)
-                        } else {
-                            onRegistrarAbono(ventaId)
+                        when (destino) {
+                            DestinoDeLaCuenta.CONDONACION -> onCondonar(ventaId)
+                            DestinoDeLaCuenta.GARANTIA -> if (detalle != null) {
+                                abrirGarantia(garantiaV2, detalle, ventaId)
+                            }
+                            else -> onRegistrarAbono(ventaId)
                         }
                     }
                 },
                 onCerrar = viewModel::cerrarEleccionDeCuenta
             ),
             onRegistrarVisita = { onRegistrarVisita(viewModel.clienteId, null) },
+            garantia = resumenDeGarantias?.let { resumen ->
+                accionDeGarantiaDelCliente(resumen, onAbrir = viewModel::elegirGarantia)
+            },
             // Las tres acciones que salen de la app las resuelve el ViewModel
             // por `AccionesExternasPort`, no la navegación: `:app` no tiene por
             // qué saber cómo se marca un teléfono, y el fallo de abrirlas tiene
@@ -224,6 +233,66 @@ fun DetalleClienteScreen(
             }
         )
     }
+}
+
+/**
+ * Lo que el detalle de cliente pide a `:app` para ofrecer **Garantía** en su
+ * menú, sin conocer el módulo de garantías: [resumen] cuenta las abiertas del
+ * cliente, [onDeVenta] abre la captura de la venta elegida en la hoja y
+ * [onSinVenta] la abre para el cliente sin venta ("No está en el teléfono").
+ * `null` (la captura v2 apagada) deja el menú como estaba.
+ */
+@Immutable
+data class GarantiaV2DelCliente(
+    val resumen: @Composable (clienteId: Int) -> ResumenDeGarantias,
+    val onDeVenta: (VentaParaGarantia) -> Unit,
+    val onSinVenta: (clienteId: Int, clienteNombre: String) -> Unit
+)
+
+/** Cuántas garantías tiene abiertas el cliente, y cuántas de ellas aún no salieron. */
+@Immutable
+data class ResumenDeGarantias(val abiertas: Int = 0, val porEnviar: Int = 0)
+
+/**
+ * El renglón "Garantía" del menú del cliente. Sin garantías abiertas dice
+ * "Nueva garantía"; con ellas, "Garantía" y a la derecha "1 abierta" (y cuántas
+ * aún no salieron), que es también lo que enciende el punto de "Más".
+ */
+internal fun accionDeGarantiaDelCliente(
+    resumen: ResumenDeGarantias,
+    onAbrir: () -> Unit
+): AccionDeGarantia = if (resumen.abiertas <= 0) {
+    AccionDeGarantia(texto = "Nueva garantía", onAbrir = onAbrir, conEstado = false)
+} else {
+    val abiertas = if (resumen.abiertas == 1) "1 abierta" else "${resumen.abiertas} abiertas"
+    AccionDeGarantia(
+        texto = "Garantía",
+        onAbrir = onAbrir,
+        conEstado = true,
+        apoyo = if (resumen.porEnviar > 0) "$abiertas · ${resumen.porEnviar} por enviar" else abiertas
+    )
+}
+
+/** La hoja eligió [ventaId] (o "no está en el teléfono"): abre la captura que toca. */
+internal fun abrirGarantia(
+    garantiaV2: GarantiaV2DelCliente?,
+    detalle: DetalleCliente,
+    ventaId: Int
+) {
+    if (garantiaV2 == null) return
+    if (ventaId == SIN_VENTA_EN_EL_TELEFONO) {
+        garantiaV2.onSinVenta(detalle.clienteId, detalle.nombre)
+        return
+    }
+    val venta = detalle.ventas.firstOrNull { it.ventaId == ventaId } ?: return
+    garantiaV2.onDeVenta(
+        VentaParaGarantia(
+            clienteId = detalle.clienteId,
+            folio = venta.folio,
+            clienteNombre = detalle.nombre,
+            fecha = venta.fechaVenta?.toString()
+        )
+    )
 }
 
 /**
@@ -296,6 +365,7 @@ fun DetalleClienteContent(
     fichaDelCliente: AccionesDeLaFicha = AccionesDeLaFicha(),
     onCondonar: () -> Unit = {},
     onVerUbicacion: (() -> Unit)? = null,
+    garantia: AccionDeGarantia? = null,
     suelo: (@Composable (onTocar: () -> Unit) -> Unit)? = null
 ) {
     val backdrop = rememberMspBackdrop()
@@ -444,7 +514,8 @@ fun DetalleClienteContent(
                         onAbrir = fichaDelCliente.onEditar,
                         conContenido = detalle.ficha?.vacia == false,
                         advierte = detalle.ficha?.advertencias?.isNotEmpty() == true
-                    )
+                    ),
+                    garantia = garantia
                 )
             )
         }
@@ -459,7 +530,12 @@ fun DetalleClienteContent(
     val eleccion = state.eleccionDeCuenta
     if (eleccion != null && state.detalle != null) {
         HojaDeAbono(
-            cuentas = CuentaDelAbono.cobrables(state.detalle.ventas),
+            // La garantía también se abre sobre una venta ya liquidada: lista todas.
+            cuentas = if (eleccion.destino == DestinoDeLaCuenta.GARANTIA) {
+                state.detalle.ventas
+            } else {
+                CuentaDelAbono.cobrables(state.detalle.ventas)
+            },
             elegida = eleccion.elegida,
             onElegir = abono.onElegir,
             onContinuar = abono.onContinuar,

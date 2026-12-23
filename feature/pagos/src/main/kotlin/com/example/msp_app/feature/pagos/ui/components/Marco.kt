@@ -1,6 +1,8 @@
 package com.example.msp_app.feature.pagos.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
@@ -42,6 +45,7 @@ import com.example.msp_app.core.designsystem.theme.FontSizeLevel
 import com.example.msp_app.core.designsystem.theme.LocalFontSizeLevel
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.core.designsystem.theme.rememberMspReducedMotion
+import com.example.msp_app.feature.pagos.ui.AccionesIconos
 
 /** `testTag` del botón "atrás". */
 const val ATRAS_TAG: String = "pagos_atras"
@@ -459,11 +463,12 @@ fun DockDeAcciones(
                     if (!apilado) {
                         AccionesDelDock(onVisita, notas, onCondonar, visitaASuPalabra = letraGrande)
                         if (conMenu) {
-                            BotonDelMenu(
+                            CeldaDelMenu(
+                                menu = menu,
                                 abierto = abierto,
                                 sinMovimiento = sinMovimiento,
-                                onClick = { abierto = !abierto },
-                                modifier = Modifier.testTag(MENU_DEL_DOCK_TAG)
+                                aSuPalabra = letraGrande,
+                                onClick = { abierto = !abierto }
                             )
                         }
                     }
@@ -476,17 +481,53 @@ fun DockDeAcciones(
                     ) {
                         AccionesDelDock(onVisita, notas, onCondonar)
                         if (conMenu) {
-                            BotonDelMenu(
+                            CeldaDelMenu(
+                                menu = menu,
                                 abierto = abierto,
                                 sinMovimiento = sinMovimiento,
-                                onClick = { abierto = !abierto },
-                                modifier = Modifier.testTag(MENU_DEL_DOCK_TAG)
+                                aSuPalabra = false,
+                                onClick = { abierto = !abierto }
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * **La puerta del menú en el dock.**
+ *
+ * Sin Garantía es el botón de tres puntos de siempre. Con Garantía es la celda
+ * rotulada "Más" ([BotonMasDelDock]): los tres puntos pelados pasaban
+ * desapercibidos y ahí adentro vive lo que se quiere que se encuentre.
+ */
+@Composable
+private fun RowScope.CeldaDelMenu(
+    menu: MenuDelDock?,
+    abierto: Boolean,
+    sinMovimiento: Boolean,
+    aSuPalabra: Boolean,
+    onClick: () -> Unit
+) {
+    if (menu != null && menu.conCeldaRotulada) {
+        BotonMasDelDock(
+            abierto = abierto,
+            sinMovimiento = sinMovimiento,
+            distintivo = menu.distintivoDeMas,
+            aSuPalabra = aSuPalabra,
+            onClick = onClick,
+            modifier = (if (aSuPalabra) Modifier else Modifier.weight(1f))
+                .testTag(MENU_DEL_DOCK_TAG)
+        )
+    } else {
+        BotonDelMenu(
+            abierto = abierto,
+            sinMovimiento = sinMovimiento,
+            onClick = onClick,
+            modifier = Modifier.testTag(MENU_DEL_DOCK_TAG)
+        )
     }
 }
 
@@ -581,6 +622,74 @@ private fun BotonDelDock(
 }
 
 /**
+ * **La celda "Más"**: tres puntos y la palabra, con el mismo peso visual que
+ * "Visita". Los tres puntos solos no los veían; con la palabra al lado el menú
+ * se encuentra. [distintivo] —advierte?, descripción— pinta el punto de
+ * [PuntoDelDistintivo] cuando adentro hay algo con estado.
+ */
+@Composable
+private fun BotonMasDelDock(
+    abierto: Boolean,
+    sinMovimiento: Boolean,
+    distintivo: Pair<Boolean, String>?,
+    aSuPalabra: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val giro by animateFloatAsState(
+        targetValue = if (abierto) GRADOS_DEL_GIRO_DE_MAS else 0f,
+        animationSpec = tween(durationMillis = if (sinMovimiento) 0 else DURACION_DEL_GIRO_DE_MAS),
+        label = "GiroDeMas"
+    )
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = TOQUE)
+            .semantics {
+                contentDescription = if (abierto) "Cerrar el menú" else "Más acciones"
+            },
+        shape = MspTheme.shapes.button,
+        color = MspTheme.colors.surface
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier.padding(horizontal = MspTheme.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+            ) {
+                Icon(
+                    imageVector = AccionesIconos.Puntos,
+                    contentDescription = null,
+                    tint = MspTheme.colors.onSurface,
+                    modifier = Modifier
+                        .size(GLIFO_DE_MAS)
+                        .rotate(giro)
+                )
+                Text(
+                    text = "Más",
+                    style = MspTheme.type.buttonLarge,
+                    color = MspTheme.colors.onSurface,
+                    maxLines = 1
+                )
+            }
+            distintivo?.let { (advierte, descripcion) ->
+                PuntoDelDistintivo(
+                    color = if (advierte) MspTheme.colors.danger else MspTheme.colors.brand,
+                    descripcion = descripcion,
+                    tag = DISTINTIVO_DE_MAS_TAG
+                )
+            }
+        }
+    }
+}
+
+private val GLIFO_DE_MAS = 24.dp
+
+private const val GRADOS_DEL_GIRO_DE_MAS = 90f
+
+private const val DURACION_DEL_GIRO_DE_MAS = 220
+
+/**
  * **El punto que dice que esa puerta tiene algo anotado.**
  *
  * Existe porque hoy **no se puede saber si una puerta tiene notas sin abrirlas**:
@@ -605,7 +714,11 @@ private fun BotonDelDock(
  * que la prueba puede afirmar sin leer píxeles.
  */
 @Composable
-private fun BoxScope.PuntoDelDistintivo(color: Color, descripcion: String) {
+private fun BoxScope.PuntoDelDistintivo(
+    color: Color,
+    descripcion: String,
+    tag: String = DISTINTIVO_DE_NOTAS_TAG
+) {
     Box(
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -618,7 +731,7 @@ private fun BoxScope.PuntoDelDistintivo(color: Color, descripcion: String) {
             .clip(MspTheme.shapes.chip)
             .background(color)
             .semantics { contentDescription = descripcion }
-            .testTag(DISTINTIVO_DE_NOTAS_TAG)
+            .testTag(tag)
     )
 }
 

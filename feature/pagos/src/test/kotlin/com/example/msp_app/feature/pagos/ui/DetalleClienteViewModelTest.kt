@@ -300,4 +300,42 @@ class DetalleClienteViewModelTest {
             estados.any { it }
         )
     }
+
+    // --- Garantía desde el cliente ---------------------------------------------
+
+    /**
+     * Con dos ventas, "Garantía" **pregunta y no marca ninguna**: no se adivina
+     * de cuál mueble es. Control positivo: con la hoja abierta, sin elegir,
+     * confirmar no devuelve nada.
+     */
+    @Test
+    fun `garantia con varias ventas abre la hoja sin marcar ninguna`() = runTest(testDispatcher) {
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.elegirGarantia()
+        advanceUntilIdle()
+
+        val eleccion = checkNotNull(vm.state.value.eleccionDeCuenta)
+        assertEquals(DestinoDeLaCuenta.GARANTIA, eleccion.destino)
+        assertNull("se marcó una venta sin que el cobrador la eligiera", eleccion.elegida)
+        assertNull("confirmar sin elegir no puede navegar", vm.confirmarCuenta())
+    }
+
+    /** "No está en el teléfono" viaja como la cuenta [SIN_VENTA_EN_EL_TELEFONO]. */
+    @Test
+    fun `elegir no esta en el telefono y confirmar devuelve la marca de sin venta`() =
+        runTest(testDispatcher) {
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.elegirGarantia()
+            advanceUntilIdle()
+
+            vm.elegirCuenta(SIN_VENTA_EN_EL_TELEFONO)
+            advanceUntilIdle()
+
+            assertEquals(SIN_VENTA_EN_EL_TELEFONO, vm.confirmarCuenta())
+            advanceUntilIdle()
+            assertNull("la hoja no se cerró al confirmar", vm.state.value.eleccionDeCuenta)
+        }
 }

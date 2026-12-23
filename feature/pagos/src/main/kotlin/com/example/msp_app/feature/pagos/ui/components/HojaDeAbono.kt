@@ -28,12 +28,16 @@ import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.pagos.domain.model.VentaDelCliente
 import com.example.msp_app.feature.pagos.ui.DestinoDeLaCuenta
+import com.example.msp_app.feature.pagos.ui.SIN_VENTA_EN_EL_TELEFONO
 
 /** `testTag` del cuerpo de la hoja que pregunta a cuál cuenta va el abono. */
 const val HOJA_DE_ABONO_TAG: String = "pagos_hoja_abono"
 
 /** `testTag` de cada opción de cuenta dentro de la hoja. */
 const val OPCION_DE_CUENTA_TAG: String = "pagos_hoja_abono_opcion"
+
+/** `testTag` de la opción "No está en el teléfono" de la hoja de garantía. */
+const val OPCION_SIN_VENTA_TAG: String = "pagos_hoja_abono_sin_venta"
 
 /** `testTag` del botón que confirma a cuál cuenta entra el dinero. */
 const val CONTINUAR_CON_LA_CUENTA_TAG: String = "pagos_hoja_abono_continuar"
@@ -115,7 +119,7 @@ fun HojaDeAbono(
     ocultos: Boolean = false,
     destino: DestinoDeLaCuenta = DestinoDeLaCuenta.ABONO
 ) {
-    if (cuentas.isEmpty()) return
+    if (cuentas.isEmpty() && destino != DestinoDeLaCuenta.GARANTIA) return
     // El `SheetState` se crea aquí dentro, no por parámetro — mismo criterio que
     // `HojaDeLaFicha`: es un tipo experimental de M3 y ponerlo en la firma
     // obligaría a cada llamador (incluidos los goldens) a repetir el `@OptIn`.
@@ -171,7 +175,8 @@ fun CuerpoDeAbono(
     ocultos: Boolean = false,
     destino: DestinoDeLaCuenta = DestinoDeLaCuenta.ABONO
 ) {
-    if (cuentas.isEmpty()) return
+    val garantia = destino == DestinoDeLaCuenta.GARANTIA
+    if (cuentas.isEmpty() && !garantia) return
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -186,16 +191,20 @@ fun CuerpoDeAbono(
         // Continuar creyendo que va a abonar.
         val condonando = destino == DestinoDeLaCuenta.CONDONACION
         Text(
-            text = if (condonando) "¿De cuál cuenta?" else "¿A cuál cuenta?",
+            text = when {
+                garantia -> "¿De cuál venta?"
+                condonando -> "¿De cuál cuenta?"
+                else -> "¿A cuál cuenta?"
+            },
             style = MspTheme.type.cardTitle,
             color = MspTheme.colors.onSurface
         )
         Spacer(Modifier.height(MspTheme.spacing.xs))
         Text(
-            text = if (condonando) {
-                "Se condona el resto de una"
-            } else {
-                "El abono entra completo a una"
+            text = when {
+                garantia -> "La garantía es de un mueble de esa venta"
+                condonando -> "Se condona el resto de una"
+                else -> "El abono entra completo a una"
             },
             style = MspTheme.type.caption,
             color = MspTheme.colors.onSurfaceMuted
@@ -210,15 +219,64 @@ fun CuerpoDeAbono(
             )
             Spacer(Modifier.height(MspTheme.spacing.sm))
         }
+        if (garantia) {
+            OpcionSinVenta(
+                seleccionada = elegida == SIN_VENTA_EN_EL_TELEFONO,
+                onElegir = { onElegir(SIN_VENTA_EN_EL_TELEFONO) }
+            )
+            Spacer(Modifier.height(MspTheme.spacing.sm))
+        }
         Spacer(Modifier.height(MspTheme.spacing.xs))
         MspPrimaryFieldButton(
-            text = if (condonando) "Continuar a condonar" else "Continuar",
+            text = when {
+                garantia -> "Continuar a garantía"
+                condonando -> "Continuar a condonar"
+                else -> "Continuar"
+            },
             onClick = onContinuar,
             enabled = elegida != null,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(CONTINUAR_CON_LA_CUENTA_TAG)
         )
+    }
+}
+
+/**
+ * "No está en el teléfono": la garantía es de un cliente cuya venta no aparece
+ * aquí. Se abre sin venta y se vincula después, sin buscar al cliente otra vez.
+ */
+@Composable
+private fun OpcionSinVenta(seleccionada: Boolean, onElegir: () -> Unit) {
+    Surface(
+        onClick = onElegir,
+        shape = MspTheme.shapes.field,
+        color = if (seleccionada) MspTheme.colors.brandTint else MspTheme.colors.surface2,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = TOQUE_DE_LA_OPCION)
+            .testTag(OPCION_SIN_VENTA_TAG)
+    ) {
+        Row(
+            modifier = Modifier.padding(MspTheme.spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm + MspTheme.spacing.xs)
+        ) {
+            Anillo(seleccionada)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "No está en el teléfono",
+                    style = MspTheme.type.listTitle,
+                    color = MspTheme.colors.onSurface
+                )
+                Spacer(Modifier.height(MspTheme.spacing.xs))
+                Text(
+                    text = "Se vincula después",
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+            }
+        }
     }
 }
 

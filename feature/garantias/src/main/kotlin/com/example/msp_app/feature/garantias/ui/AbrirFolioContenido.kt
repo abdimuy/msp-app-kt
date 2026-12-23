@@ -103,6 +103,8 @@ fun AbrirFolioContenido(
             )
             if (state.entradaDeVenta) {
                 FlujoDeVenta(state = state, acciones = acciones)
+            } else if (state.entradaDeCliente) {
+                FlujoSinVentaDeCliente(state = state, acciones = acciones)
             } else {
                 Origen(origen = state.origen, onOrigen = onOrigen)
                 if (state.origen == OrigenDeFolio.CLIENTE) {
@@ -218,6 +220,39 @@ private fun FlujoDeVenta(state: AbrirFolioUiState, acciones: AccionesDeCliente) 
                     texto = TextosDeGarantias.textoDe(state.falloDeVentas),
                     esError = true
                 )
+        }
+    }
+}
+
+/** Garantía de un cliente cuya venta no está en el teléfono: se vincula después. */
+@Composable
+private fun FlujoSinVentaDeCliente(state: AbrirFolioUiState, acciones: AccionesDeCliente) {
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)) {
+        TarjetaDeGarantia {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MspTheme.spacing.md, vertical = MspTheme.spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+            ) {
+                if (state.nombreDelCliente.isNotBlank()) {
+                    Text(
+                        text = state.nombreDelCliente,
+                        style = MspTheme.type.cardTitle,
+                        color = MspTheme.colors.onSurface
+                    )
+                }
+                Text(
+                    text = TextosDeGarantias.SIN_VENTA,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+            }
+        }
+        if (state.cargandoVentas) {
+            AvisoDeGarantia(texto = TextosDeGarantias.CARGANDO_ARTICULOS)
+        } else {
+            CapturaLibre(state = state, cliente = state.ventasDelCliente, acciones = acciones)
         }
     }
 }

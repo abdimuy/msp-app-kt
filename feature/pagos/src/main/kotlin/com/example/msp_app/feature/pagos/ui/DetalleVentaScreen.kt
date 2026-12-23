@@ -77,6 +77,8 @@ import com.example.msp_app.feature.pagos.domain.franjaDeCobro
 import com.example.msp_app.feature.pagos.domain.model.DetalleVenta
 import com.example.msp_app.feature.pagos.domain.model.UbicacionDelCobro
 import com.example.msp_app.feature.pagos.ui.components.AIRE_DEL_DOCK_TAG
+import com.example.msp_app.feature.pagos.ui.components.AccionDeCondonar
+import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
 import com.example.msp_app.feature.pagos.ui.components.BloqueDelMes
 import com.example.msp_app.feature.pagos.ui.components.ContactoEnLinea
 import com.example.msp_app.feature.pagos.ui.components.ControlesFlotantes
@@ -89,6 +91,7 @@ import com.example.msp_app.feature.pagos.ui.components.FilaClaveValor
 import com.example.msp_app.feature.pagos.ui.components.FranjaDiaDeCobro
 import com.example.msp_app.feature.pagos.ui.components.HojaDelContacto
 import com.example.msp_app.feature.pagos.ui.components.LabelDeSeccion
+import com.example.msp_app.feature.pagos.ui.components.MenuDelDock
 import com.example.msp_app.feature.pagos.ui.components.RecargaAlVolver
 import com.example.msp_app.feature.pagos.ui.components.RenglonDeCompromiso
 import com.example.msp_app.feature.pagos.ui.components.RitmoDeSemanas
@@ -208,13 +211,15 @@ fun DetalleVentaScreen(
 
 /**
  * La ranura de garantías v2 del detalle de venta. `:feature:pagos` no conoce
- * garantías: `:app` pasa [entrada], que pinta "Abrir garantía" o "Ver
- * garantía" para el cliente y el folio de la venta y navega por su cuenta.
- * `null` (la captura v2 apagada) deja el detalle como estaba.
+ * garantías: `:app` pasa [accion], que a partir de la venta contesta qué dice
+ * y a dónde lleva el renglón "Garantía" del menú "Más" del dock ("Nueva
+ * garantía", "Garantía · por enviar", "Garantía G-123 · abierta") y navega por
+ * su cuenta. `null` (la captura v2 apagada) deja el dock como estaba: Abonar,
+ * Visita y Cond.
  */
 @Immutable
 data class GarantiaV2DeLaVenta(
-    val entrada: @Composable (venta: VentaParaGarantia) -> Unit
+    val accion: @Composable (venta: VentaParaGarantia) -> AccionDeGarantia
 )
 
 /**
@@ -275,6 +280,18 @@ fun DetalleVentaContent(
     var verDatos by rememberSaveable { mutableStateOf(false) }
     val backdrop = rememberMspBackdrop()
     val riel = rememberScrollState()
+    val garantia = state.detalle
+        ?.takeIf { it.folio.isNotBlank() }
+        ?.let { detalle ->
+            garantiaV2?.accion?.invoke(
+                VentaParaGarantia(
+                    clienteId = detalle.clienteId,
+                    folio = detalle.folio,
+                    clienteNombre = detalle.clienteNombre,
+                    fecha = detalle.fechaVenta?.toString()
+                )
+            )
+        }
     // El recorrido del encabezado compacto es lo que mide el bloque del título
     // (cliente, producto, folio): cuando eso salió de pantalla, entra el
     // compacto al 70 %, igual que en el detalle de cliente.
@@ -307,8 +324,7 @@ fun DetalleVentaContent(
                         onVerGarantia = onVerGarantia,
                         onVerContactos = onVerContactos,
                         onVerDatos = { verDatos = true },
-                        onVerUbicacionDelContacto = onVerUbicacionDelContacto,
-                        garantiaV2 = garantiaV2
+                        onVerUbicacionDelContacto = onVerUbicacionDelContacto
                     ),
                     toque = ToqueDeLaFila(
                         // La línea del CLIENTE entero: "el último de la cuenta"
@@ -358,11 +374,18 @@ fun DetalleVentaContent(
                 onPrimario = onRegistrarAbono,
                 onVisita = onRegistrarVisita,
                 backdrop = backdrop,
-                // Condonar como botón "Cond." a la vista, sin "⋯": era lo único del
-                // menú (decisión del dueño, 2026-10-01). El detalle de cliente lo
-                // sigue llevando en su menú. Aquí no hay "¿a cuál cuenta?": la venta
-                // ya es una.
-                onCondonar = onCondonar,
+                // Con garantías v2 el dock es Abonar | Visita | Más: Condonar baja al
+                // menú, junto a Garantía. Sin ellas (la bandera apagada) queda como
+                // siempre: Condonar como botón "Cond." a la vista, sin "⋯"
+                // (decisión del dueño, 2026-10-01). Aquí no hay "¿a cuál cuenta?":
+                // la venta ya es una.
+                menu = garantia?.let {
+                    MenuDelDock(
+                        condonar = AccionDeCondonar(onAbrir = onCondonar, cuentas = 1),
+                        garantia = it
+                    )
+                },
+                onCondonar = if (garantia == null) onCondonar else null,
                 unaSolaFila = true
             )
         }
@@ -397,8 +420,7 @@ private data class AccionesDelCuerpo(
     val onVerGarantia: () -> Unit,
     val onVerContactos: () -> Unit,
     val onVerDatos: () -> Unit,
-    val onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)?,
-    val garantiaV2: GarantiaV2DeLaVenta? = null
+    val onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)?
 )
 
 @Composable
@@ -513,22 +535,12 @@ private fun CuerpoDeLaVenta(
             }
         }
 
-        // Con garantías v2 encendidas, la entrada sale del módulo de garantías
-        // (funciona sin señal); la tarjeta legada se queda si la venta ya tiene
-        // una garantía del sistema anterior.
-        val garantiaV2 = acciones.garantiaV2?.takeIf { detalle.folio.isNotBlank() }
-        if (detalle.garantia != null || garantiaV2 != null) LabelDeSeccion("garantía")
+        // La garantía del sistema anterior sigue informativa aquí. Abrir una
+        // garantía nueva (o ver la que ya hay) vive en el menú "Más" del dock.
         detalle.garantia?.let { garantia ->
+            LabelDeSeccion("garantía")
             TarjetaDeGarantia(garantia = garantia, onVerGarantia = acciones.onVerGarantia)
         }
-        garantiaV2?.entrada?.invoke(
-            VentaParaGarantia(
-                clienteId = detalle.clienteId,
-                folio = detalle.folio,
-                clienteNombre = detalle.clienteNombre,
-                fecha = detalle.fechaVenta?.toString()
-            )
-        )
         Spacer(Modifier.height(MspTheme.spacing.lg))
         // El aire que el dock tapa, con el alto que la barra misma midió.
         Spacer(Modifier.height(aireAbajo).testTag(AIRE_DEL_DOCK_TAG))

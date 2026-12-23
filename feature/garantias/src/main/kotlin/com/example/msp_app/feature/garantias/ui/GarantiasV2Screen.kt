@@ -51,7 +51,8 @@ import com.example.msp_app.core.designsystem.theme.rememberMspReducedMotion
 fun GarantiasV2Screen(
     onAtras: () -> Unit,
     modifier: Modifier = Modifier,
-    entrada: EntradaDeGarantias = EntradaDeGarantias.Bandeja
+    entrada: EntradaDeGarantias = EntradaDeGarantias.Bandeja,
+    onRegistrada: () -> Unit = onAtras
 ) {
     MspThemeRevealHost(
         onToggleTheme = {},
@@ -101,10 +102,19 @@ fun GarantiasV2Screen(
                         clienteNombre = pila.arguments
                             ?.getString(GarantiasV2Rutas.ARG_CLIENTE_NOMBRE).orEmpty(),
                         ventaFecha = pila.arguments?.getString(GarantiasV2Rutas.ARG_VENTA_FECHA),
+                        sinVenta = pila.arguments?.getBoolean(GarantiasV2Rutas.ARG_SIN_VENTA)
+                            ?: false,
                         onAtras = volver,
                         onFolioCreado = { folioRef ->
-                            nav.navigate(GarantiasV2Rutas.folio(folioRef)) {
-                                popUpTo(GarantiasV2Rutas.ABRIR_CON_VENTA) { inclusive = true }
+                            // Desde el detalle de una venta o de un cliente se vuelve
+                            // a donde se estaba (la fila ya dice "Ver garantía"); desde
+                            // la bandeja se abre el detalle de la garantía nueva.
+                            if (entradaDesdeDetalle(entrada)) {
+                                onRegistrada()
+                            } else {
+                                nav.navigate(GarantiasV2Rutas.folio(folioRef)) {
+                                    popUpTo(GarantiasV2Rutas.ABRIR_CON_VENTA) { inclusive = true }
+                                }
                             }
                         },
                         onVerFolio = { folioId -> nav.navigate(GarantiasV2Rutas.folio(folioId)) }
@@ -169,6 +179,11 @@ fun GarantiasV2Screen(
         }
     }
 }
+
+/** Entró desde el detalle de una venta o de un cliente, no desde la bandeja. */
+internal fun entradaDesdeDetalle(entrada: EntradaDeGarantias): Boolean =
+    entrada is EntradaDeGarantias.AbrirDesdeVentaLocal ||
+        entrada is EntradaDeGarantias.AbrirSinVentaDeCliente
 
 /**
  * El marco de todas las pantallas de garantías: el fondo llega a los bordes y
@@ -239,13 +254,15 @@ private fun RutaDeAbrirFolio(
     ventaFolio: String?,
     clienteNombre: String,
     ventaFecha: String?,
+    sinVenta: Boolean,
     onAtras: () -> Unit,
     onFolioCreado: (String) -> Unit,
     onVerFolio: (String) -> Unit,
     viewModel: AbrirFolioViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(clienteId, ventaId, ventaFolio, clienteNombre, ventaFecha) {
+    LaunchedEffect(clienteId, ventaId, ventaFolio, clienteNombre, ventaFecha, sinVenta) {
         when {
+            clienteId > 0 && sinVenta -> viewModel.abrirSinVentaDeCliente(clienteId, clienteNombre)
             clienteId > 0 && ventaId > 0 -> viewModel.abrirDesdeVenta(clienteId, ventaId)
             clienteId > 0 && !ventaFolio.isNullOrBlank() ->
                 viewModel.abrirDesdeVentaLocal(clienteId, ventaFolio, clienteNombre, ventaFecha)
