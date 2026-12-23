@@ -10,8 +10,12 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.example.msp_app.core.common.time.AppClock
+import com.example.msp_app.core.visitas.envio.UltimaConciliacionDeVisitas
 import com.example.msp_app.workers.ClienteSyncWorker
 import com.example.msp_app.workers.CobranzaReconcileWorker
+import com.example.msp_app.workers.DiaDeCobroWorker
+import com.example.msp_app.workers.PendingGarantiasV2Worker
 import com.example.msp_app.workers.PendingGuaranteeEventsWorker
 import com.example.msp_app.workers.PendingGuaranteesWorker
 import com.example.msp_app.workers.PendingLocalSalesWorker
@@ -20,6 +24,8 @@ import com.example.msp_app.workers.PendingVisitsWorker
 import com.example.msp_app.workers.RefrescarSaldoDeVentaWorker
 import com.example.msp_app.workers.ReparacionDeCondonacionesWorker
 import com.example.msp_app.workers.ResolucionDeCapturasSueltasWorker
+import com.example.msp_app.workers.UbicacionTardiaDeVisitaWorker
+import com.example.msp_app.workers.VisitsDailyReconcileWorker
 import com.example.msp_app.workers.VisitsReconcileWorker
 import java.util.concurrent.TimeUnit
 
@@ -161,6 +167,27 @@ fun enqueuePendingVisitsWorker(context: Context, visitId: String) {
         .enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
 }
 
+/**
+ * E-APP-129: encola la subida de la ubicación tardía de una visita
+ * ([UbicacionTardiaDeVisitaWorker]). Nombre único por visita y `KEEP`: el
+ * trabajo lee la fila de Room en cada intento, así que uno ya encolado ve la
+ * ubicación más reciente. Con red, con espera creciente.
+ */
+fun enqueueUbicacionTardiaDeVisita(context: Context, visitId: String) {
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+    val request = OneTimeWorkRequestBuilder<UbicacionTardiaDeVisitaWorker>()
+        .setConstraints(constraints)
+        .setInputData(workDataOf(UbicacionTardiaDeVisitaWorker.CLAVE_VISIT_ID to visitId))
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, UBICACION_BACKOFF_SEGUNDOS, TimeUnit.SECONDS)
+        .build()
+    WorkManager.getInstance(context)
+        .enqueueUniqueWork("ubicacion_tardia_visita_$visitId", ExistingWorkPolicy.KEEP, request)
+}
+
+private const val UBICACION_BACKOFF_SEGUNDOS = 30L
+
 fun enqueuePendingGuaranteesWorker(context: Context, guaranteeExternalId: String) {
     val constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -193,6 +220,34 @@ fun enqueuePendingGuaranteeEventsWorker(context: Context) {
 
     WorkManager.getInstance(context)
         .enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
+}
+
+/** Nombre del trabajo único de la cola de captura de garantías v2. */
+const val PENDING_GARANTIAS_V2_WORK = "sync_pending_garantias_v2"
+
+/**
+ * Pide una pasada de la cola de garantías v2 ([PendingGarantiasV2Worker]).
+ *
+ * `KEEP`, como todo el camino del dinero: si ya hay una pasada en cola o en
+ * curso, esta llamada no la cancela ni encola una segunda. Con `REPLACE`, dos
+ * capturas seguidas cancelarían la subida en vuelo y podrían duplicar el
+ * comando (D3, mutante A10).
+ *
+ * El trabajo pide red: sin señal, WorkManager lo deja esperando y la cola no
+ * gasta intentos. La app puede seguir capturando; el comando ya está en Room.
+ */
+fun enqueuePendingGarantiasV2Worker(context: Context) {
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+
+    val request = OneTimeWorkRequestBuilder<PendingGarantiasV2Worker>()
+        .setConstraints(constraints)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, REFRESCO_BACKOFF_SEGUNDOS, TimeUnit.SECONDS)
+        .build()
+
+    WorkManager.getInstance(context)
+        .enqueueUniqueWork(PENDING_GARANTIAS_V2_WORK, ExistingWorkPolicy.KEEP, request)
 }
 
 /**
@@ -356,6 +411,66 @@ fun enqueueVisitsReconcilePeriodicWorker(context: Context) {
         )
 }
 
+/** Trabajo periódico de la reconciliación inversa de visitas (plan visitas P1, Tarea 13). */
+const val VISITS_DAILY_RECONCILE_WORK = "visits_daily_reconcile"
+
+/** Corrida única al abrir la app si la última completa tiene más de 24 h. */
+const val VISITS_DAILY_RECONCILE_NOW_WORK = "visits_daily_reconcile_now"
+
+/** Cadencia del spec §4.6: una vez al día. */
+const val VISITS_DAILY_RECONCILE_PERIOD_HOURS = 24L
+
+/**
+ * Reconciliación inversa cada 24 h, con red. `KEEP`: re-registrar en cada
+ * sesión no reinicia el periodo. Ver `VisitsDailyReconcileWorker`.
+ */
+fun enqueueVisitsDailyReconcilePeriodicWorker(context: Context) {
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+
+    val request = PeriodicWorkRequestBuilder<VisitsDailyReconcileWorker>(
+        VISITS_DAILY_RECONCILE_PERIOD_HOURS,
+        TimeUnit.HOURS
+    )
+        .setConstraints(constraints)
+        .build()
+
+    WorkManager.getInstance(context)
+        .enqueueUniquePeriodicWork(
+            VISITS_DAILY_RECONCILE_WORK,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+}
+
+/**
+ * Al abrir la app (spec §4.6): si la última reconciliación inversa completa
+ * tiene más de 24 h —o nunca corrió—, encola una corrida única con red y
+ * `KEEP`. El periódico solo no basta: WorkManager puede diferirlo días en un
+ * teléfono con ahorro de batería.
+ */
+fun enqueueVisitsDailyReconcileIfDue(context: Context, clock: AppClock = AppClock.System) {
+    if (!UltimaConciliacionDeVisitas.vencida(
+            UltimaConciliacionDeVisitas.leer(context),
+            clock.now()
+        )
+    ) {
+        return
+    }
+
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+
+    val request = OneTimeWorkRequestBuilder<VisitsDailyReconcileWorker>()
+        .setConstraints(constraints)
+        .build()
+
+    WorkManager.getInstance(context)
+        .enqueueUniqueWork(VISITS_DAILY_RECONCILE_NOW_WORK, ExistingWorkPolicy.KEEP, request)
+}
+
 fun enqueueClienteSyncWorker(context: Context) {
     val constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -371,4 +486,36 @@ fun enqueueClienteSyncWorker(context: Context) {
             ExistingPeriodicWorkPolicy.KEEP,
             request
         )
+}
+
+/**
+ * El día de cobro (spec `2026-11-11-dia-de-cobro` §10): una corrida única al abrir
+ * la app con la zona del cobrador, más un periódico de 24 h como respaldo. El
+ * worker decide si toca bajar (una vez al día); aquí solo se programa. **No
+ * comparte nada con el sync de pagos y saldos.**
+ */
+fun enqueueDiaDeCobro(context: Context, zona: Int) {
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+    val manager = WorkManager.getInstance(context)
+
+    manager.enqueueUniqueWork(
+        "dia_de_cobro_ahora",
+        // REPLACE y no KEEP: si cambió la zona mientras el trabajo anterior esperaba
+        // red, KEEP descartaría la zona nueva. (El worker, además, toma la zona
+        // ACTUAL del cobrador por encima de la que viaja aquí.)
+        ExistingWorkPolicy.REPLACE,
+        OneTimeWorkRequestBuilder<DiaDeCobroWorker>()
+            .setConstraints(constraints)
+            .setInputData(workDataOf(DiaDeCobroWorker.KEY_ZONA to zona))
+            .build()
+    )
+    manager.enqueueUniquePeriodicWork(
+        "dia_de_cobro_diario",
+        ExistingPeriodicWorkPolicy.KEEP,
+        PeriodicWorkRequestBuilder<DiaDeCobroWorker>(1, TimeUnit.DAYS)
+            .setConstraints(constraints)
+            .build()
+    )
 }

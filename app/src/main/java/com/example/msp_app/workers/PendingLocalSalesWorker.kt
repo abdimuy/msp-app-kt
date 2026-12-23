@@ -20,12 +20,12 @@ import com.example.msp_app.data.local.datasource.sale.LocalSaleDataSource
 import com.example.msp_app.data.local.datasource.sale.SaleProductLocalDataSource
 import com.example.msp_app.data.models.sale.localsale.LocalSaleMappers
 import com.example.msp_app.features.camionetaAssignment.data.repository.CamionetaAssignmentRepository
+import com.example.msp_app.features.sales.upload.data.ProblemaDelServidor
 import com.example.msp_app.features.sales.upload.data.RoomUploadFailureRepository
 import com.example.msp_app.features.sales.upload.domain.UploadFailure
 import com.example.msp_app.features.sales.upload.domain.UploadFailureClassification
 import com.example.msp_app.features.sales.upload.domain.UploadFailureRepository
 import com.google.gson.Gson
-import com.google.gson.JsonParser
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -473,7 +473,7 @@ class PendingLocalSalesWorker @JvmOverloads constructor(
             } catch (_: Exception) {
                 null
             }
-            val parsed = parseProblemDetails(errBody)
+            val parsed = ProblemaDelServidor.leer(errBody)
             Log.e(
                 "PendingLocalSalesWorker",
                 "Error HTTP ${e.code()} al enviar venta $saleId  body=$errBody",
@@ -495,8 +495,13 @@ class PendingLocalSalesWorker @JvmOverloads constructor(
             // replay-with admin (failed_intents), por una corrida anterior cuyo 2xx
             // no nos llegó, o por algún otro flujo asíncrono. Antes de gastar otro
             // intento (o rendirnos en un 4xx permanente), verificamos.
+            // E-APP-088 (decisión 4 del dueño 2026-10-20): existe = es nuestra y
+            // llegó, AUNQUE la oficina la haya editado; el único seguro extra es
+            // el CLIENTE. No existe = NUNCA se da por llegada.
+            var clienteDelServidor: Int? = null
             val existeEnServer: Boolean? = try {
                 val existing = ventasApi.obtenerVenta(saleId)
+                clienteDelServidor = existing.cliente?.cliente_id
                 Log.i(
                     "PendingLocalSalesWorker",
                     "Venta $saleId encontrada en servidor (situacion=${existing.situacion})"
@@ -506,6 +511,29 @@ class PendingLocalSalesWorker @JvmOverloads constructor(
                 if (verifyErr.code() == 404) false else null
             } catch (_: Exception) {
                 null
+            }
+
+            val clienteDistinto = clienteDelServidor != null &&
+                sale.CLIENTE_ID != null &&
+                clienteDelServidor != sale.CLIENTE_ID
+            if (existeEnServer == true && clienteDistinto) {
+                uploadFailureRepository.recordFailure(
+                    saleId = saleId,
+                    failure = UploadFailure(
+                        httpCode = e.code(),
+                        errorCode = MOTIVO_CONTENIDO_NO_COINCIDE,
+                        errorMessage = TEXTO_ENVIO_NO_COINCIDE,
+                        classification = UploadFailureClassification.PERMANENT,
+                        atEpochMillis = nowEpochMillis()
+                    )
+                )
+                logger.warning(
+                    module = "SALES_WORKER",
+                    action = CODE_CONTENIDO_NO_COINCIDE,
+                    message = "un envio no coincide con la oficina; queda pendiente sin reenvio",
+                    data = mapOf("tipo" to "VENTA_LOCAL", "http" to e.code())
+                )
+                return Result.failure()
             }
 
             if (existeEnServer == true) {
@@ -793,27 +821,11 @@ class PendingLocalSalesWorker @JvmOverloads constructor(
             latido?.cancel()
         }
     }
-
-    /** Parsed Problem-Details fragment from an RFC 7807-style error response. */
-    private data class ProblemDetails(val code: String?, val detail: String?)
-
-    /**
-     * Best-effort parse of an `application/problem+json` body. Returns
-     * (null, null) if the body is missing, malformed, or doesn't carry
-     * the expected fields. Never throws — diagnostic parsing must not
-     * upstage the original HTTP error.
-     */
-    private fun parseProblemDetails(body: String?): ProblemDetails {
-        if (body.isNullOrBlank()) return ProblemDetails(null, null)
-        return try {
-            val obj = JsonParser.parseString(body).asJsonObject
-            ProblemDetails(
-                code = obj["code"]?.takeUnless { it.isJsonNull }?.asString,
-                detail = obj["detail"]?.takeUnless { it.isJsonNull }?.asString
-                    ?: obj["message"]?.takeUnless { it.isJsonNull }?.asString
-            )
-        } catch (_: Exception) {
-            ProblemDetails(null, null)
-        }
-    }
 }
+
+/** E-APP-088: telemetría y motivo cuando el GET por UUID trae otro cliente. */
+internal const val CODE_CONTENIDO_NO_COINCIDE = "captura_contenido_no_coincide"
+internal const val MOTIVO_CONTENIDO_NO_COINCIDE = "contenido_no_coincide"
+
+/** Texto aprobado por el dueño 2026-10-20 (E-APP-089): mayúscula inicial, sin punto. */
+internal const val TEXTO_ENVIO_NO_COINCIDE = "Un envío no coincide con la oficina"

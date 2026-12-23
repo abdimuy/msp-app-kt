@@ -1,72 +1,219 @@
 package com.example.msp_app.data.repository
 
 import android.content.Context
+import com.example.msp_app.core.common.busqueda.NormalizadorDeBusqueda
+import com.example.msp_app.core.common.busqueda.TopeDeDescarga
+import com.example.msp_app.core.common.busqueda.conTopeTotal
+import com.example.msp_app.core.database.clientes.ResultadoDeClientes
 import com.example.msp_app.core.database.entities.ClienteEntity
-import com.example.msp_app.core.utils.normalizeForSearch
-import com.example.msp_app.core.utils.searchSimilarItems
+import com.example.msp_app.core.logging.RemoteLogger
 import com.example.msp_app.data.api.ApiProvider
 import com.example.msp_app.data.api.services.clientes.ClientesApi
 import com.example.msp_app.data.local.datasource.ClienteDataSource
+import kotlin.math.abs
 
-class ClienteRepository(context: Context) {
-    private val dataSource = ClienteDataSource(context)
-    private val api = ApiProvider.create(ClientesApi::class.java)
+/** Dónde se guarda cuándo se actualizó el padrón por última vez (la misma que ya usaba el worker). */
+const val PREFS_CLIENTE_SYNC = "cliente_sync"
+const val CLAVE_ULTIMA_SYNC = "last_sync"
 
-    suspend fun syncFromServer() {
-        val response = api.getClientes()
-        val entities = response.body.map { cliente ->
-            ClienteEntity(
-                CLIENTE_ID = cliente.CLIENTE_ID,
-                NOMBRE = cliente.NOMBRE,
-                ESTATUS = cliente.ESTATUS,
-                CAUSA_SUSP = cliente.CAUSA_SUSP,
-                NOMBRE_NORMALIZADO = normalizeForSearch(cliente.NOMBRE)
+/** Qué pasó con una lista recibida (E-APP-159). */
+enum class ResultadoDePadron { REEMPLAZADO, VACIA_IGNORADA, INCOMPLETA_IGNORADA }
+
+/** La última lista rechazada por incompleta: su tamaño y cuántas veces seguidas llegó (de tamaño parecido). */
+data class RechazoDePadron(val tamano: Int, val veces: Int) {
+    companion object {
+        val NINGUNO = RechazoDePadron(0, 0)
+    }
+}
+
+/**
+ * Memoria de los rechazos por lista incompleta. Sin ella, un servidor que de verdad mandara menos
+ * de la mitad (p. ej. se dio de baja a mucha gente) dejaría el padrón congelado para siempre:
+ * a la 3.ª vez seguida con tamaño parecido ([TOLERANCIA_PORCENTAJE]) la lista se acepta.
+ */
+class RegistroDeRechazos(
+    private val leer: () -> RechazoDePadron,
+    private val guardar: (RechazoDePadron) -> Unit
+) {
+    fun actual(): RechazoDePadron = leer()
+
+    /** Anota un rechazo de [tamano] y devuelve cuántas veces seguidas lleva (contando éste). */
+    fun anotar(tamano: Int): Int {
+        val previo = leer()
+        val parecido = previo.veces > 0 &&
+            abs(tamano - previo.tamano) * PORCENTAJE <= TOLERANCIA_PORCENTAJE * previo.tamano
+        val veces = if (parecido) previo.veces + 1 else 1
+        guardar(RechazoDePadron(tamano, veces))
+        return veces
+    }
+
+    fun reiniciar() {
+        if (leer() != RechazoDePadron.NINGUNO) guardar(RechazoDePadron.NINGUNO)
+    }
+
+    companion object {
+        const val TOLERANCIA_PORCENTAJE = 5
+        const val RECHAZOS_PARA_ACEPTAR = 3
+        private const val PORCENTAJE = 100
+        private const val CLAVE_TAMANO = "rechazo_tamano"
+        private const val CLAVE_VECES = "rechazo_veces"
+
+        fun enMemoria(): RegistroDeRechazos {
+            var estado = RechazoDePadron.NINGUNO
+            return RegistroDeRechazos({ estado }, { estado = it })
+        }
+
+        fun enPreferencias(context: Context): RegistroDeRechazos {
+            fun prefs() = context.getSharedPreferences(PREFS_CLIENTE_SYNC, Context.MODE_PRIVATE)
+            return RegistroDeRechazos(
+                leer = {
+                    RechazoDePadron(prefs().getInt(CLAVE_TAMANO, 0), prefs().getInt(CLAVE_VECES, 0))
+                },
+                guardar = {
+                    prefs().edit().putInt(
+                        CLAVE_TAMANO,
+                        it.tamano
+                    ).putInt(CLAVE_VECES, it.veces).apply()
+                }
             )
         }
-        dataSource.replaceAll(entities)
+    }
+}
+
+/** Solo se vigila el tamaño cuando hay MÁS de este número de clientes guardados. */
+internal const val PADRON_MINIMO_PARA_VIGILAR = 1_000
+
+/**
+ * Padrón de clientes: descarga, reemplazo y búsqueda (E-APP-157).
+ *
+ * El constructor interno recibe todo por parámetro para probarlo sin red, sin Firebase y con
+ * reloj virtual; el público de `Context` es el que usan las pantallas y el worker.
+ */
+class ClienteRepository internal constructor(
+    private val dataSource: ClienteDataSource,
+    private val api: ClientesApi,
+    private val avisar: (accion: String, mensaje: String, datos: Map<String, Any?>) -> Unit,
+    private val guardarFechaDeSync: (Long) -> Unit,
+    private val leerFechaDeSync: () -> Long,
+    private val ahora: () -> Long,
+    private val rechazos: RegistroDeRechazos = RegistroDeRechazos.enMemoria()
+) {
+    constructor(context: Context) : this(
+        dataSource = ClienteDataSource(context),
+        api = ApiProvider.create(ClientesApi::class.java),
+        avisar = { accion, mensaje, datos ->
+            RemoteLogger.getInstance(context).warning("CLIENTE_SYNC", accion, mensaje, datos)
+        },
+        guardarFechaDeSync = { momento ->
+            context.getSharedPreferences(PREFS_CLIENTE_SYNC, Context.MODE_PRIVATE)
+                .edit().putLong(CLAVE_ULTIMA_SYNC, momento).apply()
+        },
+        leerFechaDeSync = {
+            context.getSharedPreferences(PREFS_CLIENTE_SYNC, Context.MODE_PRIVATE)
+                .getLong(CLAVE_ULTIMA_SYNC, 0L)
+        },
+        ahora = System::currentTimeMillis,
+        rechazos = RegistroDeRechazos.enPreferencias(context)
+    )
+
+    /** Baja el padrón del servidor. Solo red: no toca la base. Cancelable (cancela la petición). */
+    suspend fun descargarPadron(): List<ClienteEntity> = api.getClientes().body.map { cliente ->
+        ClienteEntity(
+            CLIENTE_ID = cliente.CLIENTE_ID,
+            NOMBRE = cliente.NOMBRE,
+            ESTATUS = cliente.ESTATUS,
+            CAUSA_SUSP = cliente.CAUSA_SUSP,
+            // Misma normalización que la consulta (NormalizadorDeBusqueda): el defecto
+            // clásico es normalizar un lado y no el otro. Los teléfonos que aún tienen la
+            // normalización VIEJA siguen encontrando filas hasta el próximo sync (E-APP-159).
+            NOMBRE_NORMALIZADO = NormalizadorDeBusqueda.normalizar(cliente.NOMBRE)
+        )
     }
 
     /**
-     * Tolerante a acentos, mayúsculas, espacios de más y orden de las palabras —
-     * el padrón viene de Microsip, donde "JOSE" y "JOSÉ" conviven, y el cobrador teclea
-     * rápido sin fijarse en el espacio extra o en qué nombre puso primero.
+     * Reemplaza el padrón de forma atómica (E-APP-159). No reemplaza nada si la lista:
+     * - viene VACÍA (siempre, también con [forzar]): `replaceAll` borra primero, así que aceptarla
+     *   dejaría a todos los cobradores sin clientes hasta el próximo sync bueno;
+     * - viene INCOMPLETA: con más de [PADRON_MINIMO_PARA_VIGILAR] clientes guardados, una lista
+     *   con menos de la mitad de ellos es casi seguro una respuesta cortada, no un padrón real.
      *
-     * ## Por qué se ancla en la palabra más larga y no en toda la consulta
+     * Salidas para que un padrón realmente más chico no quede congelado: [forzar] (el botón
+     * manual "Actualizar de todos modos" aplica la lista ya descargada) y, sin intervención, la
+     * 3.ª vez seguida que llega una lista incompleta de tamaño parecido ([RegistroDeRechazos]).
+     * Un reemplazo exitoso reinicia esa cuenta.
      *
-     * `NOMBRE_NORMALIZADO LIKE '%<consulta completa>%'` (lo que hacía la versión
-     * anterior) exige que las palabras aparezcan EN ESE ORDEN y sin nada entre ellas —
-     * así "guadalupe maria" nunca encuentra "MARIA GUADALUPE RIVERA". En vez de eso: se
-     * trae del padrón (~43,700 clientes activos medidos en la base de referencia, ver
-     * REPORTE-BUSCADOR.md) solo lo que contiene la palabra MÁS LARGA de la consulta —
-     * la más selectiva, la que menos falsos candidatos trae — y luego se exige en
-     * memoria que las demás palabras también estén, sin importar en qué orden.
+     * [automatico] `true` (el worker) es el ÚNICO que anota rechazos y acepta solo a la 3.ª. El botón
+     * manual pasa `false`: nunca anota ni acepta solo, 3 toques seguidos no aceptan una lista
+     * recortada; solo "Actualizar de todos modos" ([forzar]) la aplica.
+     *
+     * Solo se registran conteos, nunca nombres.
      */
-    suspend fun searchClientes(query: String): List<ClienteEntity> {
-        val normalizedQuery = normalizeForSearch(query)
-        if (normalizedQuery.isEmpty()) return emptyList()
-
-        val words = normalizedQuery.split(" ").filter { it.isNotEmpty() }
-        val anchorWord = words.maxByOrNull { it.length } ?: return emptyList()
-
-        val candidates = dataSource.searchByNormalizedWord(anchorWord)
-        val matching = candidates.filter { cliente ->
-            words.all { word -> cliente.NOMBRE_NORMALIZADO.contains(word) }
+    suspend fun aplicarPadronConResultado(
+        entidades: List<ClienteEntity>,
+        forzar: Boolean = false,
+        automatico: Boolean = true
+    ): ResultadoDePadron {
+        val guardados = dataSource.getCount()
+        if (entidades.isEmpty()) {
+            avisar(
+                "LISTA_VACIA_IGNORADA",
+                "El servidor contestó una lista de clientes vacía; se conserva el padrón guardado",
+                mapOf("clientesGuardados" to guardados)
+            )
+            return ResultadoDePadron.VACIA_IGNORADA
         }
-
-        // El filtrado de arriba ya garantiza que cada resultado contiene TODAS las
-        // palabras tecleadas; threshold = 0 porque aquí solo se ordena por relevancia,
-        // no se vuelve a descartar nada. Con el umbral por defecto, un nombre de tres o
-        // más palabras reordenado podía anotar por debajo del corte y desaparecer de
-        // los resultados pese a ser un match correcto.
-        return searchSimilarItems(
-            query = query,
-            items = matching,
-            threshold = 0,
-            selectText = { it.NOMBRE }
-        ).take(20)
+        if (guardados > PADRON_MINIMO_PARA_VIGILAR && entidades.size * 2 < guardados) {
+            val conteos =
+                mapOf("clientesGuardados" to guardados, "clientesRecibidos" to entidades.size)
+            when {
+                forzar -> avisar(
+                    "LISTA_INCOMPLETA_FORZADA",
+                    "Se aplicó a petición una lista con menos de la mitad de los clientes guardados",
+                    conteos
+                )
+                automatico && rechazos.anotar(entidades.size) >= RegistroDeRechazos.RECHAZOS_PARA_ACEPTAR -> avisar(
+                    "LISTA_INCOMPLETA_ACEPTADA",
+                    "Llegó la misma lista reducida varias veces seguidas; se acepta como el padrón real",
+                    conteos
+                )
+                else -> {
+                    avisar(
+                        "LISTA_INCOMPLETA_IGNORADA",
+                        "El servidor contestó menos de la mitad de los clientes guardados; se conserva el padrón guardado",
+                        conteos
+                    )
+                    return ResultadoDePadron.INCOMPLETA_IGNORADA
+                }
+            }
+        }
+        dataSource.replaceAll(entidades)
+        rechazos.reiniciar()
+        guardarFechaDeSync(ahora())
+        return ResultadoDePadron.REEMPLAZADO
     }
 
-    suspend fun getCount(): Int {
-        return dataSource.getCount()
-    }
+    /** @return `true` si se reemplazó; `false` si se ignoró (vacía o incompleta). */
+    suspend fun aplicarPadron(entidades: List<ClienteEntity>): Boolean =
+        aplicarPadronConResultado(entidades) == ResultadoDePadron.REEMPLAZADO
+
+    /**
+     * Descarga + reemplazo con tope TOTAL de duración (E-APP-158). Lo usa el worker periódico;
+     * el botón manual arma lo mismo con su propio tope en `ActualizadorDeLista`.
+     * El tope solo cubre la descarga: la escritura es atómica y no se corta a medias.
+     */
+    suspend fun sincronizar(topeMs: Long = TopeDeDescarga.SEGUNDO_PLANO_MS): ResultadoDePadron =
+        aplicarPadronConResultado(conTopeTotal(topeMs) { descargarPadron() })
+
+    suspend fun syncFromServer(topeMs: Long = TopeDeDescarga.SEGUNDO_PLANO_MS): Boolean =
+        sincronizar(topeMs) == ResultadoDePadron.REEMPLAZADO
+
+    /** Epoch ms de la última actualización exitosa, o `null` si nunca. */
+    fun ultimaActualizacionMs(): Long? = leerFechaDeSync().takeIf { it > 0L }
+
+    suspend fun buscar(query: String): ResultadoDeClientes = dataSource.buscar(query)
+
+    /** Los (hasta) 20 resultados principales; ver [buscar] para total y "Parecidos". */
+    suspend fun searchClientes(query: String): List<ClienteEntity> = buscar(query).exactos
+
+    suspend fun getCount(): Int = dataSource.getCount()
 }

@@ -76,6 +76,7 @@ class WorkEnqueuePolicyGuardTest {
             "sync_pending_visit_VISITA-1" to { enqueuePendingVisitsWorker(context, "VISITA-1") },
             "sync_pending_guarantee_GAR-1" to { enqueuePendingGuaranteesWorker(context, "GAR-1") },
             "sync_pending_guarantee_events" to { enqueuePendingGuaranteeEventsWorker(context) },
+            PENDING_GARANTIAS_V2_WORK to { enqueuePendingGarantiasV2Worker(context) },
             "sync_pending_local_sale_VENTA-1" to {
                 enqueuePendingLocalSalesWorker(context, "VENTA-1", "rosa.jimenez@example.com")
             },
@@ -87,10 +88,10 @@ class WorkEnqueuePolicyGuardTest {
         )
 
         // Control positivo del propio recorrido: si la lista quedara vacía este
-        // test saldría verde sin encolar nada. Diez es el número de funciones de
+        // test saldría verde sin encolar nada. Once es el número de funciones de
         // encolado único que `WorkManagerUtils` expone hoy; el barrido de la
         // mitad 2 es lo que impide que una nueva se quede sin cubrir.
-        assertEquals("no se ejercitó ningún encolado", 10, encolados.size)
+        assertEquals("no se ejercitó ningún encolado", 11, encolados.size)
 
         encolados.forEach { (nombreUnico, encolar) ->
             encolar()
@@ -336,6 +337,11 @@ class WorkEnqueuePolicyGuardTest {
          * segunda política distinta en el mismo archivo sigue fallando.
          */
         val POLITICAS_PERMITIDAS: Map<String, Map<String, Int>> = mapOf(
+            // El día de cobro (`enqueueDiaDeCobro`): UNA sola REPLACE, en la corrida
+            // única "dia_de_cobro_ahora". Con KEEP, una zona A encolada sin red
+            // descartaba la zona B del cambio posterior. Es una descarga de solo
+            // lectura y reintentable: no hay dinero en vuelo que matar. Lo cubre
+            // `DiaDeCobroZonaTest`. El resto de funciones del archivo siguen en KEEP.
             // `:core:appgate` descarga el APK de actualización. Acá REPLACE es
             // la decisión correcta y está documentada en el propio scheduler: un
             // toque explícito del usuario debe pisar la descarga automática, y
@@ -374,7 +380,13 @@ class WorkEnqueuePolicyGuardTest {
             // medido en `RefrescarSaldoDeVentaWorkerTest`); `APPEND_OR_REPLACE`
             // lo encadena detrás sin cancelar nada. Ver su KDoc.
             "app/src/main/java/com/example/msp_app/workmanager/WorkManagerUtils.kt" to mapOf(
-                ".enqueueUniqueWork(nombre, ExistingWorkPolicy.APPEND_OR_REPLACE, request)" to 1
+                ".enqueueUniqueWork(nombre, ExistingWorkPolicy.APPEND_OR_REPLACE, request)" to 1,
+                // El día de cobro (`enqueueDiaDeCobro`): UNA sola REPLACE, en la corrida
+                // única "dia_de_cobro_ahora". Con KEEP, una zona A encolada sin red
+                // descartaba la zona B del cambio posterior. Es una descarga de solo
+                // lectura y reintentable: no hay dinero en vuelo que matar. La cubre
+                // `DiaDeCobroZonaTest`.
+                "ExistingWorkPolicy.REPLACE," to 1
             )
         )
 

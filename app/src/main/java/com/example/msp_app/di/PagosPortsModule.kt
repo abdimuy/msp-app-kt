@@ -8,14 +8,20 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import com.example.msp_app.core.common.sync.pendingwork.domain.ports.PaymentsWorkEnqueuer
 import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.core.database.AppDatabase
+import com.example.msp_app.core.database.dao.captura.CapturaEnCursoDao
 import com.example.msp_app.core.database.dao.clientprofile.ClientProfileDao
 import com.example.msp_app.core.database.dao.payment.PaymentDao
 import com.example.msp_app.core.database.dao.payment.PaymentImageDao
 import com.example.msp_app.core.database.dao.sale.SaleDao
+import com.example.msp_app.core.sync.cobranza.CobranzaSyncProvider
 import com.example.msp_app.core.sync.pendingwork.data.enqueuers.PaymentsWorkManagerEnqueuer
 import com.example.msp_app.core.telemetry.Telemetry
+import com.example.msp_app.core.ubicacion.UbicacionAnticipada
 import com.example.msp_app.core.utils.CurrentLocationReader
+import com.example.msp_app.data.diadecobro.DiaDeCobroAdapter
+import com.example.msp_app.data.diadecobro.almacenDelDiaDeCobro
 import com.example.msp_app.data.local.datasource.payment.PaymentsLocalDataSource
+import com.example.msp_app.data.pagos.CapturasSinTerminarAdapter
 import com.example.msp_app.data.pagos.CentroidesCercaniaAdapter
 import com.example.msp_app.data.pagos.ComprobantesDeAbonoAdapter
 import com.example.msp_app.data.pagos.DataStoreOrdenGuardadoAdapter
@@ -25,9 +31,12 @@ import com.example.msp_app.data.pagos.SettingsPrivacidadAdapter
 import com.example.msp_app.data.pagos.SettlementLiquidacionAdapter
 import com.example.msp_app.data.pagos.ThemeControllerTemaDeLaAppAdapter
 import com.example.msp_app.data.pagos.UserCyclePeriodoDeCobroAdapter
+import com.example.msp_app.data.pagos.archivosCitadosPorMarcadores
 import com.example.msp_app.feature.collectionreport.domain.port.UserCyclePort
+import com.example.msp_app.feature.pagos.domain.port.CapturasSinTerminarPort
 import com.example.msp_app.feature.pagos.domain.port.CercaniaPort
 import com.example.msp_app.feature.pagos.domain.port.ComprobantesPort
+import com.example.msp_app.feature.pagos.domain.port.DiaDeCobroPort
 import com.example.msp_app.feature.pagos.domain.port.FichaDelClientePort
 import com.example.msp_app.feature.pagos.domain.port.LiquidacionPort
 import com.example.msp_app.feature.pagos.domain.port.OrdenGuardadoPort
@@ -35,7 +44,6 @@ import com.example.msp_app.feature.pagos.domain.port.PeriodoDeCobroPort
 import com.example.msp_app.feature.pagos.domain.port.PrivacidadPort
 import com.example.msp_app.feature.pagos.domain.port.RegistroDeAbonoPort
 import com.example.msp_app.feature.pagos.domain.port.TemaDeLaAppPort
-import com.example.msp_app.services.pedirUbicacionDelPago
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -126,6 +134,19 @@ object PagosPortsModule {
         produceFile = { context.preferencesDataStoreFile("orden_lista_clientes") }
     )
 
+    /**
+     * El día de cobro guardado en disco. SIN `@Singleton`: no sostiene red ni
+     * sesión, solo un archivo. La descarga la hace `DiaDeCobroWorker`.
+     */
+    @Provides
+    fun provideDiaDeCobroPort(
+        @ApplicationContext context: Context,
+        telemetry: Telemetry
+    ): DiaDeCobroPort = DiaDeCobroAdapter(
+        almacen = almacenDelDiaDeCobro(context, telemetry),
+        zonaActual = { CobranzaSyncProvider.userContextFlow.value?.zona?.takeIf { it > 0 } }
+    )
+
     /** [OrdenGuardadoPort] real, sobre el DataStore de arriba. */
     @Provides
     fun provideOrdenGuardadoPort(
@@ -153,9 +174,10 @@ object PagosPortsModule {
      * La escritura del abono (Task 18). SIN `@Singleton`: resuelve el usuario
      * autenticado vigente en cada registro, así que sostiene sesión.
      *
-     * `pedirUbicacion` es el ÚNICO lugar donde el camino nuevo del abono toca
-     * `android.content.Intent`: el adaptador recibe una lambda y por eso se
-     * prueba con un fake, sin arrancar un servicio real.
+     * `ubicacion` (E-APP-146) es lo único que el abono sabe del GPS: la mejor
+     * ubicación ya tomada al guardar y el plazo de envío. El adaptador recibe una
+     * interfaz y por eso se prueba con un fake, sin GPS. Ya no se arranca
+     * `UpdateLocationService` desde el camino del abono.
      *
      * El encolador se construye aquí y no se inyecta, mismo reparto que
      * `VisitasPortsModule`: [PaymentsWorkEnqueuer] no tiene binding de Hilt y su
@@ -178,8 +200,13 @@ object PagosPortsModule {
         telemetry = telemetry,
         encolador = PaymentsWorkManagerEnqueuer(context),
         clock = clock,
-        pedirUbicacion = { pagoId -> pedirUbicacionDelPago(context, pagoId) }
+        ubicacion = UbicacionAnticipada.deCaptura(context)
     )
+
+    /** "N capturas sin terminar" de la lista de ruta (E-APP-084). Sin `@Singleton`: lee la sesión vigente. */
+    @Provides
+    fun provideCapturasSinTerminarPort(capturas: CapturaEnCursoDao): CapturasSinTerminarPort =
+        CapturasSinTerminarAdapter(capturas)
 
     /**
      * La cámara del comprobante (Task 22). SIN `@Singleton`, igual que sus
@@ -190,13 +217,15 @@ object PagosPortsModule {
     fun provideComprobantesPort(
         @ApplicationContext context: Context,
         paymentImageDao: PaymentImageDao,
+        capturas: CapturaEnCursoDao,
         telemetry: Telemetry,
         clock: AppClock
     ): ComprobantesPort = ComprobantesDeAbonoAdapter(
         context = context,
         imagenes = paymentImageDao,
         telemetry = telemetry,
-        clock = clock
+        clock = clock,
+        rutasCitadas = { archivosCitadosPorMarcadores(capturas) }
     )
 
     /**

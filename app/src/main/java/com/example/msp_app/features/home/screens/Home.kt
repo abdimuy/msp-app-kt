@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -43,12 +44,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.msp_app.components.UpdateBanner
+import com.example.msp_app.core.avisos.EstadoDePermisos
+import com.example.msp_app.core.avisos.GuiaDePermisos
+import com.example.msp_app.core.avisos.MemoriaDeLaPregunta
+import com.example.msp_app.core.avisos.PasoDePermiso
 import com.example.msp_app.core.common.location.label
 import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.core.context.LocalAuthViewModel
+import com.example.msp_app.core.database.AppDatabase
+import com.example.msp_app.core.diagnosticoenvio.LectorDeEnvioDiagnostico
 import com.example.msp_app.core.utils.CurrentLocationReader
 import com.example.msp_app.core.utils.FuenteDePosicion
 import com.example.msp_app.core.utils.ResultState
@@ -60,7 +68,11 @@ import com.example.msp_app.feature.pagos.ui.CercanosViewModel
 import com.example.msp_app.feature.pagos.ui.PagosRutas
 import com.example.msp_app.feature.pagos.ui.TarjetaDeCercano
 import com.example.msp_app.feature.pagos.ui.components.RecargaAlVolver
+import com.example.msp_app.feature.visitas.ui.AvisoDePendientesViewModel
+import com.example.msp_app.feature.visitas.ui.components.AvisoDePendientes
+import com.example.msp_app.feature.visitas.ui.components.irAPendientes
 import com.example.msp_app.features.guarantees.screens.viewmodels.GuaranteesViewModel
+import com.example.msp_app.features.home.components.avisos.AvisosPermisosDialog
 import com.example.msp_app.features.home.components.homefootersection.HomeFooterSection
 import com.example.msp_app.features.home.components.homeheader.HomeHeader
 import com.example.msp_app.features.home.components.homenearbyclientssection.HomeNearbyClientsSection
@@ -80,10 +92,17 @@ import com.example.msp_app.ui.theme.ThemeController
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val NOTIFICACIONES_PERMISO = Manifest.permission.POST_NOTIFICATIONS
 
 @RequiresApi(Build.VERSION_CODES.O)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
@@ -110,6 +129,35 @@ fun HomeScreen(navController: NavController, fuenteDePosicion: FuenteDePosicion?
 
     val visitsViewModel: VisitsViewModel = viewModel()
     val visitsPendingState by visitsViewModel.pendingVisits.collectAsState()
+    val enviosDeVisitas by visitsViewModel.enviosDeVisitas.collectAsState()
+
+    // E-APP-096: "N sin enviar · no cambies de teléfono" (visitas, fotos, pagos
+    // y ventas sin enviar; solo lecturas). Tocarlo baja a los pendientes.
+    val avisoDePendientesViewModel: AvisoDePendientesViewModel = hiltViewModel()
+    val pendientesDelTelefono by avisoDePendientesViewModel.pendientes.collectAsState()
+    val alcanceDelAviso = rememberCoroutineScope()
+
+    // Solo diagnóstico (E-APP-063): el motivo del último fallo de los pendientes.
+    val lectorDeDiagnostico = remember {
+        runCatching {
+            LectorDeEnvioDiagnostico(
+                AppDatabase.getInstance(context).envioDiagnosticoDao()
+            )
+        }
+            .getOrNull()
+    }
+    val idsPagosPendientes = (pendingPaymentsState as? ResultState.Success)?.data
+        ?.map { it.ID }?.toSet().orEmpty()
+    val motivoPagos by remember(lectorDeDiagnostico, idsPagosPendientes) {
+        lectorDeDiagnostico?.motivoMasReciente(LectorDeEnvioDiagnostico.TIPO_PAGO, idsPagosPendientes)
+            ?: flowOf(null)
+    }.collectAsState(initial = null)
+    // Plan visitas P1, Tarea 14: motivo e intentos por fila, para que la visita
+    // que se reintenta para siempre se vea en la pantalla de pendientes.
+    val motivosDeVisitas by remember(lectorDeDiagnostico) {
+        lectorDeDiagnostico?.motivosPorFila(LectorDeEnvioDiagnostico.TIPO_VISITA)
+            ?: flowOf(emptyMap())
+    }.collectAsState(initial = emptyMap())
 
     val guaranteesViewModel: GuaranteesViewModel = viewModel()
 
@@ -129,6 +177,9 @@ fun HomeScreen(navController: NavController, fuenteDePosicion: FuenteDePosicion?
     var selectedPayments by remember { mutableStateOf(listOf<Payment>()) }
 
     val permissionState = rememberPermissionState(Manifest.permission.ACCESS_FINE_LOCATION)
+    // Avisos de la agenda (plan visitas P3, Tarea 12): se pide junto a la
+    // ubicación, en Android 13+. Si se niega, la lista sigue mostrando todo.
+    val notificacionesState = rememberPermissionState(NOTIFICACIONES_PERMISO)
     // La posición SIGUE al cobrador mientras el inicio está a la vista: ver el
     // bloque de la petición de permiso más abajo.
     val fuente = fuenteDePosicion ?: remember(context) { CurrentLocationReader(context) }
@@ -195,6 +246,38 @@ fun HomeScreen(navController: NavController, fuenteDePosicion: FuenteDePosicion?
         if (!permissionState.status.isGranted) {
             permissionState.launchPermissionRequest()
         }
+    }
+
+    // Después de la ubicación, para no encimar dos diálogos del sistema.
+    LaunchedEffect(permissionState.status.isGranted, notificacionesState.status.isGranted) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            permissionState.status.isGranted &&
+            !notificacionesState.status.isGranted
+        ) {
+            notificacionesState.launchPermissionRequest()
+        }
+    }
+
+    // Permisos de los avisos (plan P3, Tarea 15): solo cuando ya hay avisos
+    // programados, con texto que explica por qué; "Ahora no" no bloquea nada.
+    val scope = rememberCoroutineScope()
+    var pasosDeAvisos by remember { mutableStateOf(emptyList<PasoDePermiso>()) }
+    LifecycleResumeEffect(Unit) {
+        val job = scope.launch {
+            pasosDeAvisos = runCatching {
+                val hay = withContext(Dispatchers.IO) {
+                    AppDatabase.getInstance(context).avisosDao().programados().isNotEmpty()
+                }
+                GuiaDePermisos.pasosPendientes(
+                    EstadoDePermisos.leer(context),
+                    Build.VERSION.SDK_INT,
+                    hay,
+                    MemoriaDeLaPregunta.de(context).ultima(),
+                    Instant.now()
+                )
+            }.getOrDefault(emptyList())
+        }
+        onPauseOrDispose { job.cancel() }
     }
 
     LaunchedEffect(Unit) {
@@ -338,6 +421,13 @@ fun HomeScreen(navController: NavController, fuenteDePosicion: FuenteDePosicion?
                     }
 
                     item {
+                        AvisoDePendientes(
+                            pendientes = pendientesDelTelefono,
+                            onClick = { alcanceDelAviso.launch { listState.irAPendientes() } }
+                        )
+                    }
+
+                    item {
                         HomeSummarySection(
                             isDark = isDark,
                             totalTodayPayments = totalTodayPayments,
@@ -434,7 +524,10 @@ fun HomeScreen(navController: NavController, fuenteDePosicion: FuenteDePosicion?
                             },
                             onResendAllPayments = { /* TODO */ },
                             onLogout = { /* TODO */ },
-                            onInitWeek = { authViewModel.updateStartOfWeekDate() }
+                            onInitWeek = { authViewModel.updateStartOfWeekDate() },
+                            motivoPagos = motivoPagos,
+                            enviosDeVisitas = enviosDeVisitas,
+                            motivosDeVisitas = motivosDeVisitas
                         )
                     }
                 }
@@ -483,6 +576,21 @@ fun HomeScreen(navController: NavController, fuenteDePosicion: FuenteDePosicion?
                 }
             )
         }
+    }
+
+    if (pasosDeAvisos.isNotEmpty()) {
+        AvisosPermisosDialog(
+            pasos = pasosDeAvisos,
+            onAbrir = { paso ->
+                MemoriaDeLaPregunta.de(context).marcar(Instant.now())
+                GuiaDePermisos.abrir(context, paso)
+                pasosDeAvisos = pasosDeAvisos - paso
+            },
+            onAhoraNo = {
+                MemoriaDeLaPregunta.de(context).marcar(Instant.now())
+                pasosDeAvisos = emptyList()
+            }
+        )
     }
 
     if (showUpdateDialog) {

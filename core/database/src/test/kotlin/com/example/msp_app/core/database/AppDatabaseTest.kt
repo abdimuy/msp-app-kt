@@ -9,7 +9,14 @@ import org.junit.Test
 
 /**
  * Prueba trivial post-hoist: [AppDatabase] compila y vive en `:core:database`,
- * y reporta la version de esquema vigente (v33, cuatro migraciones en cadena:
+ * y reporta la version de esquema vigente (v40 —la 39->40 crea las cuatro tablas de la captura de
+ * garantías v2, ver el KDoc de `MIGRATION_39_40`; antes v39 —la 38->39 crea `ubicacion_de_captura`, E-APP-145; antes v38 —la 37->38 crea
+ * `tarea_zona`, `tareas_sync_state`, `aviso_emitido` y `aviso_programado`, E-APP-121;
+ * antes v37 —la 36->37 crea
+ * `capturas_en_curso`, E-APP-084; la 35->36 es de visitas P2, E-APP-080—;
+ * antes v35 —la 34->35 agrega
+ * `Visit.CONFIRMADA_EN`/`RESGUARDADA_EN`, spec visitas §4.2-7—; antes v34
+ * —la 33->34 solo crea `envio_diagnostico`, E-APP-063—; antes v33, cuatro migraciones en cadena:
  * la 29->30 —la unica del plan `pagos-y-visitas`— agrego cinco columnas
  * nullable a `Visit` (promesa y cita) y cinco tablas nuevas (comprobantes de
  * visita y de pago, recomendaciones, y las dos mitades de la ficha del
@@ -30,7 +37,7 @@ import org.junit.Test
 class AppDatabaseTest : RobolectricTestBase() {
 
     @Test
-    fun `AppDatabase se instancia in-memory y reporta version 33`() {
+    fun `AppDatabase se instancia in-memory y reporta version 40`() {
         val db = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
             AppDatabase::class.java
@@ -39,7 +46,7 @@ class AppDatabaseTest : RobolectricTestBase() {
             .build()
 
         try {
-            assertEquals(33, db.openHelper.readableDatabase.version)
+            assertEquals(40, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }

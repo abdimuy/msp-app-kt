@@ -1,4 +1,6 @@
 [versions]
+# PIT acotado al envío de visitas (plan visitas P1, Tarea 17; DA-14; E-APP-076).
+pitest-android = "0.3.0"
 agp = "8.10.1"
 kotlin = "2.0.21"
 coreKtx = "1.10.1"
@@ -55,6 +57,7 @@ detekt = "1.23.7"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version = "1.3.6" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
@@ -106,6 +109,7 @@ gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth-ktx = { group = "com.google.firebase", name = "firebase-auth-ktx" }
 firebase-firestore-ktx = { group = "com.google.firebase", name = "firebase-firestore-ktx" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
 firebase-storage-ktx = { group = "com.google.firebase", name = "firebase-storage-ktx" }
 
 # ── Navigation / lifecycle ──
@@ -193,3 +197,4 @@ hilt-android = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+pitest-android = { id = "pl.droidsonroids.pitest", version.ref = "pitest-android" }

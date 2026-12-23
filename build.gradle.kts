@@ -11,6 +11,10 @@ plugins {
     // registre sin esa marca. Aplicarlo acá también exporta el tipo al
     // classpath de los scripts de todos los módulos.
     id("msp.compuertas")
+    // Modo SQLite NATIVE de Robolectric en todas las tareas `Test`, también en
+    // Windows, donde Robolectric 4.14.1 cae por defecto al modo legado
+    // (sqlite4java). Ver `RobolectricSqliteNativoConventionPlugin`.
+    id("msp.robolectric.sqlite")
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false

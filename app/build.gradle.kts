@@ -13,6 +13,7 @@ plugins {
     // doble-apply usando solo el alias de Hilt + sus deps a mano. `msp.hilt`
     // queda reservado para módulos nuevos `:core:*`/`:feature:*`.
     alias(libs.plugins.hilt.android)
+    alias(libs.plugins.pitest.android)
 }
 
 fun loadProperties(file: File): Properties {
@@ -78,8 +79,8 @@ android {
         applicationId = "com.example.msp_app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 67
-        versionName = "2.20.0"
+        versionCode = 69
+        versionName = "2.22.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
@@ -137,6 +138,10 @@ android {
             buildConfigField("boolean", "PAGOS_USE_V2", "true")
             // Visitas por el API v2 (msp-api Go), mismo host que pagos.
             buildConfigField("boolean", "VISITAS_USE_V2", "true")
+            // Captura de garantías v2 (:feature:garantias). Sólo en este sabor:
+            // el brief de la tarea 11 la quiere alcanzable únicamente en
+            // devlocal mientras el sistema legado sigue siendo el del menú.
+            buildConfigField("boolean", "GARANTIAS_V2", "true")
         }
         // RETIRADO como entorno de pruebas remoto: su único túnel de API v2
         // (apidev.loclx.io) pasó a ser el de producción. Si este flavor
@@ -154,6 +159,7 @@ android {
             buildConfigField("String", "IMAGES_BASE_URL", "\"https://mspimagenes.loclx.io/\"")
             buildConfigField("boolean", "PAGOS_USE_V2", "false")
             buildConfigField("boolean", "VISITAS_USE_V2", "false")
+            buildConfigField("boolean", "GARANTIAS_V2", "false")
         }
         create("prod") {
             dimension = "environment"
@@ -172,6 +178,9 @@ android {
             // visitas pasan al Go, sin envío dual: el worker elige uno u otro.
             buildConfigField("boolean", "PAGOS_USE_V2", "true")
             buildConfigField("boolean", "VISITAS_USE_V2", "true")
+            // La captura de garantías v2 no se enciende fuera de devlocal: el
+            // brief la quiere alcanzable sólo en el sabor local.
+            buildConfigField("boolean", "GARANTIAS_V2", "false")
         }
     }
 
@@ -252,6 +261,9 @@ dependencies {
     // ConnectivityMonitor + su módulo Hilt (Task 5, Plan 4) — mismo package
     // `com.example.msp_app.core.network`, ningún import de consumidor cambia.
     implementation(project(":core:network"))
+    // Uso de datos (E-APP-171..175): contador, reporte diario y pantalla.
+    implementation(project(":core:datos"))
+    implementation(project(":feature:usoDeDatos"))
     // Telemetry (puerto) + DurableTelemetry/StubTelemetrySink cableados por
     // Hilt vía TelemetryModule (Task 4, Plan 4) — Task 8 (cierre) cablea
     // LocalTelemetry en la raíz Compose de :app (MainActivity) para que
@@ -273,6 +285,9 @@ dependencies {
     // real de `UserCyclePort` (Firestore userData) en su composition root y monta
     // `CollectionReportScreen`/`...Tier2` en la ruta `daily_reports`.
     implementation(project(":feature:collectionReport"))
+    // Compartir tarjetas de producto por WhatsApp (E-APP-180..): todo el código nuevo vive en el módulo;
+    // `:app` solo cablea el catálogo y el detalle.
+    implementation(project(":feature:compartirProductos"))
     // Pantalla de Configuración (tamaño de letra, tema, privacidad, reduce-motion —
     // spec 2026-08-10-configuracion-tamano-letra-design.md). `:app` provee el adapter
     // real de `AppThemePort` (ThemeController) y monta `ConfiguracionScreen` en la
@@ -295,6 +310,10 @@ dependencies {
     // `VisitsLocalDataSource.saveVisitAndEnqueue`) y de `UbicacionPort`
     // (Play Services) en su composition root.
     implementation(project(":feature:visitas"))
+    // Captura de garantías v2 (brief garantías tarea 11, D1). Módulo nuevo,
+    // sistema distinto del legado `features/guarantees/**`, que no se toca. Su
+    // destino sólo se registra en el sabor devlocal (`BuildConfig.GARANTIAS_V2`).
+    implementation(project(":feature:garantias"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -328,6 +347,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth.ktx)
     implementation(libs.firebase.firestore.ktx)
+    implementation(libs.firebase.messaging)
     implementation(libs.firebase.storage.ktx)
     implementation(libs.androidx.navigation.compose)
 
@@ -369,4 +389,71 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.gson)
     implementation(libs.androidx.biometric)
+}
+
+// PIT sobre el worker de visitas (plan visitas P1, Tarea 17; E-APP-076).
+// Se corre a mano: ./gradlew --no-parallel :app:pitestDevlocalDebug
+pitest {
+    targetClasses.set(listOf("com.example.msp_app.workers.PendingVisitsWorker*"))
+    targetTests.set(
+        listOf(
+            "com.example.msp_app.workers.PendingVisitsWorker*",
+            "com.example.msp_app.workers.ConsultaDeVisitaEnServidorTest",
+            "com.example.msp_app.visitas.envio.simulacion.SimulacionEnvioVisitasTest"
+        )
+    )
+    threads.set(1)
+    timeoutConstInMillis.set(60000)
+    // La simulación completa (500 semillas) tarda minutos por mutante.
+    jvmArgs.set(listOf("-Dsim.semillas=60"))
+    outputFormats.set(listOf("HTML", "XML"))
+    timestampedReports.set(false)
+}
+
+// E-APP-111: las pruebas de `navigation.*` corren en su propia tarea, una JVM
+// por clase, y la tarea de siempre (`testDevlocalDebugUnitTest`) las excluye y
+// la arrastra con `finalizedBy` — así el pre-commit y `prePushCheck`, que
+// invocan la de siempre, corren las dos sin tocar ningún hook.
+//
+// Por qué (medido 2026-10-19 con una sonda en cada clase Robolectric, ver
+// docs/evidencia/app-android.md E-APP-111): Robolectric comparte el sandbox —y
+// con él los estáticos de Compose y de Play Services— entre todas las clases
+// del proceso, y entre prueba y prueba vacía la cola del Looper principal.
+//   1. Si una prueba termina con un despacho pendiente de
+//      `AndroidUiDispatcher.Main` (un `mutableStateOf` escrito después de que
+//      otra prueba Compose arrancó `GlobalSnapshotManager`), el vaciado se lo
+//      come: el despachador queda con `scheduledTrampolineDispatch = true`
+//      para siempre, nadie vuelve a llamar `Snapshot.sendApplyNotifications()`
+//      y toda prueba Compose posterior de ese sandbox muere en AppNotIdle.
+//   2. `zzah` de play-services-basement lee UNA vez por sandbox el meta-data
+//      `com.google.android.gms.version`; si la primera lectura la hace una
+//      prueba con `manifest = Config.NONE` (Firebase en `integration.*`), queda
+//      0 y el mapa de `ubicacion/…` revienta con
+//      GooglePlayServicesMissingManifestValueException.
+// Ninguna de las dos es del código de la app: depende de qué clases corrieron
+// antes en el mismo proceso. Una JVM por clase de navegación le da a cada una
+// un sandbox limpio.
+val pruebasDeNavegacion = "com/example/msp_app/navigation/**"
+// Se aplica por sabor (devlocal y devserver; E-APP-111): cada sabor tiene su
+// tarea `test<Sabor>DebugUnitTest` y su `test<Sabor>DebugNavegacionUnitTest`.
+listOf("Devlocal", "Devserver").forEach { sabor ->
+    val tareaBase = "test${sabor}DebugUnitTest"
+    val aislada = tasks.register<Test>("test${sabor}DebugNavegacionUnitTest") {
+        description = "Pruebas de navigation.* de :app ($sabor), una JVM por clase (E-APP-111)."
+        group = "verification"
+        val base = tasks.named<Test>(tareaBase).get()
+        testClassesDirs = base.testClassesDirs
+        classpath = base.classpath
+        javaLauncher.set(base.javaLauncher)
+        maxHeapSize = base.maxHeapSize
+        jvmArgs(base.jvmArgs.orEmpty())
+        systemProperties(base.systemProperties)
+        workingDir = base.workingDir
+        include(pruebasDeNavegacion)
+        forkEvery = 1
+    }
+    tasks.withType<Test>().matching { it.name == tareaBase }.configureEach {
+        exclude(pruebasDeNavegacion)
+        finalizedBy(aislada)
+    }
 }
