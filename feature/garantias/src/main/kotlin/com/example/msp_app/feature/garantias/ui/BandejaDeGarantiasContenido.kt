@@ -26,16 +26,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.core.designsystem.component.ChipStatus
-import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.component.MspStatusChip
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.application.FolioEnBandeja
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EstadoVacioDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
+import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
 
 private val ALTO_DE_FILA = 50.dp
 private const val LARGO_DEL_ID_LOCAL = 8
@@ -65,49 +66,56 @@ fun BandejaDeGarantiasContenido(
     onVerCerrados: () -> Unit = {}
 ) {
     val foliosConProblema = state.folios.filter { it.tieneProblema }
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
-    ) {
-        EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_BANDEJA, onAtras = onAtras)
-        if (!state.cargando && !state.fallo && state.folios.isNotEmpty()) {
-            val etiquetaAbiertos = if (state.folios.size == 1) {
-                "1 garantía abierta"
-            } else {
-                "${state.folios.size} garantías abiertas"
-            }
-            Text(
-                text = etiquetaAbiertos,
-                style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
-            )
-        }
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                state.fallo -> AvisoDeGarantiaConReintento(onRecargar = onRecargar)
-                state.cargando && state.folios.isEmpty() -> CargandoSkeletons()
-                state.folios.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    EstadoVacioDeGarantia(
-                        titulo = TextosDeGarantias.SIN_FOLIOS,
-                        pie = TextosDeGarantias.SIN_FOLIOS_PIE
-                    )
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = MspTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
+        ) {
+            EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_BANDEJA, onAtras = onAtras)
+            if (!state.cargando && !state.fallo && state.folios.isNotEmpty()) {
+                val etiquetaAbiertos = if (state.folios.size == 1) {
+                    "1 garantía abierta"
+                } else {
+                    "${state.folios.size} garantías abiertas"
                 }
-                else -> ListaAgrupadaDeFolios(
-                    state = state,
-                    foliosConProblema = foliosConProblema,
-                    onFolio = onFolio,
-                    onVerCerrados = onVerCerrados
+                Text(
+                    text = etiquetaAbiertos,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
                 )
             }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    state.fallo -> AvisoDeGarantiaConReintento(onRecargar = onRecargar)
+                    state.cargando && state.folios.isEmpty() -> CargandoSkeletons()
+                    state.folios.isEmpty() -> Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        EstadoVacioDeGarantia(
+                            titulo = TextosDeGarantias.SIN_FOLIOS,
+                            pie = TextosDeGarantias.SIN_FOLIOS_PIE
+                        )
+                    }
+                    else -> ListaAgrupadaDeFolios(
+                        state = state,
+                        foliosConProblema = foliosConProblema,
+                        onFolio = onFolio,
+                        onVerCerrados = onVerCerrados
+                    )
+                }
+            }
         }
-        MspPrimaryFieldButton(
-            text = TextosDeGarantias.NUEVO_FOLIO,
-            onClick = onAbrirFolio,
-            modifier = Modifier.fillMaxWidth()
-        )
+        BarraDeAccion {
+            MspPrimaryFieldButton(
+                text = TextosDeGarantias.NUEVO_FOLIO,
+                onClick = onAbrirFolio,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -249,8 +257,8 @@ private fun AvisoAmbarBandeja(titulo: String, subtitulo: String, onClick: () -> 
 }
 
 @Composable
-private fun AvisoDeGarantiaConReintento(onRecargar: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+private fun AvisoDeGarantiaConReintento(onRecargar: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         AvisoDeGarantia(texto = TextosDeGarantias.NO_SE_PUDO_LEER, esError = true)
         MspPrimaryFieldButton(
             text = TextosDeGarantias.RECARGAR,
@@ -262,7 +270,7 @@ private fun AvisoDeGarantiaConReintento(onRecargar: () -> Unit) {
 
 @Composable
 private fun FilaDeFolio(folio: FolioEnBandeja, onClic: () -> Unit) {
-    MspCard(
+    TarjetaDeGarantia(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ALTO_DE_FILA),

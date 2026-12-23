@@ -35,6 +35,46 @@ class AbrirFolioScreenshotTest : GarantiasScreenshotTest() {
         descripcion = "Costura abierta en el respaldo"
     )
 
+    private val desdeLaVenta = AbrirFolioUiState(
+        origen = OrigenDeFolio.CLIENTE,
+        clienteElegido = elegido,
+        ventaFolioLocal = "S00118233",
+        desdeVentaLocal = true,
+        ventaFecha = "2026-03-14",
+        ventasDelCliente = ContratoDeVentasDelCliente.cliente(),
+        ventaElegidaId = ContratoDeVentasDelCliente.VENTA_LIQUIDADA,
+        articulosSeleccionados = setOf(5012),
+        descripcion = "Costura abierta en el respaldo"
+    )
+
+    private val desdeLaVentaSinSenal = AbrirFolioUiState(
+        origen = OrigenDeFolio.CLIENTE,
+        clienteElegido = elegido,
+        ventaFolioLocal = "S00118233",
+        desdeVentaLocal = true,
+        ventaFecha = "2026-03-14",
+        falloDeVentas = FalloDeVentas.SIN_SENAL,
+        ventaFueraDeLista = true,
+        descripcionDelArticulo = "Lavadora blanca 19 kg"
+    )
+
+    @Test
+    fun `abrir garantia desde la venta con articulos`() {
+        capture(name = "garantias_abrir_desde_venta_light_1_0") { Abrir(desdeLaVenta) }
+        capture(name = "garantias_abrir_desde_venta_dark_1_0", dark = true) {
+            Abrir(desdeLaVenta)
+        }
+        capture(
+            name = "garantias_abrir_desde_venta_light_2_0",
+            nivel = FontSizeLevel.MUY_GRANDE
+        ) { Abrir(desdeLaVenta) }
+    }
+
+    @Test
+    fun `abrir garantia desde la venta sin senal escribe el articulo`() = capture(
+        name = "garantias_abrir_desde_venta_sin_senal_light_1_0"
+    ) { Abrir(desdeLaVentaSinSenal) }
+
     @Test
     fun `abrir folio origen piso en toda la matriz`() = matrizDe("garantias_abrir_piso") {
         Abrir(AbrirFolioUiState(origen = OrigenDeFolio.PISO))

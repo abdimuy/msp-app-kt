@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -24,14 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
+import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
 
 private val ALTO_BOTON_SECUNDARIO = 50.dp
 private val TAMANO_ICONO_ESTADO = 32.dp
@@ -57,55 +60,64 @@ fun EntregaContenido(
         !state.guardando &&
         !state.guardado
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
-    ) {
-        EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_ENTREGA, onAtras = onAtras)
-        if (state.subtitulo.isNotBlank()) {
-            Text(
-                text = state.subtitulo,
-                style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
-            )
-        }
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth()
+                .padding(horizontal = MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
         ) {
-            if (state.articulos.isNotEmpty()) {
-                SeccionDeArticulosAEntregar(articulos = state.articulos)
-            }
-            SeccionDeUbicacionSinFirma(
-                ubicacion = state.ubicacion,
-                pidiendoUbicacion = state.pidiendoUbicacion,
-                onPedirUbicacion = onPedirUbicacion
-            )
-            Text(
-                text = TextosDeGarantias.NOTA_SIN_FIRMA,
-                style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
-            )
-            state.fallo?.let { fallo ->
-                AvisoDeGarantia(texto = TextosDeGarantias.textoDe(fallo), esError = true)
-            }
-            if (state.falloTecnico) {
-                AvisoDeGarantia(
-                    texto = TextosDeGarantias.NO_SE_PUDO_GUARDAR,
-                    esError = true
+            EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_ENTREGA, onAtras = onAtras)
+            if (state.subtitulo.isNotBlank()) {
+                Text(
+                    text = state.subtitulo,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
                 )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
+            ) {
+                if (state.articulos.isNotEmpty()) {
+                    SeccionDeArticulosAEntregar(articulos = state.articulos)
+                }
+                SeccionDeUbicacionSinFirma(
+                    ubicacion = state.ubicacion,
+                    pidiendoUbicacion = state.pidiendoUbicacion,
+                    onPedirUbicacion = onPedirUbicacion
+                )
+                Text(
+                    text = TextosDeGarantias.NOTA_SIN_FIRMA,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+                state.fallo?.let { fallo ->
+                    AvisoDeGarantia(texto = TextosDeGarantias.textoDe(fallo), esError = true)
+                }
+                if (state.falloTecnico) {
+                    AvisoDeGarantia(
+                        texto = TextosDeGarantias.NO_SE_PUDO_GUARDAR,
+                        esError = true
+                    )
+                }
             }
         }
         if (state.sePuedeEntregar) {
-            AccionesDeEntrega(
-                state = state,
-                puedeGuardar = puedeGuardar,
-                onGuardar = onGuardar,
-                onNoSePudoEntregar = onNoSePudoEntregar
-            )
+            BarraDeAccion {
+                AccionesDeEntrega(
+                    state = state,
+                    puedeGuardar = puedeGuardar,
+                    onGuardar = onGuardar,
+                    onNoSePudoEntregar = onNoSePudoEntregar
+                )
+            }
+        } else {
+            Spacer(Modifier.navigationBarsPadding())
         }
     }
 }
@@ -153,7 +165,7 @@ private fun AccionesDeEntrega(
 private fun SeccionDeArticulosAEntregar(articulos: List<ArticuloDeEntregaUi>) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.SE_ENTREGA)
-        MspCard {
+        TarjetaDeGarantia {
             Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
                 articulos.forEach { articulo ->
                     Row(
@@ -198,14 +210,14 @@ private fun SeccionDeUbicacionSinFirma(
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.UBICACION_TITULO)
         when {
-            pidiendoUbicacion -> MspCard {
+            pidiendoUbicacion -> TarjetaDeGarantia {
                 Text(
                     text = TextosDeGarantias.ESPERANDO_UBICACION,
                     style = MspTheme.type.caption,
                     color = colors.onSurfaceMuted
                 )
             }
-            ubicacion != null -> MspCard {
+            ubicacion != null -> TarjetaDeGarantia {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.md),

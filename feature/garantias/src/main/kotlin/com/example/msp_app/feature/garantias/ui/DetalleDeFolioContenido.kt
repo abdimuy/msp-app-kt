@@ -11,17 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -32,7 +33,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.common.time.AppTime
-import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
@@ -43,10 +43,13 @@ import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.AccionDeTexto
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EstadoVacioDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
 import com.example.msp_app.feature.garantias.ui.components.FilaDeDato
+import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
 
 /**
  * El contenido del detalle: puro, sin ViewModel ni Hilt.
@@ -76,17 +79,26 @@ fun DetalleDeFolioContenido(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
     ) {
-        EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_DETALLE, onAtras = onAtras)
+        EncabezadoDeGarantia(
+            titulo = TextosDeGarantias.TITULO_DETALLE,
+            onAtras = onAtras,
+            modifier = Modifier.padding(horizontal = MspTheme.spacing.md)
+        )
         when {
-            state.fallo -> AvisoDeGarantiaConReintento(onRecargar = onRecargar)
+            state.fallo -> AvisoDeGarantiaConReintento(
+                onRecargar = onRecargar,
+                modifier = Modifier.padding(horizontal = MspTheme.spacing.md)
+            )
             state.cargando -> Text(
                 text = TextosDeGarantias.CARGANDO,
                 style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
+                color = MspTheme.colors.onSurfaceMuted,
+                modifier = Modifier.padding(horizontal = MspTheme.spacing.md)
             )
             state.detalle == null -> EstadoVacioDeGarantia(
                 titulo = TextosDeGarantias.FOLIO_DESCONOCIDO,
-                pie = TextosDeGarantias.SIN_FOLIOS_PIE
+                pie = TextosDeGarantias.SIN_FOLIOS_PIE,
+                modifier = Modifier.padding(horizontal = MspTheme.spacing.md)
             )
             else -> CuerpoDelDetalle(
                 state = state,
@@ -123,7 +135,8 @@ private fun ColumnScope.CuerpoDelDetalle(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = MspTheme.spacing.md),
         verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
     ) {
         // Un rechazo del servidor no se reintenta: se muestra su mensaje y la
@@ -167,19 +180,27 @@ private fun ColumnScope.CuerpoDelDetalle(
             motivosNoEntrega = state.motivosNoEntrega
         )
     }
-    if (!state.soloLectura && state.vinculacion == null && detalle.seOfreceVincular) {
-        MspPrimaryFieldButton(
-            text = TextosDeGarantias.VINCULAR_VENTA,
-            onClick = vinculacion.onAbrir,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-    if (!state.soloLectura && detalle.seOfreceEntregar) {
-        MspPrimaryFieldButton(
-            text = TextosDeGarantias.ENTREGAR,
-            onClick = onEntregar,
-            modifier = Modifier.fillMaxWidth()
-        )
+    val ofreceVincular = !state.soloLectura && state.vinculacion == null && detalle.seOfreceVincular
+    val ofreceEntregar = !state.soloLectura && detalle.seOfreceEntregar
+    if (ofreceVincular || ofreceEntregar) {
+        BarraDeAccion {
+            if (ofreceVincular) {
+                MspPrimaryFieldButton(
+                    text = TextosDeGarantias.VINCULAR_VENTA,
+                    onClick = vinculacion.onAbrir,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (ofreceEntregar) {
+                MspPrimaryFieldButton(
+                    text = TextosDeGarantias.ENTREGAR,
+                    onClick = onEntregar,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    } else {
+        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -294,15 +315,13 @@ private fun HojaDeVinculacion(
                 AvisoDeGarantia(texto = TextosDeGarantias.textoDe(hoja.fallo), esError = true)
             hoja.ventas.isEmpty() ->
                 AvisoDeGarantia(texto = TextosDeGarantias.SIN_VENTAS_PARA_VINCULAR)
-            else -> MspCard {
-                Column(modifier = Modifier.padding(MspTheme.spacing.xs)) {
-                    hoja.ventas.forEach { venta ->
-                        FilaDeVentaParaVincular(
-                            venta = venta,
-                            elegida = venta.ventaId == hoja.ventaElegidaId,
-                            onElegir = onElegirVenta
-                        )
-                    }
+            else -> Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+                hoja.ventas.forEach { venta ->
+                    FilaDeVentaParaVincular(
+                        venta = venta,
+                        elegida = venta.ventaId == hoja.ventaElegidaId,
+                        onElegir = onElegirVenta
+                    )
                 }
             }
         }
@@ -328,30 +347,14 @@ private fun FilaDeVentaParaVincular(
     elegida: Boolean,
     onElegir: (Int) -> Unit
 ) {
-    val libre = venta.garantiaAbierta == null
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .clickable(enabled = libre) { onElegir(venta.ventaId) },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-    ) {
-        RadioButton(selected = elegida, onClick = { onElegir(venta.ventaId) }, enabled = libre)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = TextosDeVenta.tituloDeVenta(venta.fecha, venta.folio),
-                style = MspTheme.type.cardTitle,
-                color = MspTheme.colors.onSurface
-            )
-            Text(
-                text = venta.garantiaAbierta?.let { "${TextosDeGarantias.GARANTIA} ${it.folio}" }
-                    ?: TextosDeVenta.pieDeVenta(venta.folio, venta.articulos.size),
-                style = MspTheme.type.caption,
-                color = MspTheme.colors.onSurfaceMuted
-            )
-        }
-    }
+    OpcionDeGarantia(
+        titulo = TextosDeVenta.tituloDeVenta(venta.fecha, venta.folio),
+        pie = venta.garantiaAbierta?.let { "${TextosDeGarantias.GARANTIA} ${it.folio}" }
+            ?: TextosDeVenta.pieDeVenta(venta.folio, venta.articulos.size),
+        elegida = elegida,
+        onElegir = { onElegir(venta.ventaId) },
+        habilitada = venta.garantiaAbierta == null
+    )
 }
 
 private val PASOS_GARANTIA = listOf(
@@ -375,31 +378,35 @@ private fun pasoDeProgreso(
 @Composable
 private fun BarraDeCincoPasos(pasoActual: Int) {
     val colors = MspTheme.colors
-    MspCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+    TarjetaDeGarantia {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(MspTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
         ) {
-            PASOS_GARANTIA.forEachIndexed { indice, etiqueta ->
-                val activo = indice <= pasoActual
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+            ) {
+                PASOS_GARANTIA.indices.forEach { indice ->
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
+                            .weight(1f)
+                            .height(6.dp)
                             .clip(MspTheme.shapes.chip)
-                            .background(if (activo) colors.brand else colors.surface2)
-                    )
-                    Text(
-                        text = etiqueta,
-                        style = MspTheme.type.caption,
-                        color = if (indice == pasoActual) colors.brand else colors.onSurfaceMuted
+                            .background(if (indice <= pasoActual) colors.brand else colors.surface2)
                     )
                 }
             }
+            // Un solo rótulo —el paso actual— y no cinco: a 360 dp "Recolectado"
+            // no cabe en una quinta parte del ancho y se partía a media palabra.
+            Text(
+                text = "${PASOS_GARANTIA[pasoActual]} · paso ${pasoActual + 1} de " +
+                    "${PASOS_GARANTIA.size}",
+                style = MspTheme.type.cardTitle,
+                color = colors.onSurface
+            )
         }
     }
 }
@@ -411,7 +418,7 @@ private fun Detenidos(detenidos: List<ComandoDetenido>) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.DETENIDOS)
         detenidos.forEach { detenido ->
-            MspCard(modifier = Modifier.fillMaxWidth()) {
+            TarjetaDeGarantia(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(MspTheme.spacing.md),
                     verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
@@ -466,7 +473,7 @@ private fun FilaDeEvento(
     imagenes: Map<String, EstadoDeImagen>,
     motivosNoEntrega: Map<String, String>
 ) {
-    MspCard(modifier = Modifier.fillMaxWidth()) {
+    TarjetaDeGarantia(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
@@ -612,7 +619,7 @@ private fun FilaDeArticulo(
     soloLectura: Boolean = false
 ) {
     val referencia = articulo.articuloRef
-    MspCard(modifier = Modifier.fillMaxWidth()) {
+    TarjetaDeGarantia(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
@@ -644,8 +651,8 @@ private fun FilaDeArticulo(
 
 /** El aviso de la lectura que falló, con su botón de reintento. */
 @Composable
-private fun AvisoDeGarantiaConReintento(onRecargar: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+private fun AvisoDeGarantiaConReintento(onRecargar: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         AvisoDeGarantia(texto = TextosDeGarantias.NO_SE_PUDO_LEER, esError = true)
         MspPrimaryFieldButton(
             text = TextosDeGarantias.RECARGAR,

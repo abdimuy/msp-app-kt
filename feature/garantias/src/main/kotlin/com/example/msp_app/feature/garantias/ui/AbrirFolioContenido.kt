@@ -2,7 +2,6 @@
 
 package com.example.msp_app.feature.garantias.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,18 +11,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.msp_app.core.designsystem.component.ChipStatus
-import com.example.msp_app.core.designsystem.component.MspCard
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
-import com.example.msp_app.core.designsystem.component.MspStatusChip
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeVenta
@@ -33,12 +27,20 @@ import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.AccionDeTexto
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.CampoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.ControlDeDosOpciones
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
 import com.example.msp_app.feature.garantias.ui.components.FolioAbiertoDeVenta
+import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.SegmentoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
 
 private val ALTO_DE_FILA = 50.dp
+
+/** `testTag` del botón de abajo ("Registrar garantía"): la prueba de insets lo mide. */
+const val GUARDAR_GARANTIA_TAG: String = "garantias_abrir_guardar"
 
 /**
  * El contenido de "abrir folio" (`app-abrir.png` y `app-abrir-de-piso.png`):
@@ -74,18 +76,16 @@ fun AbrirFolioContenido(
     onSinVenta: () -> Unit = {},
     onElegirLaVentaLocal: () -> Unit = {}
 ) {
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
-    ) {
-        EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_ABRIR, onAtras = onAtras)
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)
         ) {
+            EncabezadoDeGarantia(titulo = TextosDeGarantias.TITULO_ABRIR, onAtras = onAtras)
             val acciones = AccionesDeCliente(
                 onBusqueda = onBusqueda,
                 onCliente = onCliente,
@@ -123,12 +123,16 @@ fun AbrirFolioContenido(
                 AvisoDeGarantia(texto = TextosDeGarantias.NO_SE_PUDO_GUARDAR, esError = true)
             }
         }
-        MspPrimaryFieldButton(
-            text = textoBotonAbrir(state),
-            onClick = onGuardar,
-            enabled = !state.guardando && !state.cargandoVentas,
-            modifier = Modifier.fillMaxWidth()
-        )
+        BarraDeAccion {
+            MspPrimaryFieldButton(
+                text = textoBotonAbrir(state),
+                onClick = onGuardar,
+                enabled = !state.guardando && !state.cargandoVentas,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(GUARDAR_GARANTIA_TAG)
+            )
+        }
     }
 }
 
@@ -160,46 +164,20 @@ private fun textoBotonAbrir(state: AbrirFolioUiState): String = when {
 /** Qué mueble es: de un cliente o de la tienda, cada uno con su aclaración. */
 @Composable
 private fun Origen(origen: OrigenDeFolio, onOrigen: (OrigenDeFolio) -> Unit) {
-    MspCard {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = MspTheme.spacing.xs,
-                vertical = MspTheme.spacing.xs
-            )
-        ) {
-            OpcionDeOrigen(
-                titulo = TextosDeGarantias.MUEBLE_DE_CLIENTE,
-                pie = TextosDeGarantias.MUEBLE_DE_CLIENTE_PIE,
-                elegida = origen == OrigenDeFolio.CLIENTE,
-                onElegir = { onOrigen(OrigenDeFolio.CLIENTE) }
-            )
-            HorizontalDivider(color = MspTheme.colors.outline)
-            OpcionDeOrigen(
-                titulo = TextosDeGarantias.MUEBLE_DE_TIENDA,
-                pie = TextosDeGarantias.MUEBLE_DE_TIENDA_PIE,
-                elegida = origen == OrigenDeFolio.PISO,
-                onElegir = { onOrigen(OrigenDeFolio.PISO) }
-            )
+    ControlDeDosOpciones(
+        primera = SegmentoDeGarantia(
+            TextosDeGarantias.MUEBLE_DE_CLIENTE,
+            TextosDeGarantias.MUEBLE_DE_CLIENTE_PIE
+        ),
+        segunda = SegmentoDeGarantia(
+            TextosDeGarantias.MUEBLE_DE_TIENDA,
+            TextosDeGarantias.MUEBLE_DE_TIENDA_PIE
+        ),
+        primeraElegida = origen == OrigenDeFolio.CLIENTE,
+        onElegir = { cliente ->
+            onOrigen(if (cliente) OrigenDeFolio.CLIENTE else OrigenDeFolio.PISO)
         }
-    }
-}
-
-@Composable
-private fun OpcionDeOrigen(titulo: String, pie: String, elegida: Boolean, onElegir: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ALTO_DE_FILA)
-            .clickable(onClick = onElegir),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-    ) {
-        RadioButton(selected = elegida, onClick = onElegir)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = titulo, style = MspTheme.type.cardTitle, color = MspTheme.colors.onSurface)
-            Text(text = pie, style = MspTheme.type.caption, color = MspTheme.colors.onSurfaceMuted)
-        }
-    }
+    )
 }
 
 /**
@@ -247,7 +225,7 @@ private fun FlujoDeVenta(state: AbrirFolioUiState, acciones: AccionesDeCliente) 
 /** Cliente y venta de la que se abre la garantía; sólo se leen. */
 @Composable
 private fun EncabezadoDeLaVenta(nombre: String, folio: String, fecha: String?) {
-    MspCard {
+    TarjetaDeGarantia {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -314,48 +292,25 @@ private fun FlujoDeCliente(state: AbrirFolioUiState, acciones: AccionesDeCliente
 
 /**
  * Las salidas cuando la venta no está en la lista del servidor: la venta del
- * detalle (sólo si la lista no la nombra) y "Sin venta", que abre el folio y
+ * detalle (sólo si la lista no la nombra) y "Sin venta", que abre la garantía y
  * se vincula después.
  */
 @Composable
 private fun OpcionesSinLista(state: AbrirFolioUiState, acciones: AccionesDeCliente) {
     val libreConVenta = state.capturaLibre && !state.sinVenta
-    MspCard {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = MspTheme.spacing.xs,
-                vertical = MspTheme.spacing.xs
-            )
-        ) {
-            if (state.ofreceLaVentaLocal) {
-                OpcionDeVenta(
-                    texto = "${TextosDeGarantias.VENTA_CAPTURADA} ${state.ventaFolioLocal}",
-                    elegida = libreConVenta,
-                    onElegir = acciones.onElegirLaVentaLocal
-                )
-                HorizontalDivider(color = MspTheme.colors.outline)
-            }
-            OpcionDeVenta(
-                texto = TextosDeGarantias.SIN_VENTA,
-                elegida = state.sinVenta,
-                onElegir = acciones.onSinVenta
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+        if (state.ofreceLaVentaLocal) {
+            OpcionDeGarantia(
+                titulo = "${TextosDeGarantias.VENTA_CAPTURADA} ${state.ventaFolioLocal}",
+                elegida = libreConVenta,
+                onElegir = acciones.onElegirLaVentaLocal
             )
         }
-    }
-}
-
-@Composable
-private fun OpcionDeVenta(texto: String, elegida: Boolean, onElegir: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ALTO_DE_FILA)
-            .clickable(onClick = onElegir),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-    ) {
-        RadioButton(selected = elegida, onClick = onElegir)
-        Text(text = texto, style = MspTheme.type.cardTitle, color = MspTheme.colors.onSurface)
+        OpcionDeGarantia(
+            titulo = TextosDeGarantias.SIN_VENTA,
+            elegida = state.sinVenta,
+            onElegir = acciones.onSinVenta
+        )
     }
 }
 
@@ -379,19 +334,17 @@ private fun CapturaLibre(
         AccionDeTexto(texto = TextosDeGarantias.RECARGAR, onClick = acciones.onRecargarVentas)
     }
     EtiquetaDeSeccion(texto = TextosDeGarantias.ARTICULO_CON_FALLA)
-    MspCard {
-        Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-            CampoDeGarantia(
-                etiqueta = TextosDeGarantias.CLAVE_OPCIONAL,
-                valor = state.claveDelArticulo,
-                onValor = acciones.onClave
-            )
-            CampoDeGarantia(
-                etiqueta = TextosDeGarantias.DESCRIPCION_CORTA,
-                valor = state.descripcionDelArticulo,
-                onValor = acciones.onDescripcionDelArticulo
-            )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+        CampoDeGarantia(
+            etiqueta = TextosDeGarantias.CLAVE_OPCIONAL,
+            valor = state.claveDelArticulo,
+            onValor = acciones.onClave
+        )
+        CampoDeGarantia(
+            etiqueta = TextosDeGarantias.DESCRIPCION_CORTA,
+            valor = state.descripcionDelArticulo,
+            onValor = acciones.onDescripcionDelArticulo
+        )
     }
     if (cliente?.requiereCalle == true) {
         CampoDeGarantia(
@@ -531,19 +484,17 @@ private fun FlujoDePiso(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.ARTICULO_DE_PISO)
-        MspCard {
-            Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-                CampoDeGarantia(
-                    etiqueta = TextosDeGarantias.CLAVE_CORTA,
-                    valor = state.claveDelArticulo,
-                    onValor = onClave
-                )
-                CampoDeGarantia(
-                    etiqueta = TextosDeGarantias.DESCRIPCION_CORTA,
-                    valor = state.descripcionDelArticulo,
-                    onValor = onDescripcionDelArticulo
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+            CampoDeGarantia(
+                etiqueta = TextosDeGarantias.CLAVE_CORTA,
+                valor = state.claveDelArticulo,
+                onValor = onClave
+            )
+            CampoDeGarantia(
+                etiqueta = TextosDeGarantias.DESCRIPCION_CORTA,
+                valor = state.descripcionDelArticulo,
+                onValor = onDescripcionDelArticulo
+            )
         }
         EtiquetaDeSeccion(texto = TextosDeGarantias.DESCRIPCION_DEL_FOLIO)
         CampoDeGarantia(
@@ -563,7 +514,7 @@ private fun lugarDelCliente(cliente: ClienteConVentas): String =
 
 @Composable
 private fun TarjetaClienteElegido(nombre: String, lugar: String, onCambiar: () -> Unit) {
-    MspCard {
+    TarjetaDeGarantia {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -601,23 +552,14 @@ private fun SeccionDeVentas(
     onVenta: (Int) -> Unit,
     onVerFolio: (String) -> Unit
 ) {
-    MspCard {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = MspTheme.spacing.xs,
-                vertical = MspTheme.spacing.xs
-            ),
-            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
-        ) {
-            ventas.forEachIndexed { indice, venta ->
-                if (indice > 0) HorizontalDivider(color = MspTheme.colors.outline)
-                FilaDeVenta(
-                    venta = venta,
-                    elegida = venta.ventaId == ventaElegidaId,
-                    onVenta = onVenta,
-                    onVerFolio = onVerFolio
-                )
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+        ventas.forEach { venta ->
+            FilaDeVenta(
+                venta = venta,
+                elegida = venta.ventaId == ventaElegidaId,
+                onVenta = onVenta,
+                onVerFolio = onVerFolio
+            )
         }
     }
 }
@@ -631,50 +573,19 @@ private fun FilaDeVenta(
 ) {
     val abierta = venta.garantiaAbierta
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ALTO_DE_FILA)
-                .clickable(enabled = abierta == null) { onVenta(venta.ventaId) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-        ) {
-            RadioButton(
-                selected = elegida,
-                onClick = { onVenta(venta.ventaId) },
-                enabled = abierta == null
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = TextosDeVenta.tituloDeVenta(venta.fecha, venta.folio),
-                    style = MspTheme.type.cardTitle,
-                    color = MspTheme.colors.onSurface
-                )
-                Text(
-                    text = TextosDeVenta.pieDeVenta(venta.folio, venta.articulos.size),
-                    style = MspTheme.type.caption,
-                    color = MspTheme.colors.onSurfaceMuted
-                )
-            }
-            if (venta.estadoDeCuenta.etiqueta.isNotBlank()) {
-                MspStatusChip(
-                    status = if (venta.estadoDeCuenta.liquidada) {
-                        ChipStatus.Paid
-                    } else {
-                        ChipStatus.Partial
-                    },
-                    text = venta.estadoDeCuenta.etiqueta
-                )
-            }
-        }
+        OpcionDeGarantia(
+            titulo = TextosDeVenta.tituloDeVenta(venta.fecha, venta.folio),
+            pie = TextosDeVenta.pieDeVenta(venta.folio, venta.articulos.size),
+            elegida = elegida,
+            onElegir = { onVenta(venta.ventaId) },
+            habilitada = abierta == null,
+            apoyo = venta.estadoDeCuenta.etiqueta.takeIf { it.isNotBlank() }
+        )
         if (abierta != null) {
             FolioAbiertoDeVenta(
                 garantia = abierta,
                 onVerFolio = onVerFolio,
-                modifier = Modifier.padding(
-                    start = MspTheme.spacing.sm,
-                    bottom = MspTheme.spacing.xs
-                )
+                modifier = Modifier.padding(start = MspTheme.spacing.sm)
             )
         }
     }
@@ -686,44 +597,15 @@ private fun SeccionDeArticulosDeVenta(
     seleccionados: Set<Int>,
     onAlternar: (Int) -> Unit
 ) {
-    MspCard {
-        Column(
-            modifier = Modifier.padding(
-                horizontal = MspTheme.spacing.xs,
-                vertical = MspTheme.spacing.xs
-            ),
-            verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
-        ) {
-            articulos.forEachIndexed { indice, articulo ->
-                if (indice > 0) HorizontalDivider(color = MspTheme.colors.outline)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = ALTO_DE_FILA)
-                        .clickable { onAlternar(articulo.articuloId) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-                ) {
-                    Checkbox(
-                        checked = articulo.articuloId in seleccionados,
-                        onCheckedChange = { onAlternar(articulo.articuloId) }
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = articulo.nombre,
-                            style = MspTheme.type.cardTitle,
-                            color = MspTheme.colors.onSurface
-                        )
-                        articulo.clave?.let {
-                            Text(
-                                text = it,
-                                style = MspTheme.type.caption,
-                                color = MspTheme.colors.onSurfaceMuted
-                            )
-                        }
-                    }
-                }
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+        articulos.forEach { articulo ->
+            OpcionDeGarantia(
+                titulo = articulo.nombre,
+                pie = articulo.clave,
+                elegida = articulo.articuloId in seleccionados,
+                onElegir = { onAlternar(articulo.articuloId) },
+                multiple = true
+            )
         }
     }
 }
@@ -733,7 +615,7 @@ private fun CoincidenciaDeCliente(
     cliente: ClienteDeGarantia,
     onCliente: (ClienteDeGarantia) -> Unit
 ) {
-    MspCard(
+    TarjetaDeGarantia(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ALTO_DE_FILA),

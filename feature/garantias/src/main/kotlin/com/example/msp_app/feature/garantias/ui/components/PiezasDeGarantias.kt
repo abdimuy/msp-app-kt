@@ -1,11 +1,13 @@
 package com.example.msp_app.feature.garantias.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,20 +16,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -35,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,6 +66,17 @@ private val ALTO_TOCABLE_MINIMO = 50.dp
 /** El grosor de la línea de la firma; nombrado para no sembrar un `3` suelto. */
 private val GROSOR_DEL_TRAZO = 3.dp
 
+/** El botón redondo del encabezado: 56 dp, como `BotonCircular` de la ficha. */
+private val TOQUE_REDONDO = 56.dp
+
+/** El ancho fijo de la etiqueta de una ficha (`.kv` del mock), para que los valores alineen. */
+private val ANCHO_DE_LA_ETIQUETA = 120.dp
+
+private val ICONO_REDONDO = 20.dp
+
+/** El mismo `BUSINESS_LOCALE` de `:feature:pagos`: los acentos se conservan. */
+private val LOCALE_DE_NEGOCIO = java.util.Locale("es", "MX")
+
 /** El borde del pad de firma. */
 private val BORDE_DEL_PAD = 1.dp
 
@@ -62,39 +84,53 @@ private val BORDE_DEL_PAD = 1.dp
 private const val CALIDAD_PNG = 100
 
 /**
- * El encabezado de una pantalla de la captura: "Volver" y el título.
- *
- * El botón de volver es un control de texto y no un `Button` de Material a
- * propósito: mide el mínimo tocable y no compite con el CTA de la pantalla. La
- * cadena que pinta el fondo vive en `GarantiasV2Screen`, así que acá no hay
- * `.background(...)` que dispare la compuerta del inset.
+ * El encabezado de una pantalla de la captura, con el idioma de la lista y la
+ * ficha de clientes: el botón redondo de volver (el mismo de `BarraDeDetalle`
+ * de `:feature:pagos`) y debajo el título grande, 26 sp ExtraBold, como
+ * "Clientes". La cadena que pinta el fondo vive en [MarcoDeGarantias], así que
+ * acá no hay `.background(...)` que dispare la compuerta del inset.
  */
 @Composable
 fun EncabezadoDeGarantia(titulo: String, onAtras: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
-    ) {
-        Box(
-            modifier = Modifier
-                .heightIn(min = ALTO_TOCABLE_MINIMO)
-                .clip(MspTheme.shapes.chip)
-                .clickable(onClick = onAtras)
-                .padding(horizontal = MspTheme.spacing.sm),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = TextosDeGarantias.VOLVER,
-                style = MspTheme.type.buttonSmall,
-                color = MspTheme.colors.brand
-            )
-        }
+    Column(modifier = modifier.fillMaxWidth()) {
+        BotonCircularDeGarantia(
+            icono = Icons.Filled.ArrowBack,
+            descripcion = TextosDeGarantias.VOLVER,
+            onClick = onAtras,
+            modifier = Modifier.padding(vertical = MspTheme.spacing.sm)
+        )
         Text(
             text = titulo,
-            style = MspTheme.type.screenTitleCompact,
-            color = MspTheme.colors.onSurface
+            style = MspTheme.type.screenTitleLarge,
+            color = MspTheme.colors.onSurface,
+            modifier = Modifier.padding(bottom = MspTheme.spacing.xs)
         )
+    }
+}
+
+/** El botón redondo de la barra de arriba: `surface`, hairline y 56 dp de toque. */
+@Composable
+fun BotonCircularDeGarantia(
+    icono: ImageVector,
+    descripcion: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(TOQUE_REDONDO),
+        shape = MspTheme.shapes.chip,
+        color = MspTheme.colors.surface,
+        border = BorderStroke(BORDE_DEL_PAD, MspTheme.colors.outline)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icono,
+                contentDescription = descripcion,
+                tint = MspTheme.colors.onSurface,
+                modifier = Modifier.size(ICONO_REDONDO)
+            )
+        }
     }
 }
 
@@ -158,7 +194,8 @@ fun FilaDeDato(etiqueta: String, valor: String, modifier: Modifier = Modifier) {
         Text(
             text = etiqueta,
             style = MspTheme.type.kvLabel,
-            color = MspTheme.colors.onSurfaceMuted
+            color = MspTheme.colors.onSurfaceMuted,
+            modifier = Modifier.width(ANCHO_DE_LA_ETIQUETA)
         )
         Text(
             text = valor,
@@ -168,23 +205,25 @@ fun FilaDeDato(etiqueta: String, valor: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** El rótulo que abre una sección de una pantalla. */
+/**
+ * El rótulo que abre una sección: pequeño, en mayúsculas, con el tracking
+ * ancho del `.sl` del mock (`eyebrow`) y en gris, como "SALDO DE ESTA VENTA".
+ */
 @Composable
 fun EtiquetaDeSeccion(texto: String, modifier: Modifier = Modifier) {
     Text(
-        text = texto,
-        modifier = modifier,
-        style = MspTheme.type.sectionHeader,
-        color = MspTheme.colors.onSurface
+        text = texto.uppercase(LOCALE_DE_NEGOCIO),
+        modifier = modifier.padding(top = MspTheme.spacing.xs),
+        style = MspTheme.type.eyebrow,
+        color = MspTheme.colors.onSurfaceMuted
     )
 }
 
 /**
- * Un campo de texto de la captura.
- *
- * [marcador] es la ayuda que se ve con el campo vacío; [lineas] mayor que uno
- * convierte el campo en multilínea (la descripción del folio). El teclado se
- * elige por [teclado] —numérico para el código postal, por ejemplo.
+ * Un campo de texto de la captura, con la forma del buscador de la lista:
+ * `BasicTextField` con caja propia (`surface`, hairline `outline`, `brand` con
+ * foco), nada de `OutlinedTextField` y su relleno de Material. La etiqueta va
+ * arriba, chica, dentro de la caja; con el campo vacío se ve [marcador].
  */
 @Composable
 fun CampoDeGarantia(
@@ -196,20 +235,53 @@ fun CampoDeGarantia(
     lineas: Int = 1,
     teclado: KeyboardType = KeyboardType.Text
 ) {
-    OutlinedTextField(
+    val interaccion = remember { MutableInteractionSource() }
+    val enfocado by interaccion.collectIsFocusedAsState()
+    BasicTextField(
         value = valor,
         onValueChange = onValor,
         modifier = modifier.fillMaxWidth(),
-        label = { Text(text = etiqueta) },
-        placeholder = if (marcador.isBlank()) {
-            null
-        } else {
-            { Text(text = marcador) }
-        },
         singleLine = lineas == 1,
         minLines = lineas,
+        textStyle = MspTheme.type.body.copy(color = MspTheme.colors.onSurface),
+        cursorBrush = SolidColor(MspTheme.colors.brand),
+        interactionSource = interaccion,
         keyboardOptions = KeyboardOptions(keyboardType = teclado),
-        shape = MspTheme.shapes.field
+        decorationBox = { campo ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ALTO_TOCABLE_MINIMO)
+                    .clip(MspTheme.shapes.field)
+                    .background(MspTheme.colors.surface)
+                    .border(
+                        width = BORDE_DEL_PAD,
+                        color = if (enfocado) MspTheme.colors.brand else MspTheme.colors.outline,
+                        shape = MspTheme.shapes.field
+                    )
+                    .padding(
+                        horizontal = MspTheme.spacing.md,
+                        vertical = MspTheme.spacing.sm
+                    ),
+                verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
+            ) {
+                Text(
+                    text = etiqueta,
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+                Box {
+                    if (valor.isEmpty() && marcador.isNotBlank()) {
+                        Text(
+                            text = marcador,
+                            style = MspTheme.type.body,
+                            color = MspTheme.colors.onSurfaceMuted
+                        )
+                    }
+                    campo()
+                }
+            }
+        }
     )
 }
 

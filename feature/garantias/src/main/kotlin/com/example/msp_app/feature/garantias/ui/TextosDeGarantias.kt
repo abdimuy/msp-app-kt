@@ -71,7 +71,7 @@ internal object TextosDeGarantias {
     const val SECCION_VENTA: String = "2 · Venta"
     const val SECCION_ARTICULOS_FALLA: String = "3 · Artículos con falla"
     const val SECCION_QUE_PASO: String = "4 · ¿Qué le pasó?"
-    const val ARTICULO_DE_PISO: String = "Artículo de piso"
+    const val ARTICULO_DE_PISO: String = "Artículo de la tienda"
     const val CLAVE_CORTA: String = "Clave"
     const val DESCRIPCION_CORTA: String = "Descripción"
     const val BUSCAR_CLIENTE: String = "Buscar cliente"

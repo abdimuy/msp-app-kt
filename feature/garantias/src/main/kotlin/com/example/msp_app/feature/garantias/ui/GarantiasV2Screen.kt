@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -173,9 +172,11 @@ fun GarantiasV2Screen(
 
 /**
  * El marco de todas las pantallas de garantías: el fondo llega a los bordes y
- * el contenido se corre bajo la barra de estado **y sobre la barra de
- * navegación** del sistema (gestos o tres botones). Sin el segundo inset, el
- * botón de abajo de cada pantalla quedaba tapado por esa barra.
+ * el contenido se corre bajo la barra de estado. La barra de navegación del
+ * sistema (gestos o tres botones) la respeta cada pantalla: su `BarraDeAccion`
+ * se pinta hasta el borde y levanta los botones por encima de ella; las que no
+ * tienen botones agregan el inset al final. Sin eso el botón de abajo quedaba
+ * tapado.
  */
 @Composable
 internal fun MarcoDeGarantias(modifier: Modifier = Modifier, contenido: @Composable () -> Unit) {
@@ -184,7 +185,6 @@ internal fun MarcoDeGarantias(modifier: Modifier = Modifier, contenido: @Composa
             .fillMaxSize()
             .background(MspTheme.colors.background)
             .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
         contenido()
     }
