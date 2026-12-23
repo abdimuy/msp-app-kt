@@ -423,6 +423,7 @@ internal class ProcesadorDeLaCola @Inject constructor(
         OperacionDeGarantia.INICIAR_PROCESO -> MotivosDeLaCola.INICIO_RECHAZADO
         OperacionDeGarantia.ENTREGAR,
         OperacionDeGarantia.NO_ENTREGADO -> MotivosDeLaCola.ENTREGA_RECHAZADA
+        OperacionDeGarantia.VINCULAR_VENTA -> MotivosDeLaCola.VINCULACION_RECHAZADA
     }
 
     private suspend fun anotarIntento(

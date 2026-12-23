@@ -47,6 +47,8 @@ import com.example.msp_app.feature.garantias.ui.EncoladoFalso as EncoladoDeCaptu
 import com.example.msp_app.feature.garantias.ui.FoliosFalsos as FoliosDeCaptura
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1449,6 +1451,8 @@ private class FoliosFalsos : FoliosSeguidosPort {
     }
 
     override suspend fun pendientesDeEnvio(): Int = 0
+
+    override fun delaVenta(clienteId: Int, ventaFolio: String): Flow<FolioSeguido?> = flowOf(null)
 }
 
 private class ResolucionFalsa : ResolucionDeReferenciasPort {

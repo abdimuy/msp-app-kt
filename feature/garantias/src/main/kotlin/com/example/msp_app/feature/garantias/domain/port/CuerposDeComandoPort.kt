@@ -76,6 +76,17 @@ interface CuerposDeComandoPort {
      */
     fun entregaSinFirma(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando
 
+    /**
+     * El cuerpo JSON de `POST /v2/garantias/{id}/vincular-venta`: la venta, la
+     * hora del teléfono y la ubicación si la hay. La clave de idempotencia
+     * viaja en el encabezado, como en los demás comandos.
+     */
+    fun vinculacion(
+        ventaId: Int,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion? = null
+    ): CuerpoDeComando
+
     /** El cuerpo JSON de `POST /v2/garantias/{id}/no-entregado`. */
     fun noEntregado(
         motivo: String,

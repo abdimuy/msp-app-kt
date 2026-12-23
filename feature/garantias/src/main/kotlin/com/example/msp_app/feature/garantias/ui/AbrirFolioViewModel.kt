@@ -61,11 +61,34 @@ data class AbrirFolioUiState(
     val guardando: Boolean = false,
     val fallo: FalloDeCaptura? = null,
     val falloTecnico: Boolean = false,
-    val folioCreado: String? = null
+    val folioCreado: String? = null,
+    val ventaFolioLocal: String? = null,
+    val ventaFueraDeLista: Boolean = false,
+    val sinVenta: Boolean = false
 ) {
     /** La venta elegida, tal como la mandó el servidor. */
     val ventaElegida: VentaDeGarantia?
         get() = ventasDelCliente?.ventas?.firstOrNull { it.ventaId == ventaElegidaId }
+
+    /**
+     * El folio se abre sin la lista del servidor: la venta es la del detalle
+     * ([ventaFolioLocal], que no salió en la lista o no se pudo leer) o el
+     * cobrador eligió [sinVenta]. Los artículos se escriben a mano.
+     */
+    val capturaLibre: Boolean
+        get() = origen == OrigenDeFolio.CLIENTE &&
+            clienteElegido != null &&
+            ventaElegida == null &&
+            !cargandoVentas &&
+            (sinVenta || ventaFueraDeLista)
+
+    /** La venta del detalle se ofrece como opción cuando no hay lista que la nombre. */
+    val ofreceLaVentaLocal: Boolean
+        get() = ventaFueraDeLista && ventaFolioLocal != null
+
+    /** Nada de la vigencia se leyó: la oficina la revisa. */
+    val vigenciaEnOficina: Boolean
+        get() = capturaLibre && !sinVenta
 }
 
 /**
@@ -85,6 +108,16 @@ data class AbrirFolioUiState(
  * lista y se guardó, [guardar] vuelve a leer las ventas antes de encolar; si no
  * hay señal (o tarda más de [ESPERA_DE_CONFIRMACION_MS]) se encola igual y la
  * cola rechaza el 409 con el mensaje del servidor.
+ *
+ * ## Sin la lista del servidor
+ *
+ * Desde el detalle de una venta del teléfono ([abrirDesdeVentaLocal]) el
+ * folio se abre aunque no haya lista: si el servidor la entrega y trae esa
+ * venta, se usa tal cual (venta, artículos, vigencia); si no hay señal, tarda
+ * más de [ESPERA_DE_LA_LISTA_MS] o la venta no sale entre las que publica, el
+ * folio viaja con el folio de la venta (`venta_folio`) y los artículos que el
+ * cobrador escribe. Desde la búsqueda de cliente, "Sin venta" ([elegirSinVenta])
+ * abre el folio sin venta y se vincula después.
  *
  * ## La búsqueda de cliente no bloquea
  *
@@ -140,6 +173,10 @@ class AbrirFolioViewModel @Inject constructor(
             ventaElegidaId = null,
             articulosSeleccionados = emptySet(),
             garantiaAbiertaAlGuardar = null,
+            falloDeVentas = null,
+            ventaFolioLocal = null,
+            ventaFueraDeLista = false,
+            sinVenta = false,
             fallo = null
         )
         cargarVentas(cliente.clienteId, ventaPreferida = null)
@@ -159,10 +196,52 @@ class AbrirFolioViewModel @Inject constructor(
         cargarVentas(clienteId, ventaPreferida = ventaId)
     }
 
+    /**
+     * Abre el formulario desde el detalle de una venta **del teléfono**: se
+     * conocen el cliente y el folio de la venta, no su `venta_id` del servidor.
+     * La lista del servidor se intenta, pero no se exige (ver el KDoc).
+     */
+    fun abrirDesdeVentaLocal(clienteId: Int, ventaFolio: String) {
+        val estado = mutable.value
+        if (estado.clienteElegido?.clienteId == clienteId && estado.ventaFolioLocal == ventaFolio) return
+        mutable.value = AbrirFolioUiState(
+            origen = OrigenDeFolio.CLIENTE,
+            clienteElegido = ClienteDeGarantia(clienteId = clienteId, nombre = ""),
+            ventaFolioLocal = ventaFolio.trim()
+        )
+        cargarVentas(clienteId, ventaPreferida = null, ventaFolio = ventaFolio.trim())
+    }
+
+    /** "Sin venta · se vincula después": el folio se abre con el cliente solo. */
+    fun elegirSinVenta() {
+        mutable.value = mutable.value.copy(
+            sinVenta = true,
+            ventaElegidaId = null,
+            articulosSeleccionados = emptySet(),
+            garantiaAbiertaAlGuardar = null,
+            fallo = null
+        )
+    }
+
+    /** Vuelve a la venta del detalle cuando no hay lista que la nombre. */
+    fun elegirLaVentaLocal() {
+        if (mutable.value.ventaFolioLocal == null) return
+        mutable.value = mutable.value.copy(
+            sinVenta = false,
+            ventaElegidaId = null,
+            articulosSeleccionados = emptySet(),
+            fallo = null
+        )
+    }
+
     /** Vuelve a pedir las ventas después de un fallo ("Volver a cargar"). */
     fun recargarVentas() {
         val cliente = mutable.value.clienteElegido ?: return
-        cargarVentas(cliente.clienteId, ventaPreferida = mutable.value.ventaElegidaId)
+        cargarVentas(
+            cliente.clienteId,
+            ventaPreferida = mutable.value.ventaElegidaId,
+            ventaFolio = mutable.value.ventaFolioLocal
+        )
     }
 
     /** Limpia el cliente elegido para buscar otro ("Cambiar"). */
@@ -178,7 +257,10 @@ class AbrirFolioViewModel @Inject constructor(
             garantiaAbiertaAlGuardar = null,
             busquedaDeCliente = "",
             clientes = emptyList(),
-            fallo = null
+            fallo = null,
+            ventaFolioLocal = null,
+            ventaFueraDeLista = false,
+            sinVenta = false
         )
     }
 
@@ -189,6 +271,7 @@ class AbrirFolioViewModel @Inject constructor(
         if (venta.garantiaAbierta != null) return
         mutable.value = mutable.value.copy(
             ventaElegidaId = ventaId,
+            sinVenta = false,
             articulosSeleccionados = seleccionInicial(venta),
             garantiaAbiertaAlGuardar = null,
             fallo = null
@@ -249,16 +332,27 @@ class AbrirFolioViewModel @Inject constructor(
         mutable.value = mutable.value.copy(folioCreado = null)
     }
 
-    private fun cargarVentas(clienteId: Int, ventaPreferida: Int?) {
+    /**
+     * Lee las ventas. Con [ventaFolio] (la venta del detalle) la espera es
+     * corta y un fallo no bloquea: el folio se abre con el `venta_folio`.
+     */
+    private fun cargarVentas(clienteId: Int, ventaPreferida: Int?, ventaFolio: String? = null) {
         mutable.value = mutable.value.copy(cargandoVentas = true, falloDeVentas = null)
         viewModelScope.launch {
-            val leidas = withContext(io) { leerVentas.ejecutar(clienteId) }
+            val leidas = if (ventaFolio == null) {
+                withContext(io) { leerVentas.ejecutar(clienteId) }
+            } else {
+                withTimeoutOrNull(ESPERA_DE_LA_LISTA_MS) {
+                    withContext(io) { leerVentas.ejecutar(clienteId) }
+                } ?: VentasLeidas.Fallo(FalloDeVentas.SIN_SENAL)
+            }
             if (mutable.value.clienteElegido?.clienteId != clienteId) return@launch
             mutable.value = when (leidas) {
-                is VentasLeidas.Listas -> conVentas(leidas.cliente, ventaPreferida)
+                is VentasLeidas.Listas -> conVentas(leidas.cliente, ventaPreferida, ventaFolio)
                 is VentasLeidas.Fallo -> mutable.value.copy(
                     cargandoVentas = false,
-                    falloDeVentas = leidas.fallo
+                    falloDeVentas = leidas.fallo,
+                    ventaFueraDeLista = ventaFolio != null && leidas.fallo != FalloDeVentas.SIN_PERMISO
                 )
             }
         }
@@ -269,12 +363,21 @@ class AbrirFolioViewModel @Inject constructor(
      * no tenga garantía abierta. La venta preferida con garantía abierta queda
      * sin elegir: la pantalla la muestra con su folio.
      */
-    private fun conVentas(cliente: ClienteConVentas, ventaPreferida: Int?): AbrirFolioUiState {
+    private fun conVentas(
+        cliente: ClienteConVentas,
+        ventaPreferida: Int?,
+        ventaFolio: String? = null
+    ): AbrirFolioUiState {
         val abribles = cliente.ventas.filter { it.garantiaAbierta == null }
-        val venta = if (ventaPreferida != null) {
-            abribles.firstOrNull { it.ventaId == ventaPreferida }
-        } else {
-            abribles.firstOrNull()
+        // Desde el detalle de una venta del teléfono se busca esa venta por su
+        // folio; si no sale en la lista, el folio se abre con `venta_folio`.
+        val delDetalle = ventaFolio?.let { buscado ->
+            cliente.ventas.firstOrNull { it.folio.trim() == buscado }
+        }
+        val venta = when {
+            ventaFolio != null -> delDetalle?.takeIf { it.garantiaAbierta == null }
+            ventaPreferida != null -> abribles.firstOrNull { it.ventaId == ventaPreferida }
+            else -> abribles.firstOrNull()
         }
         return mutable.value.copy(
             clienteElegido = ClienteDeGarantia(cliente.clienteId, cliente.nombre),
@@ -282,6 +385,7 @@ class AbrirFolioViewModel @Inject constructor(
             falloDeVentas = null,
             ventasDelCliente = cliente,
             ventaElegidaId = venta?.ventaId,
+            ventaFueraDeLista = ventaFolio != null && delDetalle == null,
             articulosSeleccionados = venta?.let { seleccionInicial(it) } ?: emptySet()
         )
     }
@@ -327,7 +431,9 @@ class AbrirFolioViewModel @Inject constructor(
     }
 
     private fun apertura(actual: AbrirFolioUiState): AperturaDeGarantia =
-        if (actual.origen == OrigenDeFolio.CLIENTE) {
+        if (actual.origen == OrigenDeFolio.CLIENTE && actual.capturaLibre) {
+            aperturaLibre(actual)
+        } else if (actual.origen == OrigenDeFolio.CLIENTE) {
             val venta = actual.ventaElegida
             AperturaDeGarantia(
                 origen = OrigenDeFolio.CLIENTE,
@@ -343,6 +449,7 @@ class AbrirFolioViewModel @Inject constructor(
                     },
                 clienteId = actual.ventasDelCliente?.clienteId,
                 ventaId = venta?.ventaId,
+                ventaFolio = venta?.folio,
                 requiereCalle = actual.ventasDelCliente?.requiereCalle == true,
                 calle = actual.calle.trim().takeIf { it.isNotEmpty() }
             )
@@ -359,6 +466,26 @@ class AbrirFolioViewModel @Inject constructor(
             )
         }
 
+    /**
+     * El folio sin lista del servidor: el cliente, la venta por su folio (o
+     * ninguna) y un artículo escrito a mano. La clave del artículo es opcional.
+     */
+    private fun aperturaLibre(actual: AbrirFolioUiState): AperturaDeGarantia = AperturaDeGarantia(
+        origen = OrigenDeFolio.CLIENTE,
+        descripcion = actual.descripcion.trim(),
+        articulos = listOf(
+            ArticuloNuevo(
+                clave = actual.claveDelArticulo.trim(),
+                descripcion = actual.descripcionDelArticulo.trim()
+            )
+        ),
+        clienteId = actual.clienteElegido?.clienteId,
+        ventaFolio = actual.ventaFolioLocal.takeUnless { actual.sinVenta },
+        sinVenta = actual.sinVenta,
+        requiereCalle = actual.ventasDelCliente?.requiereCalle == true,
+        calle = actual.calle.trim().takeIf { it.isNotEmpty() }
+    )
+
     /** Una venta de un solo artículo lo deja marcado; con más, elige el cobrador. */
     private fun seleccionInicial(venta: VentaDeGarantia): Set<Int> =
         venta.articulos.singleOrNull()?.let { setOf(it.articuloId) } ?: emptySet()
@@ -366,5 +493,8 @@ class AbrirFolioViewModel @Inject constructor(
     private companion object {
         /** Lo más que se espera la confirmación antes de encolar sin ella. */
         const val ESPERA_DE_CONFIRMACION_MS = 5_000L
+
+        /** Lo más que se espera la lista cuando el folio puede abrirse sin ella. */
+        const val ESPERA_DE_LA_LISTA_MS = 4_000L
     }
 }

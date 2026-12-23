@@ -96,6 +96,20 @@ object ClasificadorDeEnvio {
      */
     const val VENTA_CON_GARANTIA_ABIERTA: String = "warranty_sale_has_open_folio"
 
+    /**
+     * 422: el folio ya tiene venta. Reenviar la misma vinculación daría 422
+     * otra vez; el cobrador ve el motivo en el detalle.
+     */
+    const val VENTA_YA_VINCULADA: String = "warranty_sale_already_linked"
+
+    /**
+     * 422: el folio todavía no tiene venta y el comando la necesita. Se rechaza
+     * con el mensaje del servidor: "Vincular venta" lo destraba, no reintentar.
+     */
+    const val VENTA_SIN_VINCULAR: String = "warranty_sale_not_linked"
+
+    private const val RECHAZO_DE_VENTA_YA_VINCULADA = "La garantía ya tiene venta"
+    private const val RECHAZO_DE_VENTA_SIN_VINCULAR = "Falta vincular la venta"
     private const val SIN_PERMISO = "Sin permiso"
     private const val RECHAZO_DE_VENTA_CON_GARANTIA = "La venta ya tiene una garantía abierta"
     private const val RECHAZO_GENERICO = "El servidor rechazó el envío"
@@ -122,6 +136,12 @@ object ClasificadorDeEnvio {
             respuesta.status in REINTENTABLES -> DecisionDeEnvio.Reintentar
             respuesta.status == CONFLICTO -> clasificarConflicto(respuesta)
             respuesta.status in 500..599 -> DecisionDeEnvio.Reintentar
+            respuesta.codigo == VENTA_YA_VINCULADA -> DecisionDeEnvio.Rechazado(
+                respuesta.detalle?.conMayusculaInicial() ?: RECHAZO_DE_VENTA_YA_VINCULADA
+            )
+            respuesta.codigo == VENTA_SIN_VINCULAR -> DecisionDeEnvio.Rechazado(
+                respuesta.detalle?.conMayusculaInicial() ?: RECHAZO_DE_VENTA_SIN_VINCULAR
+            )
             else -> DecisionDeEnvio.Rechazado(respuesta.detalle ?: RECHAZO_GENERICO)
         }
 

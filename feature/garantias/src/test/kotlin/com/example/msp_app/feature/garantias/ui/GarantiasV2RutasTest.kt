@@ -1,5 +1,6 @@
 package com.example.msp_app.feature.garantias.ui
 
+import com.example.msp_app.core.testing.RobolectricTestBase
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -7,7 +8,7 @@ import org.junit.Test
  * Los argumentos de la entrada desde `:app` deciden dónde arranca la captura.
  * Un id ausente llega como `-1` (default de `IntType`): no cuenta como venta.
  */
-class GarantiasV2RutasTest {
+class GarantiasV2RutasTest : RobolectricTestBase() {
 
     @Test
     fun `sin argumentos arranca en la bandeja`() {
@@ -35,8 +36,40 @@ class GarantiasV2RutasTest {
             GarantiasV2Rutas.abrirDesdeVenta(24037, 118233)
         )
         assertEquals(
-            "garantias-v2/abrir?clienteId={clienteId}&ventaId={ventaId}",
+            "garantias-v2/abrir?clienteId={clienteId}&ventaId={ventaId}&ventaFolio={ventaFolio}",
             GarantiasV2Rutas.ABRIR_CON_VENTA
+        )
+    }
+
+    @Test
+    fun `desde la venta del telefono la entrada lleva cliente y folio codificado`() {
+        assertEquals(
+            "garantias-v2/entrada?clienteId=24037&ventaFolio=S00118233",
+            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(24037, "S00118233")
+        )
+        // Un folio con caracteres de ruta no rompe la dirección.
+        assertEquals(
+            "garantias-v2/entrada?clienteId=1&ventaFolio=A%2FB%201%26",
+            GarantiasV2Rutas.entradaAbrirDesdeVentaLocal(1, "A/B 1&")
+        )
+    }
+
+    @Test
+    fun `con cliente y folio de venta arranca en abrir desde la venta del telefono`() {
+        assertEquals(
+            EntradaDeGarantias.AbrirDesdeVentaLocal(24037, "S00118233"),
+            entradaDe(24037, -1, null, "S00118233")
+        )
+        assertEquals(EntradaDeGarantias.Bandeja, entradaDe(-1, -1, null, "S00118233"))
+        assertEquals(EntradaDeGarantias.Bandeja, entradaDe(24037, -1, null, " "))
+        // La venta del servidor gana al folio.
+        assertEquals(
+            EntradaDeGarantias.AbrirDesdeVenta(24037, 118233),
+            entradaDe(24037, 118233, null, "S00118233")
+        )
+        assertEquals(
+            GarantiasV2Rutas.ABRIR_CON_VENTA,
+            inicioDe(EntradaDeGarantias.AbrirDesdeVentaLocal(24037, "S1"))
         )
     }
 }

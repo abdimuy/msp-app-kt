@@ -25,6 +25,9 @@ object AccionesDelServidor {
     /** Acción de folio: entregar al cliente. */
     const val ENTREGAR: String = "entregar"
 
+    /** Acción de folio: ligar a una venta un folio que se abrió sin ella. */
+    const val VINCULAR_VENTA: String = "vincular_venta"
+
     /**
      * Las etapas destino que el cobrador hace en campo al recolectar.
      *

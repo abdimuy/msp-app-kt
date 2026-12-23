@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -36,8 +37,11 @@ import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
+import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.AccionDeTexto
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EstadoVacioDeGarantia
@@ -65,7 +69,8 @@ fun DetalleDeFolioContenido(
     onAtras: () -> Unit,
     modifier: Modifier = Modifier,
     onReintentar: () -> Unit = onRecargar,
-    onDescartar: () -> Unit = {}
+    onDescartar: () -> Unit = {},
+    vinculacion: AccionesDeVinculacion = AccionesDeVinculacion()
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
@@ -88,11 +93,20 @@ fun DetalleDeFolioContenido(
                 onRecolectar = onRecolectar,
                 onEntregar = onEntregar,
                 onReintentar = onReintentar,
-                onDescartar = onDescartar
+                onDescartar = onDescartar,
+                vinculacion = vinculacion
             )
         }
     }
 }
+
+/** Los callbacks de "Vincular venta", juntos para no pasar de ocho parámetros sueltos. */
+class AccionesDeVinculacion(
+    val onAbrir: () -> Unit = {},
+    val onCerrar: () -> Unit = {},
+    val onElegirVenta: (Int) -> Unit = {},
+    val onVincular: () -> Unit = {}
+)
 
 /** El folio con su estado, su línea de tiempo y sus artículos. */
 @Composable
@@ -101,7 +115,8 @@ private fun ColumnScope.CuerpoDelDetalle(
     onRecolectar: (String) -> Unit,
     onEntregar: () -> Unit,
     onReintentar: () -> Unit,
-    onDescartar: () -> Unit
+    onDescartar: () -> Unit,
+    vinculacion: AccionesDeVinculacion
 ) {
     val detalle = state.detalle ?: return
     Column(
@@ -130,6 +145,15 @@ private fun ColumnScope.CuerpoDelDetalle(
             )
         }
         CabeceraDelFolio(state = state)
+        if (detalle.ventaPorVincular) VentaPorVincular(detalle)
+        state.vinculacion?.let { hoja ->
+            HojaDeVinculacion(
+                hoja = hoja,
+                onElegirVenta = vinculacion.onElegirVenta,
+                onVincular = vinculacion.onVincular,
+                onCerrar = vinculacion.onCerrar
+            )
+        }
         detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
         Detenidos(detenidos = detalle.rechazados + detalle.detenidos)
         Articulos(
@@ -141,6 +165,13 @@ private fun ColumnScope.CuerpoDelDetalle(
             eventos = detalle.eventos,
             imagenes = state.imagenes,
             motivosNoEntrega = state.motivosNoEntrega
+        )
+    }
+    if (!state.soloLectura && state.vinculacion == null && detalle.seOfreceVincular) {
+        MspPrimaryFieldButton(
+            text = TextosDeGarantias.VINCULAR_VENTA,
+            onClick = vinculacion.onAbrir,
+            modifier = Modifier.fillMaxWidth()
         )
     }
     if (!state.soloLectura && detalle.seOfreceEntregar) {
@@ -232,6 +263,91 @@ private fun CabeceraDelFolio(state: DetalleDeFolioUiState) {
             AvisoDeGarantia(texto = TextosDeGarantias.FOLIO_CERRADO)
         }
         BarraDeCincoPasos(pasoActual = pasoDeProgreso(detalle))
+    }
+}
+
+/** "Venta por vincular" y, si se capturó, el folio de venta que se intentó. */
+@Composable
+private fun VentaPorVincular(detalle: DetalleDelFolio) {
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
+        AvisoDeGarantia(texto = TextosDeGarantias.VENTA_POR_VINCULAR)
+        val capturado = detalle.detalle?.ventaFolioCapturado ?: detalle.folio?.ventaFolio
+        if (!capturado.isNullOrBlank()) {
+            FilaDeDato(etiqueta = TextosDeGarantias.VENTA_CAPTURADA, valor = capturado)
+        }
+    }
+}
+
+/** Las ventas del cliente para ligar al folio; una con garantía abierta no se elige. */
+@Composable
+private fun HojaDeVinculacion(
+    hoja: VinculacionUiState,
+    onElegirVenta: (Int) -> Unit,
+    onVincular: () -> Unit,
+    onCerrar: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+        EtiquetaDeSeccion(texto = TextosDeGarantias.ELIGE_LA_VENTA)
+        when {
+            hoja.cargando -> AvisoDeGarantia(texto = TextosDeGarantias.CARGANDO_VENTAS)
+            hoja.fallo != null ->
+                AvisoDeGarantia(texto = TextosDeGarantias.textoDe(hoja.fallo), esError = true)
+            hoja.ventas.isEmpty() ->
+                AvisoDeGarantia(texto = TextosDeGarantias.SIN_VENTAS_PARA_VINCULAR)
+            else -> MspCard {
+                Column(modifier = Modifier.padding(MspTheme.spacing.xs)) {
+                    hoja.ventas.forEach { venta ->
+                        FilaDeVentaParaVincular(
+                            venta = venta,
+                            elegida = venta.ventaId == hoja.ventaElegidaId,
+                            onElegir = onElegirVenta
+                        )
+                    }
+                }
+            }
+        }
+        hoja.falloDeCaptura?.let {
+            AvisoDeGarantia(texto = TextosDeGarantias.textoDe(it), esError = true)
+        }
+        MspPrimaryFieldButton(
+            text = if (hoja.guardando) TextosDeGarantias.GUARDANDO else TextosDeGarantias.VINCULAR,
+            onClick = onVincular,
+            enabled = hoja.ventaElegidaId != null && !hoja.guardando,
+            modifier = Modifier.fillMaxWidth()
+        )
+        AccionDeTexto(texto = TextosDeGarantias.CANCELAR, onClick = onCerrar)
+    }
+}
+
+@Composable
+private fun FilaDeVentaParaVincular(
+    venta: VentaDeGarantia,
+    elegida: Boolean,
+    onElegir: (Int) -> Unit
+) {
+    val libre = venta.garantiaAbierta == null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .clickable(enabled = libre) { onElegir(venta.ventaId) },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
+    ) {
+        RadioButton(selected = elegida, onClick = { onElegir(venta.ventaId) }, enabled = libre)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = TextosDeVenta.tituloDeVenta(venta.fecha, venta.folio),
+                style = MspTheme.type.cardTitle,
+                color = MspTheme.colors.onSurface
+            )
+            Text(
+                text = venta.garantiaAbierta?.let { "${TextosDeGarantias.GARANTIA} ${it.folio}" }
+                    ?: TextosDeVenta.pieDeVenta(venta.folio, venta.articulos.size),
+                style = MspTheme.type.caption,
+                color = MspTheme.colors.onSurfaceMuted
+            )
+        }
     }
 }
 

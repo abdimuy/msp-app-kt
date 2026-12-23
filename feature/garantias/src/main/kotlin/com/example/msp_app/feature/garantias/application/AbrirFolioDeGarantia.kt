@@ -85,6 +85,7 @@ class AbrirFolioDeGarantia @Inject constructor(
                 origen = apertura.origen,
                 clienteId = apertura.clienteId,
                 ventaId = apertura.ventaId,
+                ventaFolio = apertura.ventaFolio?.trim()?.takeIf { it.isNotEmpty() && !apertura.sinVenta },
                 estadoLocal = EstadoLocalDeFolio.PENDIENTE_ENVIO,
                 abiertoEn = ahora,
                 actualizadoEn = ahora
@@ -114,24 +115,26 @@ class AbrirFolioDeGarantia @Inject constructor(
             apertura.calle.isNullOrBlank() -> FalloDeCaptura.SIN_CALLE
         apertura.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION
         apertura.descripcion.length > MAX_DESCRIPCION -> FalloDeCaptura.DESCRIPCION_MUY_LARGA
-        else -> apertura.articulos.firstNotNullOfOrNull { falloDelArticulo(it) }
+        else -> apertura.articulos.firstNotNullOfOrNull { falloDelArticulo(it, apertura.origen) }
     }
 
     /**
-     * La clave sólo es obligatoria en un artículo sin `articulo_id` (el de
-     * piso): uno que sale de una venta puede no tenerla en Microsip, y el
-     * servidor lo acepta.
+     * La clave sólo es obligatoria en un artículo de piso: uno que sale de una
+     * venta puede no tenerla en Microsip, y uno que el cobrador escribe a mano
+     * porque no pudo leer la venta (sin señal) tampoco la sabe; el servidor
+     * acepta la clave vacía de los primeros.
      */
-    private fun falloDelArticulo(articulo: ArticuloNuevo): FalloDeCaptura? = when {
-        articulo.articuloId == null && articulo.clave.isBlank() ->
-            FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO
-        articulo.clave.length > MAX_CLAVE_DEL_ARTICULO ->
-            FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA
-        articulo.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
-        articulo.descripcion.length > MAX_DESCRIPCION ->
-            FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA
-        else -> null
-    }
+    private fun falloDelArticulo(articulo: ArticuloNuevo, origen: OrigenDeFolio): FalloDeCaptura? =
+        when {
+            origen == OrigenDeFolio.PISO && articulo.clave.isBlank() ->
+                FalloDeCaptura.SIN_CLAVE_DEL_ARTICULO
+            articulo.clave.length > MAX_CLAVE_DEL_ARTICULO ->
+                FalloDeCaptura.CLAVE_DEL_ARTICULO_MUY_LARGA
+            articulo.descripcion.isBlank() -> FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO
+            articulo.descripcion.length > MAX_DESCRIPCION ->
+                FalloDeCaptura.DESCRIPCION_DEL_ARTICULO_MUY_LARGA
+            else -> null
+        }
 
     private companion object {
         const val METODO_POST = "POST"

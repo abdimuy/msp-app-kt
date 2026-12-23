@@ -7,9 +7,14 @@ import com.example.msp_app.feature.garantias.application.ComandoDetenido
 import com.example.msp_app.feature.garantias.application.DescartarRechazados
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
+import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
+import com.example.msp_app.feature.garantias.application.VincularVentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
+import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
+import com.example.msp_app.feature.garantias.domain.model.AccionesDelServidor
 import com.example.msp_app.feature.garantias.domain.model.CatalogoDeGarantias
 import com.example.msp_app.feature.garantias.domain.model.ComandoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
@@ -76,11 +81,14 @@ class DetalleDeFolioViewModelTest {
         fallaImagen: Throwable? = null,
         fallaAlLeer: Boolean = false,
         catalogo: CatalogoDeGarantias = CatalogoDeGarantias.SIN_CATALOGO,
+        ventas: VentasDelClienteFalsas = VentasDelClienteFalsas(
+            RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
+        ),
         mundo: Mundo = Mundo()
     ): DetalleDeFolioViewModel {
         val folios = FoliosFalsos(foliosIniciales.toMutableList()).apply { falla = fallaAlLeer }
         mundo.comandos += comandos
-        val cola = ColaFalsa(mundo.comandos)
+        val cola = ColaFalsa(mundo.comandos).also { mundo.cola = it }
         val fotos = FotosFalsas(fotosIniciales.toMutableList())
         val remotas = mundo.remotas.apply {
             this.detalle = detalle
@@ -104,6 +112,15 @@ class DetalleDeFolioViewModelTest {
                 FakeClock(GarantiasFixtures.AHORA)
             ),
             descartarRechazados = DescartarRechazados(mundo.reintento, ArchivosFalsos()),
+            leerVentas = LeerVentasDelCliente(ventas),
+            vincularVenta = VincularVentaDeGarantia(
+                folios = folios,
+                cola = cola,
+                cuerpos = CuerposFalsos(),
+                claves = ClavesFalsas(),
+                encolado = EncoladoFalso(),
+                reloj = FakeClock(GarantiasFixtures.AHORA)
+            ),
             catalogo = CatalogoFalso(catalogo = catalogo),
             cambios = mundo.cambios,
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
@@ -121,6 +138,9 @@ class DetalleDeFolioViewModelTest {
         val remotas: RemotasFalsas = RemotasFalsas(),
         val reintento: ReintentoFalso = ReintentoFalso()
     ) {
+        /** La cola que arma [viewModel]: ahí se ve lo que se encoló. */
+        lateinit var cola: ColaFalsa
+
         /** El trabajador cambia el estado del comando [id] y Room lo emite. */
         fun elTrabajadorDeja(id: Long, estado: EstadoDeComando, error: String? = null) {
             val indice = comandos.indexOfFirst { it.id == id }
@@ -813,6 +833,191 @@ class DetalleDeFolioViewModelTest {
         advanceUntilIdle()
         assertEquals(mapOf("no_habia_nadie" to "No había nadie"), vm.state.value.motivosNoEntrega)
     }
+
+    // ── Venta por vincular ──────────────────────────────────────────────────
+
+    private fun folioPorVincular() = GarantiasFixtures.folio(
+        folioId = "folio-servidor-1",
+        origen = OrigenDeFolio.CLIENTE,
+        estadoLocal = EstadoLocalDeFolio.ABIERTO
+    ).copy(clienteId = 24037)
+
+    private fun detallePorVincular(
+        acciones: List<AccionDisponible> = listOf(
+            AccionDisponible(AccionesDelServidor.VINCULAR_VENTA, "Vincular venta")
+        )
+    ) = GarantiasFixtures.detalle(origen = OrigenDeFolio.CLIENTE).copy(
+        clienteId = 24037,
+        ventaPorVincular = true,
+        ventaFolioCapturado = "S00118233",
+        accionesDisponibles = acciones
+    )
+
+    @Test
+    fun `un folio por vincular con la accion del servidor ofrece vincular y lista las ventas`() =
+        runTest(testDispatcher) {
+            val vm = viewModel(
+                foliosIniciales = listOf(folioPorVincular()),
+                detalle = detallePorVincular()
+            )
+            vm.cargar()
+            advanceUntilIdle()
+            val detalle = checkNotNull(vm.state.value.detalle)
+            assertTrue(detalle.ventaPorVincular)
+            assertTrue(detalle.seOfreceVincular)
+
+            vm.abrirVinculacion()
+            advanceUntilIdle()
+
+            val hoja = checkNotNull(vm.state.value.vinculacion)
+            assertFalse(hoja.cargando)
+            assertEquals(2, hoja.ventas.size)
+        }
+
+    @Test
+    fun `el telefono no decide si el folio admite vincular sin la accion del servidor no se ofrece`() =
+        runTest(testDispatcher) {
+            val vm = viewModel(
+                foliosIniciales = listOf(folioPorVincular()),
+                detalle = detallePorVincular(acciones = emptyList())
+            )
+            vm.cargar()
+            advanceUntilIdle()
+
+            val detalle = checkNotNull(vm.state.value.detalle)
+            assertTrue("sí es por vincular", detalle.ventaPorVincular)
+            assertFalse(detalle.seOfreceVincular)
+            vm.abrirVinculacion()
+            advanceUntilIdle()
+            assertNull(vm.state.value.vinculacion)
+        }
+
+    @Test
+    fun `sin senal no se ofrece vincular porque la lista de ventas no se puede leer`() =
+        runTest(testDispatcher) {
+            val vm = viewModel(
+                foliosIniciales = listOf(folioPorVincular()),
+                detalle = detallePorVincular(),
+                sinSenal = true
+            )
+            vm.cargar()
+            advanceUntilIdle()
+
+            val detalle = checkNotNull(vm.state.value.detalle)
+            assertEquals(EstadoDeLaLectura.SIN_SENAL, detalle.estado)
+            assertFalse(detalle.seOfreceVincular)
+        }
+
+    @Test
+    fun `vincular encola el comando por la cola y cierra la hoja`() = runTest(testDispatcher) {
+        val mundo = Mundo()
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular(),
+            mundo = mundo
+        )
+        vm.cargar()
+        advanceUntilIdle()
+        vm.abrirVinculacion()
+        advanceUntilIdle()
+
+        // La venta con garantía abierta no se elige.
+        vm.elegirVentaParaVincular(ContratoDeVentasDelCliente.VENTA_CON_GARANTIA)
+        assertNull(vm.state.value.vinculacion?.ventaElegidaId)
+        vm.elegirVentaParaVincular(ContratoDeVentasDelCliente.VENTA_LIQUIDADA)
+        assertEquals(
+            ContratoDeVentasDelCliente.VENTA_LIQUIDADA,
+            vm.state.value.vinculacion?.ventaElegidaId
+        )
+
+        vm.vincular()
+        advanceUntilIdle()
+
+        val encolado = mundo.cola.encolados.single()
+        assertEquals(OperacionDeGarantia.VINCULAR_VENTA, encolado.operacion)
+        assertEquals("folio-local-1", encolado.folioRef)
+        assertTrue(encolado.cuerpo!!.contains("118233"))
+        assertNull("la hoja se cierra", vm.state.value.vinculacion)
+    }
+
+    @Test
+    fun `vincular sin elegir venta no encola y dice por que`() = runTest(testDispatcher) {
+        val mundo = Mundo()
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular(),
+            mundo = mundo
+        )
+        vm.cargar()
+        advanceUntilIdle()
+        vm.abrirVinculacion()
+        advanceUntilIdle()
+
+        vm.vincular()
+        advanceUntilIdle()
+
+        assertTrue(mundo.cola.encolados.isEmpty())
+        assertEquals(FalloDeCaptura.SIN_VENTA_ELEGIDA, vm.state.value.vinculacion?.falloDeCaptura)
+    }
+
+    @Test
+    fun `con una vinculacion ya en la cola no se vuelve a ofrecer`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            comandos = listOf(
+                GarantiasFixtures.comando(id = 1, operacion = OperacionDeGarantia.VINCULAR_VENTA)
+            ),
+            detalle = detallePorVincular()
+        )
+        vm.cargar()
+        advanceUntilIdle()
+
+        val detalle = checkNotNull(vm.state.value.detalle)
+        assertTrue(detalle.sePuedeVincular)
+        assertFalse(detalle.seOfreceVincular)
+    }
+
+    @Test
+    fun `un fallo al leer las ventas queda en la hoja`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular(),
+            ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal")))
+        )
+        vm.cargar()
+        advanceUntilIdle()
+
+        vm.abrirVinculacion()
+        advanceUntilIdle()
+
+        assertEquals(
+            com.example.msp_app.feature.garantias.application.FalloDeVentas.SIN_SENAL,
+            vm.state.value.vinculacion?.fallo
+        )
+    }
+
+    @Test
+    fun `sin detalle del servidor un folio de cliente sin venta se pinta por vincular y con folio no`() =
+        runTest(testDispatcher) {
+            val sinVenta = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(origen = OrigenDeFolio.CLIENTE).copy(clienteId = 1)
+                )
+            )
+            sinVenta.cargar()
+            advanceUntilIdle()
+            assertTrue(checkNotNull(sinVenta.state.value.detalle).ventaPorVincular)
+
+            val conFolio = viewModel(
+                foliosIniciales = listOf(
+                    GarantiasFixtures.folio(origen = OrigenDeFolio.CLIENTE)
+                        .copy(clienteId = 1, ventaFolio = "S00118233")
+                )
+            )
+            conFolio.cargar()
+            advanceUntilIdle()
+            assertFalse(checkNotNull(conFolio.state.value.detalle).ventaPorVincular)
+        }
 
     private companion object {
         const val FOLIO = "folio-local-1"

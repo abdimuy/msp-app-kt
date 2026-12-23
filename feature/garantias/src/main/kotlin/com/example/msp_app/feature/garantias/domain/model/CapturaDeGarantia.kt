@@ -41,11 +41,28 @@ data class AperturaDeGarantia(
     val clienteId: Int? = null,
     val ventaId: Int? = null,
     val requiereCalle: Boolean = false,
-    val calle: String? = null
+    val calle: String? = null,
+    val ventaFolio: String? = null,
+    val sinVenta: Boolean = false
 ) {
-    /** Un folio de cliente sin cliente o sin venta no se puede encolar. */
+    /**
+     * Un folio de cliente necesita al cliente y **una** de tres formas de dar
+     * la venta: su [ventaId] (se leyó de la lista del servidor), su [ventaFolio]
+     * (el cobrador la tiene en su cuenta pero el servidor no se pudo leer) o
+     * [sinVenta] (se vincula después). Sin ninguna, no se puede encolar.
+     */
     val datosDeClienteCompletos: Boolean
-        get() = origen == OrigenDeFolio.PISO || (clienteId != null && ventaId != null)
+        get() = origen == OrigenDeFolio.PISO ||
+            (clienteId != null && (ventaId != null || ventaFolioParaEnviar != null || sinVenta))
+
+    /**
+     * El `venta_folio` que viaja en el cuerpo: sólo cuando **no** hay [ventaId]
+     * ni [sinVenta]. El servidor responde 422 si llegan `venta_id` y
+     * `venta_folio` juntos; con [ventaId] el folio sólo se guarda en el
+     * teléfono ([ventaFolio]) para reconocer la venta sin señal.
+     */
+    val ventaFolioParaEnviar: String?
+        get() = ventaFolio?.trim()?.takeIf { it.isNotEmpty() && ventaId == null && !sinVenta }
 }
 
 /**

@@ -102,7 +102,17 @@ enum class FalloDeCaptura {
      * Entrega o "No se pudo entregar" sobre un folio de piso: un artículo de
      * piso nunca se entrega a un cliente.
      */
-    FOLIO_DE_PISO
+    FOLIO_DE_PISO,
+
+    /** "Vincular venta" sin haber elegido una venta de la lista del servidor. */
+    SIN_VENTA_ELEGIDA,
+
+    /**
+     * El folio ya tiene una vinculación en la cola que no salió (pendiente o
+     * detenida). Una segunda llevaría **otra** clave y el servidor respondería
+     * `warranty_sale_already_linked` a la que llegue después.
+     */
+    VINCULACION_YA_EN_COLA
 }
 
 /**

@@ -45,6 +45,11 @@ enum class EstadoLocalDeFolio(val wireValue: String) {
  * con `GET /v2/garantias/{id}`; los que aún no salen se muestran como
  * "Pendiente de envío". Esa limitación se declara en el reporte de la tarea.
  *
+ * [ventaFolio] es el folio de la venta como lo vio el cobrador en su cuenta
+ * (`sales.FOLIO`). Con él se reconoce, sin señal, qué venta ya tiene una
+ * garantía abierta desde este teléfono; sólo viaja al servidor cuando el folio
+ * se abrió sin `venta_id` (`venta_folio`).
+ *
  * [id] es un UUID local y **nunca se manda como `id`**. El `id` del folio lo
  * genera el servidor y llega en [folioId]. [id] sólo sirve para que los
  * comandos encolados antes de tener señal sepan a qué folio pertenecen (D4).
@@ -58,7 +63,8 @@ data class FolioSeguido(
     val estadoLocal: EstadoLocalDeFolio,
     val abiertoEn: Instant,
     val actualizadoEn: Instant,
-    val ultimoError: String? = null
+    val ultimoError: String? = null,
+    val ventaFolio: String? = null
 )
 
 /**
@@ -76,5 +82,6 @@ data class FolioRemoto(
     val creadoEn: Instant,
     val actualizadoEn: Instant,
     val seguimiento: SeguimientoDeGarantia? = null,
-    val accionesDisponibles: List<AccionDisponible> = emptyList()
+    val accionesDisponibles: List<AccionDisponible> = emptyList(),
+    val ventaPorVincular: Boolean = false
 )

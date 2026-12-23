@@ -7,11 +7,18 @@ import com.example.msp_app.feature.garantias.application.CambiosDelFolio
 import com.example.msp_app.feature.garantias.application.DescartarRechazados
 import com.example.msp_app.feature.garantias.application.DetalleDelFolio
 import com.example.msp_app.feature.garantias.application.EstadoDeLaLectura
+import com.example.msp_app.feature.garantias.application.FalloDeCaptura
+import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
+import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.ReintentarFolio
+import com.example.msp_app.feature.garantias.application.ResultadoDeCaptura
+import com.example.msp_app.feature.garantias.application.VentasLeidas
+import com.example.msp_app.feature.garantias.application.VincularVentaDeGarantia
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
+import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.CambiosDeLaColaPort
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
@@ -61,7 +68,22 @@ data class DetalleDeFolioUiState(
     val soloLectura: Boolean = false,
     val imagenes: Map<String, EstadoDeImagen> = emptyMap(),
     val motivosNoEntrega: Map<String, String> = emptyMap(),
-    val folioDescartado: Boolean = false
+    val folioDescartado: Boolean = false,
+    val vinculacion: VinculacionUiState? = null
+)
+
+/**
+ * La hoja "Vincular venta": las ventas del cliente que mandó el servidor y la
+ * que el cobrador eligió. Una venta con garantía abierta no se puede elegir
+ * (el servidor respondería 409 `warranty_sale_has_open_folio`).
+ */
+data class VinculacionUiState(
+    val cargando: Boolean = true,
+    val ventas: List<VentaDeGarantia> = emptyList(),
+    val fallo: FalloDeVentas? = null,
+    val ventaElegidaId: Int? = null,
+    val guardando: Boolean = false,
+    val falloDeCaptura: FalloDeCaptura? = null
 )
 
 /**
@@ -81,12 +103,16 @@ data class DetalleDeFolioUiState(
  * leer el folio —también del servidor— sin tapar lo ya pintado con "Cargando".
  */
 @HiltViewModel
-@Suppress("LongParameterList") // lectura, red, catálogo, salidas, cola, argumento y dispatcher.
+@Suppress(
+    "LongParameterList"
+) // lectura, red, catálogo, salidas, vinculación, cola, argumento y dispatcher.
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
     private val remotas: GarantiasRemotasPort,
     private val reintentarFolio: ReintentarFolio,
     private val descartarRechazados: DescartarRechazados,
+    private val leerVentas: LeerVentasDelCliente,
+    private val vincularVenta: VincularVentaDeGarantia,
     private val catalogo: CatalogoDeGarantiasPort,
     private val cambios: CambiosDeLaColaPort,
     savedStateHandle: SavedStateHandle,
@@ -159,6 +185,73 @@ class DetalleDeFolioViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Abre la hoja "Vincular venta" y lee las ventas del cliente del servidor.
+     * Sólo si el detalle ofrece la acción: el servidor es quien decide.
+     */
+    fun abrirVinculacion() {
+        val detalle = mutable.value.detalle ?: return
+        if (!detalle.seOfreceVincular) return
+        val clienteId = detalle.detalle?.clienteId ?: detalle.folio?.clienteId ?: return
+        mutable.value = mutable.value.copy(vinculacion = VinculacionUiState())
+        viewModelScope.launch {
+            val leidas = withContext(io) { leerVentas.ejecutar(clienteId) }
+            val actual = mutable.value.vinculacion ?: return@launch
+            mutable.value = mutable.value.copy(
+                vinculacion = when (leidas) {
+                    is VentasLeidas.Listas ->
+                        actual.copy(cargando = false, ventas = leidas.cliente.ventas, fallo = null)
+                    is VentasLeidas.Fallo -> actual.copy(cargando = false, fallo = leidas.fallo)
+                }
+            )
+        }
+    }
+
+    fun cerrarVinculacion() {
+        mutable.value = mutable.value.copy(vinculacion = null)
+    }
+
+    /** Marca la venta que se va a vincular; una con garantía abierta no se elige. */
+    fun elegirVentaParaVincular(ventaId: Int) {
+        val hoja = mutable.value.vinculacion ?: return
+        val venta = hoja.ventas.firstOrNull { it.ventaId == ventaId } ?: return
+        if (venta.garantiaAbierta != null) return
+        mutable.value = mutable.value.copy(
+            vinculacion = hoja.copy(ventaElegidaId = ventaId, falloDeCaptura = null)
+        )
+    }
+
+    /** Encola "Vincular venta" y, ya encolada, cierra la hoja y relee el folio. */
+    @Suppress("TooGenericExceptionCaught") // escribir la cola no puede colgar la hoja.
+    fun vincular() {
+        val hoja = mutable.value.vinculacion ?: return
+        if (hoja.guardando) return
+        mutable.value = mutable.value.copy(vinculacion = hoja.copy(guardando = true, falloDeCaptura = null))
+        viewModelScope.launch {
+            val resultado = try {
+                withContext(io) {
+                    vincularVenta.ejecutar(refObservada.value, hoja.ventaElegidaId ?: SIN_VENTA)
+                }
+            } catch (cancelada: CancellationException) {
+                throw cancelada
+            } catch (_: Exception) {
+                null
+            }
+            when (resultado) {
+                is ResultadoDeCaptura.Encolado -> {
+                    mutable.value = mutable.value.copy(vinculacion = null)
+                    cargar()
+                }
+                is ResultadoDeCaptura.Bloqueado -> mutable.value = mutable.value.copy(
+                    vinculacion = hoja.copy(guardando = false, falloDeCaptura = resultado.fallo)
+                )
+                null -> mutable.value = mutable.value.copy(
+                    vinculacion = hoja.copy(guardando = false, falloDeCaptura = FalloDeCaptura.SIN_VENTA_ELEGIDA)
+                )
+            }
+        }
+    }
+
     /** Devuelve a la cola lo detenido del folio y vuelve a leer el detalle. */
     fun reintentar() {
         viewModelScope.launch {
@@ -211,6 +304,11 @@ class DetalleDeFolioViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    private companion object {
+        /** Sin venta elegida: el caso de uso lo bloquea con `SIN_VENTA_ELEGIDA`. */
+        const val SIN_VENTA = 0
     }
 
     @Suppress("TooGenericExceptionCaught") // una imagen caída no tumba el detalle.

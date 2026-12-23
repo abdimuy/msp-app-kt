@@ -49,6 +49,7 @@ import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * Los dobles de los puertos de la captura para las pruebas de ViewModel (prueba
@@ -65,6 +66,7 @@ internal class FoliosFalsos(
 ) : FoliosSeguidosPort {
 
     val guardados = mutableListOf<FolioSeguido>()
+    private val observados = MutableStateFlow<List<FolioSeguido>>(folios.toList())
 
     /** Una base que no abre: la lectura revienta y la pantalla anota el fallo. */
     var falla = false
@@ -72,7 +74,22 @@ internal class FoliosFalsos(
     override suspend fun guardar(folio: FolioSeguido) {
         folios += folio
         guardados += folio
+        observados.value = folios.toList()
     }
+
+    /** Agrega un folio ya existente y avisa a quien observa (como Room). */
+    fun sembrar(folio: FolioSeguido) {
+        folios += folio
+        observados.value = folios.toList()
+    }
+
+    override fun delaVenta(clienteId: Int, ventaFolio: String): Flow<FolioSeguido?> =
+        observados.map { lista ->
+            lista.filter {
+                it.clienteId == clienteId && it.ventaFolio == ventaFolio &&
+                    it.estadoLocal != EstadoLocalDeFolio.RECHAZADO
+            }.maxByOrNull { it.abiertoEn }
+        }
 
     override suspend fun todos(): List<FolioSeguido> {
         check(!falla) { "la base no abre" }
@@ -283,6 +300,15 @@ internal class CuerposFalsos : CuerposDeComandoPort {
         if (partes.size != PARTES_DEL_ARTICULO || partes[0] != "articulo") return null
         return ArticuloNuevo(clave = partes[1], descripcion = partes[2])
     }
+
+    override fun vinculacion(
+        ventaId: Int,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion?
+    ): CuerpoDeComando = CuerpoDeComando(
+        texto = """{"vinculacion":$ventaId}""",
+        tipoDeContenido = TIPO_JSON
+    )
 
     override fun inicioDeProceso(deviceCreatedAt: Instant, ubicacion: Ubicacion?): CuerpoDeComando =
         CuerpoDeComando(

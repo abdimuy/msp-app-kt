@@ -102,6 +102,7 @@ fun GarantiasV2Screen(
                             ?: GarantiasV2Rutas.SIN_ID,
                         ventaId = pila.arguments?.getInt(GarantiasV2Rutas.ARG_VENTA)
                             ?: GarantiasV2Rutas.SIN_ID,
+                        ventaFolio = pila.arguments?.getString(GarantiasV2Rutas.ARG_VENTA_FOLIO),
                         onAtras = volver,
                         onFolioCreado = { folioRef ->
                             nav.navigate(GarantiasV2Rutas.folio(folioRef)) {
@@ -217,13 +218,18 @@ private fun RutaDeHistorial(
 private fun RutaDeAbrirFolio(
     clienteId: Int,
     ventaId: Int,
+    ventaFolio: String?,
     onAtras: () -> Unit,
     onFolioCreado: (String) -> Unit,
     onVerFolio: (String) -> Unit,
     viewModel: AbrirFolioViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(clienteId, ventaId) {
-        if (clienteId > 0 && ventaId > 0) viewModel.abrirDesdeVenta(clienteId, ventaId)
+    LaunchedEffect(clienteId, ventaId, ventaFolio) {
+        when {
+            clienteId > 0 && ventaId > 0 -> viewModel.abrirDesdeVenta(clienteId, ventaId)
+            clienteId > 0 && !ventaFolio.isNullOrBlank() ->
+                viewModel.abrirDesdeVentaLocal(clienteId, ventaFolio)
+        }
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val creado = state.folioCreado
@@ -248,7 +254,9 @@ private fun RutaDeAbrirFolio(
         onAlternarArticulo = viewModel::alternarArticulo,
         onCalle = viewModel::cambiarCalle,
         onRecargarVentas = viewModel::recargarVentas,
-        onVerFolio = onVerFolio
+        onVerFolio = onVerFolio,
+        onSinVenta = viewModel::elegirSinVenta,
+        onElegirLaVentaLocal = viewModel::elegirLaVentaLocal
     )
 }
 
@@ -274,7 +282,13 @@ private fun RutaDeDetalleDeFolio(
         onReintentar = viewModel::reintentar,
         onDescartar = viewModel::descartar,
         onRecargar = viewModel::cargar,
-        onAtras = onAtras
+        onAtras = onAtras,
+        vinculacion = AccionesDeVinculacion(
+            onAbrir = viewModel::abrirVinculacion,
+            onCerrar = viewModel::cerrarVinculacion,
+            onElegirVenta = viewModel::elegirVentaParaVincular,
+            onVincular = viewModel::vincular
+        )
     )
 }
 

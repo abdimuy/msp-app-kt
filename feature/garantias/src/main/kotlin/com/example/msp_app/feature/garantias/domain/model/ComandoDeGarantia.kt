@@ -8,7 +8,7 @@ import java.time.Instant
  * de "abrir folio", "agregar artículo", "recolectar" y "entregar".
  *
  * No incluye las diecinueve rutas del API: la captura de la tarea 11 produce
- * estas cinco. Agregar una acción nueva es sumar un literal y su cuerpo, no
+ * estas cinco, y [VINCULAR_VENTA] liga a una venta un folio abierto sin ella. Agregar una acción nueva es sumar un literal y su cuerpo, no
  * reescribir la cola.
  *
  * [INICIAR_PROCESO] no nace con el folio: lo encola la **primera** recolección,
@@ -21,7 +21,8 @@ enum class OperacionDeGarantia(val wireValue: String) {
     INICIAR_PROCESO("iniciar_proceso"),
     AVANZAR_ARTICULO("avanzar_articulo"),
     ENTREGAR("entregar"),
-    NO_ENTREGADO("no_entregado")
+    NO_ENTREGADO("no_entregado"),
+    VINCULAR_VENTA("vincular_venta")
 }
 
 /**
@@ -69,6 +70,7 @@ object RutasDeGarantia {
     const val AVANZAR_ARTICULO: String = "v2/garantias/$FOLIO/articulos/$ARTICULO/avanzar"
     const val ENTREGAR: String = "v2/garantias/$FOLIO/entregar"
     const val NO_ENTREGADO: String = "v2/garantias/$FOLIO/no-entregado"
+    const val VINCULAR_VENTA: String = "v2/garantias/$FOLIO/vincular-venta"
     const val IMAGENES: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes"
     const val IMAGEN: String = "v2/garantias/$FOLIO/eventos/$EVENTO/imagenes/$IMAGEN_PARAM"
 

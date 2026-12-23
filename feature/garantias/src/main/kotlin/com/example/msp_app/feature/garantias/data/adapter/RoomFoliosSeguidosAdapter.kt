@@ -9,6 +9,8 @@ import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
  * "Mis folios" sobre Room.
@@ -47,6 +49,9 @@ class RoomFoliosSeguidosAdapter @Inject constructor(
     }
 
     override suspend fun pendientesDeEnvio(): Int = dao.pendientesDeEnvio()
+
+    override fun delaVenta(clienteId: Int, ventaFolio: String): Flow<FolioSeguido?> =
+        dao.observarDeLaVenta(clienteId, ventaFolio).map { it?.aFolio() }
 }
 
 internal fun FolioSeguido.aEntidad(): GarantiaFolioSeguidoEntity = GarantiaFolioSeguidoEntity(
@@ -58,7 +63,8 @@ internal fun FolioSeguido.aEntidad(): GarantiaFolioSeguidoEntity = GarantiaFolio
     ESTADO_LOCAL = estadoLocal.wireValue,
     ABIERTO_EN = AppTime.toWireFormat(abiertoEn),
     ACTUALIZADO_EN = AppTime.toWireFormat(actualizadoEn),
-    ULTIMO_ERROR = ultimoError
+    ULTIMO_ERROR = ultimoError,
+    VENTA_FOLIO = ventaFolio
 )
 
 private fun GarantiaFolioSeguidoEntity.aFolio(): FolioSeguido = FolioSeguido(
@@ -72,5 +78,6 @@ private fun GarantiaFolioSeguidoEntity.aFolio(): FolioSeguido = FolioSeguido(
         ?: error("estado local desconocido en mis folios: $ESTADO_LOCAL"),
     abiertoEn = AppTime.parseWireFormatOrNull(ABIERTO_EN) ?: Instant.EPOCH,
     actualizadoEn = AppTime.parseWireFormatOrNull(ACTUALIZADO_EN) ?: Instant.EPOCH,
-    ultimoError = ULTIMO_ERROR
+    ultimoError = ULTIMO_ERROR,
+    ventaFolio = VENTA_FOLIO
 )

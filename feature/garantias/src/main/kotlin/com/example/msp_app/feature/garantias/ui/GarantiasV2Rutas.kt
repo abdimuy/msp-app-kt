@@ -42,6 +42,12 @@ object GarantiasV2Rutas {
     /** La venta con la que "abrir folio" arranca (opcional, `-1` sin ella). */
     const val ARG_VENTA: String = "ventaId"
 
+    /**
+     * El folio de la venta del teléfono con la que "abrir folio" arranca
+     * (opcional). Es el `sales.FOLIO` del detalle de venta, no un `venta_id`.
+     */
+    const val ARG_VENTA_FOLIO: String = "ventaFolio"
+
     /** El `id` del servidor de un folio a abrir directo (opcional). */
     const val ARG_FOLIO_ID: String = "folioId"
 
@@ -49,11 +55,13 @@ object GarantiasV2Rutas {
      * El patrón con que se registra "abrir folio": [ABRIR] sin argumentos
      * también lo resuelve, porque los dos son opcionales.
      */
-    const val ABRIR_CON_VENTA: String = "$ABRIR?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}"
+    const val ABRIR_CON_VENTA: String =
+        "$ABRIR?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}&$ARG_VENTA_FOLIO={$ARG_VENTA_FOLIO}"
 
     /** El destino que registra `:app`; sin argumentos abre la bandeja. */
     const val ENTRADA: String =
-        "$INICIO/entrada?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}&$ARG_FOLIO_ID={$ARG_FOLIO_ID}"
+        "$INICIO/entrada?$ARG_CLIENTE={$ARG_CLIENTE}&$ARG_VENTA={$ARG_VENTA}" +
+            "&$ARG_VENTA_FOLIO={$ARG_VENTA_FOLIO}&$ARG_FOLIO_ID={$ARG_FOLIO_ID}"
 
     /** Valor de [ARG_CLIENTE] y [ARG_VENTA] cuando no vienen. */
     const val SIN_ID: Int = -1
@@ -104,6 +112,15 @@ object GarantiasV2Rutas {
     fun entradaAbrirDesdeVenta(clienteId: Int, ventaId: Int): String =
         "$INICIO/entrada?$ARG_CLIENTE=$clienteId&$ARG_VENTA=$ventaId"
 
+    /**
+     * Desde `:app`, en el detalle de una venta **del teléfono**: "abrir folio"
+     * con el cliente y el folio de la venta. El `venta_id` del servidor no se
+     * conoce acá; el formulario lo busca en la lista del servidor y, si no hay
+     * señal o la venta no sale, el folio viaja con `venta_folio`.
+     */
+    fun entradaAbrirDesdeVentaLocal(clienteId: Int, ventaFolio: String): String =
+        "$INICIO/entrada?$ARG_CLIENTE=$clienteId&$ARG_VENTA_FOLIO=${Uri.encode(ventaFolio)}"
+
     /** Desde `:app`: el detalle del folio [folioId] (el `id` del servidor). */
     fun entradaVerFolio(folioId: String): String =
         "$INICIO/entrada?$ARG_FOLIO_ID=${Uri.encode(folioId)}"
@@ -113,6 +130,7 @@ object GarantiasV2Rutas {
 sealed interface EntradaDeGarantias {
     data object Bandeja : EntradaDeGarantias
     data class AbrirDesdeVenta(val clienteId: Int, val ventaId: Int) : EntradaDeGarantias
+    data class AbrirDesdeVentaLocal(val clienteId: Int, val ventaFolio: String) : EntradaDeGarantias
     data class VerFolio(val folioId: String) : EntradaDeGarantias
 }
 
@@ -129,6 +147,11 @@ fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit) {
                 type = NavType.IntType
                 defaultValue = GarantiasV2Rutas.SIN_ID
             },
+            navArgument(GarantiasV2Rutas.ARG_VENTA_FOLIO) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
             navArgument(GarantiasV2Rutas.ARG_FOLIO_ID) {
                 type = NavType.StringType
                 nullable = true
@@ -142,16 +165,24 @@ fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit) {
             entrada = entradaDe(
                 clienteId = args?.getInt(GarantiasV2Rutas.ARG_CLIENTE) ?: GarantiasV2Rutas.SIN_ID,
                 ventaId = args?.getInt(GarantiasV2Rutas.ARG_VENTA) ?: GarantiasV2Rutas.SIN_ID,
-                folioId = args?.getString(GarantiasV2Rutas.ARG_FOLIO_ID)
+                folioId = args?.getString(GarantiasV2Rutas.ARG_FOLIO_ID),
+                ventaFolio = args?.getString(GarantiasV2Rutas.ARG_VENTA_FOLIO)
             )
         )
     }
 }
 
 /** Traduce los argumentos de [GarantiasV2Rutas.ENTRADA] a dónde arrancar. */
-internal fun entradaDe(clienteId: Int, ventaId: Int, folioId: String?): EntradaDeGarantias = when {
+internal fun entradaDe(
+    clienteId: Int,
+    ventaId: Int,
+    folioId: String?,
+    ventaFolio: String? = null
+): EntradaDeGarantias = when {
     !folioId.isNullOrBlank() -> EntradaDeGarantias.VerFolio(folioId)
     clienteId > 0 && ventaId > 0 -> EntradaDeGarantias.AbrirDesdeVenta(clienteId, ventaId)
+    clienteId > 0 && !ventaFolio.isNullOrBlank() ->
+        EntradaDeGarantias.AbrirDesdeVentaLocal(clienteId, ventaFolio)
     else -> EntradaDeGarantias.Bandeja
 }
 
@@ -162,7 +193,8 @@ internal fun entradaDe(clienteId: Int, ventaId: Int, folioId: String?): EntradaD
  */
 internal fun inicioDe(entrada: EntradaDeGarantias): String = when (entrada) {
     EntradaDeGarantias.Bandeja -> GarantiasV2Rutas.INICIO
-    is EntradaDeGarantias.AbrirDesdeVenta -> GarantiasV2Rutas.ABRIR_CON_VENTA
+    is EntradaDeGarantias.AbrirDesdeVenta,
+    is EntradaDeGarantias.AbrirDesdeVentaLocal -> GarantiasV2Rutas.ABRIR_CON_VENTA
     is EntradaDeGarantias.VerFolio -> GarantiasV2Rutas.FOLIO
 }
 
@@ -170,12 +202,18 @@ internal fun argumentosDeAbrir(entrada: EntradaDeGarantias) = listOf(
     navArgument(GarantiasV2Rutas.ARG_CLIENTE) {
         type = NavType.IntType
         defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVenta)?.clienteId
+            ?: (entrada as? EntradaDeGarantias.AbrirDesdeVentaLocal)?.clienteId
             ?: GarantiasV2Rutas.SIN_ID
     },
     navArgument(GarantiasV2Rutas.ARG_VENTA) {
         type = NavType.IntType
         defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVenta)?.ventaId
             ?: GarantiasV2Rutas.SIN_ID
+    },
+    navArgument(GarantiasV2Rutas.ARG_VENTA_FOLIO) {
+        type = NavType.StringType
+        nullable = true
+        defaultValue = (entrada as? EntradaDeGarantias.AbrirDesdeVentaLocal)?.ventaFolio
     }
 )
 

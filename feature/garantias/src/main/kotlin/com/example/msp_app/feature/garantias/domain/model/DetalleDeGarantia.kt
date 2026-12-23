@@ -205,7 +205,9 @@ data class DetalleDeGarantia(
     val articulos: List<ArticuloDeGarantia> = emptyList(),
     val eventos: List<EventoDeGarantia> = emptyList(),
     val seguimiento: SeguimientoDeGarantia? = null,
-    val accionesDisponibles: List<AccionDisponible> = emptyList()
+    val accionesDisponibles: List<AccionDisponible> = emptyList(),
+    val ventaPorVincular: Boolean = false,
+    val ventaFolioCapturado: String? = null
 ) {
     /** `true` si el servidor acepta ahora el comando de folio [accion]. */
     fun admite(accion: String): Boolean = accionesDisponibles.any { it.accion == accion }

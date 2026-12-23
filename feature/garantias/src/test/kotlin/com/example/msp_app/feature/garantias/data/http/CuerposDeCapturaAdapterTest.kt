@@ -51,6 +51,76 @@ class CuerposDeCapturaAdapterTest {
         }
     }
 
+    private fun aperturaDeCliente(
+        ventaId: Int? = null,
+        ventaFolio: String? = null,
+        sinVenta: Boolean = false
+    ) = AperturaDeGarantia(
+        origen = OrigenDeFolio.CLIENTE,
+        descripcion = "no enciende",
+        articulos = listOf(ArticuloNuevo(clave = "", descripcion = "lavadora")),
+        clienteId = 24037,
+        ventaId = ventaId,
+        ventaFolio = ventaFolio,
+        sinVenta = sinVenta
+    )
+
+    @Test
+    fun `con folio de venta y sin venta_id viaja venta_folio y no venta_id`() {
+        val json =
+            json(adapter.apertura(aperturaDeCliente(ventaFolio = " S00118233 "), ahora).texto)
+
+        assertEquals("S00118233", json.get("venta_folio").asString)
+        assertFalse(json.has("venta_id"))
+        assertEquals(24037, json.get("cliente_id").asInt)
+    }
+
+    @Test
+    fun `con venta_id el folio de venta no viaja porque el servidor responde 422 con los dos`() {
+        val json = json(
+            adapter.apertura(
+                aperturaDeCliente(ventaId = 118233, ventaFolio = "S00118233"),
+                ahora
+            ).texto
+        )
+
+        assertEquals(118233, json.get("venta_id").asInt)
+        assertFalse(json.has("venta_folio"))
+    }
+
+    @Test
+    fun `sin venta no viaja ni venta_id ni venta_folio`() {
+        val json = json(
+            adapter.apertura(
+                aperturaDeCliente(ventaFolio = "S00118233", sinVenta = true),
+                ahora
+            ).texto
+        )
+
+        assertFalse(json.has("venta_id"))
+        assertFalse(json.has("venta_folio"))
+        assertEquals(24037, json.get("cliente_id").asInt)
+    }
+
+    @Test
+    fun `la vinculacion lleva la venta la hora y el gps solo si lo hay`() {
+        val conGps = json(
+            adapter.vinculacion(118233, ahora, Ubicacion.de(19.4, -99.1)).texto
+        )
+        val sinGps = json(adapter.vinculacion(118233, ahora, null).texto)
+
+        assertEquals(118233, conGps.get("venta_id").asInt)
+        assertFalse("la clave va en el encabezado", conGps.has("clave_idempotencia"))
+        assertEquals("2026-11-13T10:00:00Z", conGps.get("device_created_at").asString)
+        assertEquals(19.4, conGps.get("gps_lat").asDouble, 0.0)
+        assertFalse(sinGps.has("gps_lat"))
+        assertFalse(sinGps.has("gps_lon"))
+        assertEquals(
+            setOf("venta_id", "device_created_at"),
+            sinGps.keySet()
+        )
+    }
+
     @Test
     fun `leerArticulo devuelve lo que articulo serializo`() {
         val capturado =

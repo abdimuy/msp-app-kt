@@ -94,6 +94,10 @@ class LeerDetalleDeFolio @Inject constructor(
             entregaEnCola = entregaEnCola
         )
 
+        val vinculacionEnCola = comandos.any {
+            it.operacion == OperacionDeGarantia.VINCULAR_VENTA && it.estado in ESTADOS_EN_COLA
+        }
+
         return leerDelServidor(
             folio = folio,
             folioId = folioId,
@@ -101,7 +105,7 @@ class LeerDetalleDeFolio @Inject constructor(
             pendientes = pendientes,
             fotosPendientes = fotosPendientes,
             sinSalida = detenidos to rechazados
-        ).copy(entregaEnCola = entregaEnCola)
+        ).copy(entregaEnCola = entregaEnCola, vinculacionEnCola = vinculacionEnCola)
     }
 
     /**

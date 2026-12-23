@@ -71,7 +71,9 @@ data class GarantiaDto(
     @SerializedName("articulos") val articulos: List<ArticuloDto>? = null,
     @SerializedName("seguimiento") val seguimiento: SeguimientoDto? = null,
     @SerializedName("acciones_disponibles")
-    val accionesDisponibles: List<AccionDisponibleDto>? = null
+    val accionesDisponibles: List<AccionDisponibleDto>? = null,
+    @SerializedName("venta_por_vincular") val ventaPorVincular: Boolean? = null,
+    @SerializedName("venta_folio_capturado") val ventaFolioCapturado: String? = null
 )
 
 data class ArticuloDto(
@@ -202,7 +204,8 @@ fun GarantiaDto.toFolioRemoto(): FolioRemoto = FolioRemoto(
     creadoEn = creadoEn.aInstant(),
     actualizadoEn = actualizadoEn.aInstant(),
     seguimiento = seguimiento?.toDomain(),
-    accionesDisponibles = accionesDisponibles.aDominio()
+    accionesDisponibles = accionesDisponibles.aDominio(),
+    ventaPorVincular = ventaPorVincular == true
 )
 
 /** Traduce la respuesta del detalle al modelo de dominio de sólo lectura. */
@@ -228,7 +231,9 @@ fun DetalleDeGarantiaDto.toDomain(): DetalleDeGarantia {
         articulos = folio.articulos.orEmpty().map { it.toDomain() },
         eventos = eventos.orEmpty().map { it.toDomain() },
         seguimiento = folio.seguimiento?.toDomain(),
-        accionesDisponibles = folio.accionesDisponibles.aDominio()
+        accionesDisponibles = folio.accionesDisponibles.aDominio(),
+        ventaPorVincular = folio.ventaPorVincular == true,
+        ventaFolioCapturado = folio.ventaFolioCapturado?.takeIf { it.isNotBlank() }
     )
 }
 

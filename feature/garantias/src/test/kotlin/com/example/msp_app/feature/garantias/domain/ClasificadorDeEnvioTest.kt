@@ -95,6 +95,45 @@ class ClasificadorDeEnvioTest {
     }
 
     @Test
+    fun `el 422 de venta ya vinculada se rechaza con el mensaje del servidor`() {
+        val decision = clasificar(
+            Respuesta(
+                status = 422,
+                codigo = ClasificadorDeEnvio.VENTA_YA_VINCULADA,
+                detalle = "la garantía ya tiene una venta vinculada"
+            )
+        )
+        assertEquals(
+            DecisionDeEnvio.Rechazado("La garantía ya tiene una venta vinculada"),
+            decision
+        )
+    }
+
+    @Test
+    fun `el 422 de venta ya vinculada sin detalle usa el texto de respaldo`() {
+        val decision = clasificar(
+            Respuesta(status = 422, codigo = ClasificadorDeEnvio.VENTA_YA_VINCULADA)
+        )
+        assertEquals(DecisionDeEnvio.Rechazado("La garantía ya tiene venta"), decision)
+    }
+
+    @Test
+    fun `el 422 de venta sin vincular se rechaza y no se reintenta`() {
+        val conDetalle = clasificar(
+            Respuesta(
+                status = 422,
+                codigo = ClasificadorDeEnvio.VENTA_SIN_VINCULAR,
+                detalle = "vincula la venta antes de continuar"
+            )
+        )
+        val sinDetalle = clasificar(
+            Respuesta(status = 422, codigo = ClasificadorDeEnvio.VENTA_SIN_VINCULAR)
+        )
+        assertEquals(DecisionDeEnvio.Rechazado("Vincula la venta antes de continuar"), conDetalle)
+        assertEquals(DecisionDeEnvio.Rechazado("Falta vincular la venta"), sinDetalle)
+    }
+
+    @Test
     fun `el 409 de venta con garantia abierta se rechaza con el mensaje del servidor`() {
         val decision = clasificar(
             Respuesta(

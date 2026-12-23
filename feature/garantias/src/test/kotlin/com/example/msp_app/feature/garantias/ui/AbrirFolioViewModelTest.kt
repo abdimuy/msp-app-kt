@@ -367,6 +367,258 @@ class AbrirFolioViewModelTest {
         assertFalse(estado.guardando)
     }
 
+    // ── Desde el detalle de una venta del teléfono, con o sin lista del servidor ──
+
+    @Test
+    fun `desde el detalle con la venta en la lista se usa su venta_id y sus articulos`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233")
+            advanceUntilIdle()
+            val estado = m.vm.state.value
+            assertEquals(ContratoDeVentasDelCliente.VENTA_LIQUIDADA, estado.ventaElegidaId)
+            assertFalse(estado.capturaLibre)
+            assertFalse(estado.vigenciaEnOficina)
+
+            m.vm.alternarArticulo(5012)
+            m.vm.cambiarDescripcion("Costura abierta")
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            val guardada = m.aperturas.guardadas.single()
+            val abrir = json(guardada.abrir.cuerpo)
+            assertEquals(118233, abrir.get("venta_id").asInt)
+            assertFalse("con venta_id no viaja venta_folio", abrir.has("venta_folio"))
+            assertEquals(5012, json(guardada.articulo.cuerpo).get("articulo_id").asInt)
+            assertEquals("S00118233", guardada.folio.ventaFolio)
+        }
+
+    @Test
+    fun `sin senal desde el detalle el folio se abre con el folio de la venta y articulo escrito`() =
+        runTest(testDispatcher) {
+            val m =
+                mundo(
+                    ventas = VentasDelClienteFalsas(
+                        RespuestaDeVentas.falla(IOException("sin señal"))
+                    )
+                )
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233")
+            advanceUntilIdle()
+            val estado = m.vm.state.value
+            assertEquals(FalloDeVentas.SIN_SENAL, estado.falloDeVentas)
+            assertTrue(estado.capturaLibre)
+            assertTrue("avisa que la oficina revisa la vigencia", estado.vigenciaEnOficina)
+            assertTrue(estado.ofreceLaVentaLocal)
+
+            m.vm.cambiarClaveDelArticulo("")
+            m.vm.cambiarDescripcionDelArticulo("Lavadora blanca 19 kg")
+            m.vm.cambiarDescripcion("No enciende")
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            assertNull(m.vm.state.value.fallo)
+            assertEquals("clave-1", m.vm.state.value.folioCreado)
+            val guardada = m.aperturas.guardadas.single()
+            val abrir = json(guardada.abrir.cuerpo)
+            assertEquals("S00118233", abrir.get("venta_folio").asString)
+            assertFalse(abrir.has("venta_id"))
+            assertEquals(24037, abrir.get("cliente_id").asInt)
+            val articulo = json(guardada.articulo.cuerpo)
+            assertEquals("Lavadora blanca 19 kg", articulo.get("description").asString)
+            assertFalse(articulo.has("articulo_id"))
+            assertEquals(1, m.encolado.veces)
+        }
+
+    @Test
+    fun `una lista lenta no retiene el folio y se abre con el folio de la venta`() =
+        runTest(testDispatcher) {
+            val lenta = object : com.example.msp_app.feature.garantias.domain.port.VentasDelClientePort {
+                override suspend fun ventas(clienteId: Int) =
+                    kotlinx.coroutines.delay(60_000).let { ContratoDeVentasDelCliente.cliente() }
+            }
+            val aperturas = AperturasFalsas()
+            val vm = AbrirFolioViewModel(
+                abrirFolio = AbrirFolioDeGarantia(
+                    aperturas,
+                    CuerposDeCapturaAdapter(),
+                    ClavesFalsas(),
+                    EncoladoFalso(),
+                    FakeClock(GarantiasFixtures.AHORA)
+                ),
+                clientes = ClientesFalsos(),
+                leerVentas = LeerVentasDelCliente(lenta),
+                io = testDispatcher
+            )
+
+            vm.abrirDesdeVentaLocal(24037, "S00118233")
+            testScheduler.advanceTimeBy(1_000)
+            assertTrue("mientras espera, el botón no deja guardar", vm.state.value.cargandoVentas)
+            testScheduler.advanceTimeBy(4_000)
+            testScheduler.runCurrent()
+
+            assertFalse(vm.state.value.cargandoVentas)
+            assertEquals(FalloDeVentas.SIN_SENAL, vm.state.value.falloDeVentas)
+            assertTrue(vm.state.value.capturaLibre)
+        }
+
+    @Test
+    fun `con senal pero la venta fuera de la lista se abre con el folio de la venta`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00000001")
+            advanceUntilIdle()
+            val estado = m.vm.state.value
+            assertNull(estado.falloDeVentas)
+            assertTrue(estado.ventaFueraDeLista)
+            assertTrue(estado.capturaLibre)
+            assertNull(estado.ventaElegidaId)
+
+            m.vm.cambiarDescripcionDelArticulo("Sala modular")
+            m.vm.cambiarDescripcion("Se hundió el asiento")
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            val abrir = json(m.aperturas.guardadas.single().abrir.cuerpo)
+            assertEquals("S00000001", abrir.get("venta_folio").asString)
+            assertFalse(abrir.has("venta_id"))
+        }
+
+    @Test
+    fun `desde el detalle una venta con garantia abierta no se abre ni cae en captura libre`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00109874")
+            advanceUntilIdle()
+
+            val estado = m.vm.state.value
+            assertNull(estado.ventaElegidaId)
+            assertFalse(
+                "la venta salió en la lista: no es fuera de lista",
+                estado.ventaFueraDeLista
+            )
+            assertFalse(estado.capturaLibre)
+        }
+
+    @Test
+    fun `un 403 al leer la lista desde el detalle no abre la captura libre`() =
+        runTest(testDispatcher) {
+            val m =
+                mundo(
+                    ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(FalloDelServidor(403)))
+                )
+
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233")
+            advanceUntilIdle()
+
+            assertEquals(FalloDeVentas.SIN_PERMISO, m.vm.state.value.falloDeVentas)
+            assertFalse(m.vm.state.value.capturaLibre)
+        }
+
+    @Test
+    fun `al volver la senal recargar usa la lista y elige la venta`() = runTest(testDispatcher) {
+        val m = mundo(
+            ventas = VentasDelClienteFalsas(
+                RespuestaDeVentas.falla(IOException("sin señal")),
+                RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
+            )
+        )
+        m.vm.abrirDesdeVentaLocal(24037, "S00118233")
+        advanceUntilIdle()
+        assertTrue(m.vm.state.value.capturaLibre)
+
+        m.vm.recargarVentas()
+        advanceUntilIdle()
+
+        val estado = m.vm.state.value
+        assertFalse(estado.capturaLibre)
+        assertEquals(ContratoDeVentasDelCliente.VENTA_LIQUIDADA, estado.ventaElegidaId)
+    }
+
+    @Test
+    fun `sin venta abre el folio con el cliente solo y sin venta_id ni venta_folio`() =
+        runTest(testDispatcher) {
+            val m = mundo(clientes = listOf(ClienteDeGarantia(24037, "JOSÉ LUIS RAMÍREZ OCHOA")))
+            m.vm.cambiarBusqueda("ramírez")
+            advanceUntilIdle()
+            m.vm.elegirCliente(m.vm.state.value.clientes.single())
+            advanceUntilIdle()
+
+            m.vm.elegirSinVenta()
+            val estado = m.vm.state.value
+            assertTrue(estado.capturaLibre)
+            assertNull(estado.ventaElegidaId)
+
+            m.vm.cambiarDescripcionDelArticulo("Colchón matrimonial")
+            m.vm.cambiarDescripcion("Se hunde")
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            val abrir = json(m.aperturas.guardadas.single().abrir.cuerpo)
+            assertEquals(24037, abrir.get("cliente_id").asInt)
+            assertFalse(abrir.has("venta_id"))
+            assertFalse(abrir.has("venta_folio"))
+            assertNull(m.aperturas.guardadas.single().folio.ventaFolio)
+        }
+
+    @Test
+    fun `sin senal desde la busqueda tambien se ofrece sin venta y se abre`() =
+        runTest(testDispatcher) {
+            val m = mundo(
+                clientes = listOf(ClienteDeGarantia(24037, "JOSÉ LUIS RAMÍREZ OCHOA")),
+                ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal")))
+            )
+            m.vm.cambiarBusqueda("ramírez")
+            advanceUntilIdle()
+            m.vm.elegirCliente(m.vm.state.value.clientes.single())
+            advanceUntilIdle()
+            assertFalse("sin elegir, no hay captura libre", m.vm.state.value.capturaLibre)
+
+            m.vm.elegirSinVenta()
+            m.vm.cambiarDescripcionDelArticulo("Estufa")
+            m.vm.cambiarDescripcion("No prende")
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            assertEquals("clave-1", m.vm.state.value.folioCreado)
+            assertFalse(json(m.aperturas.guardadas.single().abrir.cuerpo).has("venta_id"))
+        }
+
+    @Test
+    fun `en captura libre sin descripcion del articulo no se encola`() = runTest(testDispatcher) {
+        val m =
+            mundo(
+                ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal")))
+            )
+        m.vm.abrirDesdeVentaLocal(24037, "S00118233")
+        advanceUntilIdle()
+        m.vm.cambiarDescripcion("No enciende")
+
+        m.vm.guardar()
+        advanceUntilIdle()
+
+        assertEquals(FalloDeCaptura.SIN_DESCRIPCION_DEL_ARTICULO, m.vm.state.value.fallo)
+        assertTrue(m.aperturas.guardadas.isEmpty())
+    }
+
+    @Test
+    fun `elegir la venta de la lista despues de sin venta quita el sin venta`() =
+        runTest(testDispatcher) {
+            val m = mundo()
+            m.vm.abrirDesdeVenta(24037, ContratoDeVentasDelCliente.VENTA_LIQUIDADA)
+            advanceUntilIdle()
+
+            m.vm.elegirSinVenta()
+            assertTrue(m.vm.state.value.sinVenta)
+            m.vm.elegirVenta(ContratoDeVentasDelCliente.VENTA_LIQUIDADA)
+
+            assertFalse(m.vm.state.value.sinVenta)
+            assertFalse(m.vm.state.value.capturaLibre)
+        }
+
     private fun json(texto: String?): JsonObject =
         JsonParser.parseString(checkNotNull(texto)).asJsonObject
 

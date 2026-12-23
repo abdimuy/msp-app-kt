@@ -167,6 +167,27 @@ internal object TextosDeGarantias {
     const val ENTREGA_GUARDADA: String = "Entrega guardada"
     const val RECOLECCION_GUARDADA: String = "Recolección guardada"
 
+    // ── Venta por vincular ──────────────────────────────────────────────────
+
+    const val SIN_SENAL_VIGENCIA: String = "Sin señal · la oficina revisa la vigencia"
+    const val ABRIR_GARANTIA: String = "Abrir garantía"
+    const val VER_GARANTIA: String = "Ver garantía"
+    const val GARANTIA_ABIERTA: String = "Garantía abierta"
+    const val VIGENCIA_EN_OFICINA: String = "La oficina revisa la vigencia"
+    const val SIN_VENTA: String = "Sin venta · se vincula después"
+    const val VENTA_POR_VINCULAR: String = "Venta por vincular"
+    const val VENTA_POR_VINCULAR_PIE: String = "La oficina o tú la ligan después"
+    const val VINCULAR_VENTA: String = "Vincular venta"
+    const val VINCULAR: String = "Vincular"
+    const val CANCELAR: String = "Cancelar"
+    const val ELIGE_LA_VENTA: String = "Elige la venta"
+    const val VINCULACION_EN_COLA: String = "Vinculación ya en cola"
+    const val VINCULACION_GUARDADA: String = "Vinculación guardada"
+    const val VENTA_CAPTURADA: String = "Venta capturada"
+    const val SIN_VENTAS_PARA_VINCULAR: String = "Sin ventas para vincular"
+    const val CLAVE_OPCIONAL: String = "Clave (opcional)"
+    const val ARTICULO_CON_FALLA: String = "Artículo con falla"
+
     // ── Traducciones de estado ──────────────────────────────────────────────
 
     /** La frase que el cobrador lee para un folio de origen [OrigenDeFolio]. */
@@ -200,6 +221,7 @@ internal object TextosDeGarantias {
         OperacionDeGarantia.AVANZAR_ARTICULO -> "Recolectar"
         OperacionDeGarantia.ENTREGAR -> ENTREGAR
         OperacionDeGarantia.NO_ENTREGADO -> NO_SE_PUDO_ENTREGAR
+        OperacionDeGarantia.VINCULAR_VENTA -> VINCULAR_VENTA
     }
 
     /** El rótulo corto de una imagen en la línea de tiempo. */
@@ -243,6 +265,8 @@ internal object TextosDeGarantias {
         FalloDeCaptura.ENTREGA_YA_EN_COLA -> ENTREGA_EN_COLA
         FalloDeCaptura.AVANCE_YA_EN_COLA -> AVANCE_EN_COLA
         FalloDeCaptura.FOLIO_DE_PISO -> "Folio de piso: no se entrega"
+        FalloDeCaptura.SIN_VENTA_ELEGIDA -> "Elige una venta"
+        FalloDeCaptura.VINCULACION_YA_EN_COLA -> VINCULACION_EN_COLA
     }
 
     /** Por qué no se pudieron leer las ventas del cliente. */

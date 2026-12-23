@@ -15,6 +15,7 @@ import com.example.msp_app.feature.garantias.domain.model.FotoNueva
 import com.example.msp_app.feature.garantias.domain.model.FotoPendienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
 
 /**
  * La cola de comandos de garantías: lo que el teléfono guardó y todavía no ha
@@ -196,6 +197,13 @@ interface FoliosSeguidosPort {
     suspend fun marcarEstado(id: String, estado: EstadoLocalDeFolio, error: String?, ahora: Instant)
 
     suspend fun pendientesDeEnvio(): Int
+
+    /**
+     * El folio más reciente, no rechazado, que este teléfono abrió para la
+     * venta con [ventaFolio] de [clienteId]. Es lo que dice, sin señal, que una
+     * venta ya tiene garantía.
+     */
+    fun delaVenta(clienteId: Int, ventaFolio: String): Flow<FolioSeguido?>
 }
 
 /**

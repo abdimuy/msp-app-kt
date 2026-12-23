@@ -2,12 +2,14 @@ package com.example.msp_app.feature.garantias.application
 
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
 import com.example.msp_app.feature.garantias.domain.model.AccionDisponible
+import com.example.msp_app.feature.garantias.domain.model.AccionesDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.DetalleDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 
 /**
  * Un folio en la bandeja de "mis folios".
@@ -158,7 +160,8 @@ data class DetalleDelFolio(
     val detenidos: List<ComandoDetenido> = emptyList(),
     val soloRemoto: Boolean = false,
     val rechazados: List<ComandoDetenido> = emptyList(),
-    val entregaEnCola: Boolean = false
+    val entregaEnCola: Boolean = false,
+    val vinculacionEnCola: Boolean = false
 ) {
     val tienePendientes: Boolean
         get() = comandosPendientes > 0 || fotosPendientes > 0
@@ -186,6 +189,35 @@ data class DetalleDelFolio(
      */
     val seOfreceEntregar: Boolean
         get() = sePuedeEntregar && !entregaEnCola
+
+    /**
+     * El folio no tiene venta todavía. Con el detalle del servidor, es lo que
+     * éste dice (`venta_por_vincular`); mientras no hay detalle (sin señal o
+     * sin enviar), un folio de cliente abierto sin `venta_id` ni folio de venta.
+     */
+    val ventaPorVincular: Boolean
+        get() = detalle?.ventaPorVincular
+            ?: (
+                folio != null &&
+                    folio.origen == OrigenDeFolio.CLIENTE &&
+                    folio.ventaId == null &&
+                    folio.ventaFolio == null &&
+                    folio.estadoLocal != EstadoLocalDeFolio.RECHAZADO
+                )
+
+    /**
+     * "Vincular venta" sólo si el servidor lo lista en `acciones_disponibles`
+     * (el teléfono no decide si el folio admite vinculación), el folio es de
+     * este teléfono y se leyó del servidor: elegir la venta necesita su lista.
+     */
+    val sePuedeVincular: Boolean
+        get() = tieneFolioLocal &&
+            estado == EstadoDeLaLectura.DISPONIBLE &&
+            detalle?.admite(AccionesDelServidor.VINCULAR_VENTA) == true
+
+    /** [sePuedeVincular] y ninguna vinculación del folio en la cola. */
+    val seOfreceVincular: Boolean
+        get() = sePuedeVincular && !vinculacionEnCola
 
     companion object {
         fun noEncontrado(): DetalleDelFolio =

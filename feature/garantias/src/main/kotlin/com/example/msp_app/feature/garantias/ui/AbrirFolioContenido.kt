@@ -26,6 +26,7 @@ import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.component.MspStatusChip
 import com.example.msp_app.core.designsystem.component.PrimaryFieldButtonVariant
 import com.example.msp_app.core.designsystem.theme.MspTheme
+import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeVenta
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
@@ -70,7 +71,9 @@ fun AbrirFolioContenido(
     onAlternarArticulo: (Int) -> Unit = {},
     onCalle: (String) -> Unit = {},
     onRecargarVentas: () -> Unit = {},
-    onVerFolio: (String) -> Unit = {}
+    onVerFolio: (String) -> Unit = {},
+    onSinVenta: () -> Unit = {},
+    onElegirLaVentaLocal: () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxSize(),
@@ -97,7 +100,11 @@ fun AbrirFolioContenido(
                         onCalle = onCalle,
                         onRecargarVentas = onRecargarVentas,
                         onVerFolio = onVerFolio,
-                        onDescripcion = onDescripcion
+                        onDescripcion = onDescripcion,
+                        onClave = onClave,
+                        onDescripcionDelArticulo = onDescripcionDelArticulo,
+                        onSinVenta = onSinVenta,
+                        onElegirLaVentaLocal = onElegirLaVentaLocal
                     )
                 )
             } else {
@@ -135,7 +142,11 @@ private class AccionesDeCliente(
     val onCalle: (String) -> Unit,
     val onRecargarVentas: () -> Unit,
     val onVerFolio: (String) -> Unit,
-    val onDescripcion: (String) -> Unit
+    val onDescripcion: (String) -> Unit,
+    val onClave: (String) -> Unit,
+    val onDescripcionDelArticulo: (String) -> Unit,
+    val onSinVenta: () -> Unit,
+    val onElegirLaVentaLocal: () -> Unit
 )
 
 private fun textoBotonAbrir(state: AbrirFolioUiState): String = when {
@@ -182,15 +193,124 @@ private fun FlujoDeCliente(state: AbrirFolioUiState, acciones: AccionesDeCliente
         val ventas = state.ventasDelCliente
         when {
             state.cargandoVentas -> AvisoDeGarantia(texto = TextosDeGarantias.CARGANDO_VENTAS)
-            state.falloDeVentas != null -> FalloAlLeerVentas(
+            // En captura libre el fallo no es un error: se avisa que la
+            // vigencia la revisa la oficina y el folio se abre igual.
+            state.falloDeVentas != null && !state.capturaLibre -> FalloAlLeerVentas(
                 texto = TextosDeGarantias.textoDe(state.falloDeVentas),
                 onRecargar = acciones.onRecargarVentas
             )
-            ventas == null -> Unit
-            ventas.ventas.isEmpty() -> AvisoDeGarantia(texto = TextosDeGarantias.SIN_VENTAS)
-            else -> VentasYArticulos(state = state, cliente = ventas, acciones = acciones)
+            ventas != null && ventas.ventas.isEmpty() ->
+                AvisoDeGarantia(texto = TextosDeGarantias.SIN_VENTAS)
+            ventas != null -> VentasYArticulos(state = state, cliente = ventas, acciones = acciones)
+        }
+        if (!state.cargandoVentas) {
+            OpcionesSinLista(state = state, acciones = acciones)
+            if (state.capturaLibre) {
+                CapturaLibre(
+                    state = state,
+                    cliente = ventas,
+                    acciones = acciones
+                )
+            }
         }
     }
+}
+
+/**
+ * Las salidas cuando la venta no está en la lista del servidor: la venta del
+ * detalle (sólo si la lista no la nombra) y "Sin venta", que abre el folio y
+ * se vincula después.
+ */
+@Composable
+private fun OpcionesSinLista(state: AbrirFolioUiState, acciones: AccionesDeCliente) {
+    val libreConVenta = state.capturaLibre && !state.sinVenta
+    MspCard {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = MspTheme.spacing.xs,
+                vertical = MspTheme.spacing.xs
+            )
+        ) {
+            if (state.ofreceLaVentaLocal) {
+                OpcionDeVenta(
+                    texto = "${TextosDeGarantias.VENTA_CAPTURADA} ${state.ventaFolioLocal}",
+                    elegida = libreConVenta,
+                    onElegir = acciones.onElegirLaVentaLocal
+                )
+                HorizontalDivider(color = MspTheme.colors.outline)
+            }
+            OpcionDeVenta(
+                texto = TextosDeGarantias.SIN_VENTA,
+                elegida = state.sinVenta,
+                onElegir = acciones.onSinVenta
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpcionDeVenta(texto: String, elegida: Boolean, onElegir: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ALTO_DE_FILA)
+            .clickable(onClick = onElegir),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)
+    ) {
+        RadioButton(selected = elegida, onClick = onElegir)
+        Text(text = texto, style = MspTheme.type.cardTitle, color = MspTheme.colors.onSurface)
+    }
+}
+
+/** Artículo escrito a mano, calle si falta y la falla, sin la lista del servidor. */
+@Composable
+private fun CapturaLibre(
+    state: AbrirFolioUiState,
+    cliente: ClienteConVentas?,
+    acciones: AccionesDeCliente
+) {
+    if (state.vigenciaEnOficina) {
+        AvisoDeGarantia(
+            texto = if (state.falloDeVentas == FalloDeVentas.SIN_SENAL) {
+                TextosDeGarantias.SIN_SENAL_VIGENCIA
+            } else {
+                TextosDeGarantias.VIGENCIA_EN_OFICINA
+            }
+        )
+    }
+    if (state.falloDeVentas != null) {
+        AccionDeTexto(texto = TextosDeGarantias.RECARGAR, onClick = acciones.onRecargarVentas)
+    }
+    EtiquetaDeSeccion(texto = TextosDeGarantias.ARTICULO_CON_FALLA)
+    MspCard {
+        Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
+            CampoDeGarantia(
+                etiqueta = TextosDeGarantias.CLAVE_OPCIONAL,
+                valor = state.claveDelArticulo,
+                onValor = acciones.onClave
+            )
+            CampoDeGarantia(
+                etiqueta = TextosDeGarantias.DESCRIPCION_CORTA,
+                valor = state.descripcionDelArticulo,
+                onValor = acciones.onDescripcionDelArticulo
+            )
+        }
+    }
+    if (cliente?.requiereCalle == true) {
+        CampoDeGarantia(
+            etiqueta = TextosDeGarantias.CALLE,
+            valor = state.calle,
+            onValor = acciones.onCalle
+        )
+    }
+    EtiquetaDeSeccion(texto = TextosDeGarantias.SECCION_QUE_PASO)
+    CampoDeGarantia(
+        etiqueta = TextosDeGarantias.DESCRIPCION_DEL_FOLIO_MARCADOR,
+        valor = state.descripcion,
+        onValor = acciones.onDescripcion,
+        lineas = 3
+    )
 }
 
 @Composable

@@ -62,6 +62,9 @@ internal object MotivosDeLaCola {
     /** Los comandos detrás de un `iniciar-proceso` rechazado ya no pueden viajar. */
     const val INICIO_RECHAZADO: String = "Inicio rechazado"
 
+    /** Los comandos detrás de una vinculación rechazada ya no pueden viajar. */
+    const val VINCULACION_RECHAZADA: String = "Vinculación rechazada"
+
     /** Los comandos detrás de una entrega rechazada ya no pueden viajar. */
     const val ENTREGA_RECHAZADA: String = "Entrega rechazada"
 
