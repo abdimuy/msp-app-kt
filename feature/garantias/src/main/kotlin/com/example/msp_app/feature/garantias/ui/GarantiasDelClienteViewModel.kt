@@ -6,6 +6,7 @@ import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
@@ -76,6 +77,7 @@ class GarantiasDelClienteViewModel @Inject constructor(
                 null
             }
             val cliente = (leidas as? VentasLeidas.Listas)?.cliente ?: guardada ?: return@launch
+            val leidaEn = java.time.Instant.now()
             val delServidor = cliente.ventas.filter { it.garantiaAbierta != null }
             val deServidor = delServidor.associate { venta ->
                 val abierta = checkNotNull(venta.garantiaAbierta)
@@ -95,10 +97,13 @@ class GarantiasDelClienteViewModel @Inject constructor(
                 porEnviar = porEnviar,
                 // Lo que este teléfono guardó y no ha salido manda sobre la lista.
                 porVenta = deServidor + delTelefono(
-                    locales.filter {
-                        // Por enviar, o ya abierta pero fuera de las 20 ventas de la lista.
-                        it.folioId == null ||
-                            cliente.ventas.none { v -> v.folio.trim() == it.ventaFolio?.trim() }
+                    locales.filter { local ->
+                        // Lo local sigue mandando mientras bloquee: por enviar, fuera de la
+                        // lista, o más nuevo que la lectura (una vinculación en cola).
+                        val venta = cliente.ventas.firstOrNull {
+                            it.folio.trim() == local.ventaFolio?.trim()
+                        }
+                        UnaGarantiaPorVenta.bloquea(local, venta, leidaEn)
                     }
                 )
             )
@@ -167,7 +172,7 @@ class GarantiasDelClienteViewModel @Inject constructor(
     }
 
     private fun delTelefono(locales: List<FolioSeguido>): Map<String, GarantiaDeUnaVenta> =
-        locales.mapNotNull { local ->
+        locales.sortedBy { it.actualizadoEn }.mapNotNull { local ->
             local.ventaFolio?.trim()?.takeIf { it.isNotEmpty() }?.let { folio ->
                 folio to GarantiaDeUnaVenta(
                     rotulo = if (local.folioId == null) {

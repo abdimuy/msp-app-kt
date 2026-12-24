@@ -57,7 +57,7 @@ class UbicacionDeGarantiaAdapter @Inject constructor(
         }
     }
 
-    private fun tienePermiso(): Boolean = PERMISOS.any {
+    override fun tienePermiso(): Boolean = PERMISOS.any {
         context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 

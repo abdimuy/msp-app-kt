@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
+import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.BandaDelServidor
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
@@ -186,7 +187,7 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
                 }
                 // El servidor nombra la venta y no tiene folio abierto: el
                 // local ya se cerró, salvo que sea posterior a la lectura.
-                delServidor != null && (local == null || local.abiertoEn <= remota.leidaEn) ->
+                delServidor != null && (local == null || !UnaGarantiaPorVenta.bloquea(local, delServidor, remota.leidaEn)) ->
                     EntradaDeGarantiaDeVenta.Abrir
                 local != null -> EntradaDeGarantiaDeVenta.Ver(local.id, null, estadoDe(local))
                 else -> EntradaDeGarantiaDeVenta.Abrir

@@ -9,6 +9,7 @@ import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.ResultadoDeCaptura
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
@@ -25,6 +26,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,9 +76,9 @@ data class AbrirFolioUiState(
     val desdeVentaLocal: Boolean = false,
     val ventaFecha: String? = null,
     val desdeCliente: Boolean = false,
-    /** El GPS del cobrador: se pide solo al abrir y es obligatorio para registrar. */
+    /** El GPS del cobrador: se pide solo al abrir; si no llega, se registra igual. */
     val ubicacion: Ubicacion? = null,
-    val pidiendoUbicacion: Boolean = false
+    val pidiendoUbicacion: Boolean = true
 ) {
     /** Sin ubicación: no bloquea, la pantalla avisa que la oficina lo verá. */
     val sinUbicacion: Boolean
@@ -180,14 +182,21 @@ class AbrirFolioViewModel @Inject constructor(
     private val mutable = MutableStateFlow(AbrirFolioUiState())
     val state: StateFlow<AbrirFolioUiState> = mutable.asStateFlow()
 
+    private var pidiendoGps = false
+
+    /** Cuándo se leyó la lista de ventas del servidor (null si no se pudo). */
+    private var ventasLeidasEn: java.time.Instant? = null
+
     init {
-        pedirUbicacion()
+        // Sin permiso se queda en "Buscando…" hasta que la ruta pida de nuevo.
+        if (ubicacionPort.tienePermiso()) pedirUbicacion()
     }
 
-    /** Pide el GPS (al abrir la captura y al reintentar). Sin él no se registra. */
+    /** Pide el GPS (al abrir la captura y al reintentar). Sin él se registra igual. */
     @Suppress("TooGenericExceptionCaught")
     fun pedirUbicacion() {
-        if (mutable.value.pidiendoUbicacion) return
+        if (pidiendoGps) return
+        pidiendoGps = true
         mutable.value = mutable.value.copy(pidiendoUbicacion = true)
         viewModelScope.launch {
             val leida = try {
@@ -197,6 +206,7 @@ class AbrirFolioViewModel @Inject constructor(
             } catch (_: Exception) {
                 null
             }
+            pidiendoGps = false
             mutable.value = mutable.value.copy(pidiendoUbicacion = false, ubicacion = leida)
         }
     }
@@ -287,7 +297,10 @@ class AbrirFolioViewModel @Inject constructor(
         // Lo que el teléfono sigue en Room vale sin señal: si la venta ya tiene una
         // garantía iniciada aquí, se dice de entrada y no se deja registrar otra.
         viewModelScope.launch {
-            val existente = garantiaDelTelefono(clienteId, folio) ?: return@launch
+            // Con señal manda el servidor: se espera (poco) a que la lista diga si la
+            // garantía local ya se cerró.
+            withTimeoutOrNull(ESPERA_DE_LA_LISTA_MS) { mutable.first { !it.cargandoVentas } }
+            val existente = garantiaDelTelefono(clienteId, folio)
             if (mutable.value.ventaFolioLocal == folio) {
                 mutable.value = mutable.value.copy(garantiaAbiertaAlGuardar = existente)
             }
@@ -300,7 +313,11 @@ class AbrirFolioViewModel @Inject constructor(
      * regla "una garantía por venta" que no depende de la señal.
      */
     private suspend fun garantiaDelTelefono(clienteId: Int, ventaFolio: String): GarantiaAbierta? =
-        withContext(io) { folios.delaVenta(clienteId, ventaFolio).first() }?.let { local ->
+        withContext(io) { folios.delaVenta(clienteId, ventaFolio).first() }?.takeIf { local ->
+            val delServidor = mutable.value.ventasDelCliente?.ventas
+                ?.firstOrNull { it.folio.trim() == ventaFolio.trim() }
+            UnaGarantiaPorVenta.bloquea(local, delServidor, ventasLeidasEn)
+        }?.let { local ->
             GarantiaAbierta(
                 id = local.id,
                 folio = if (local.folioId == null) "por enviar" else "abierta"
@@ -423,7 +440,7 @@ class AbrirFolioViewModel @Inject constructor(
             falloTecnico = false,
             garantiaAbiertaAlGuardar = null
         )
-        viewModelScope.launch {
+        viewModelScope.launch(NonCancellable) {
             if (actual.origen == OrigenDeFolio.CLIENTE && ventaYaTieneGarantiaEnElTelefono(actual)) {
                 return@launch
             }
@@ -470,7 +487,10 @@ class AbrirFolioViewModel @Inject constructor(
             }
             if (mutable.value.clienteElegido?.clienteId != clienteId) return@launch
             mutable.value = when (leidas) {
-                is VentasLeidas.Listas -> conVentas(leidas.cliente, ventaPreferida, ventaFolio)
+                is VentasLeidas.Listas -> {
+                    ventasLeidasEn = java.time.Instant.now()
+                    conVentas(leidas.cliente, ventaPreferida, ventaFolio)
+                }
                 is VentasLeidas.Fallo -> mutable.value.copy(
                     cargandoVentas = false,
                     falloDeVentas = leidas.fallo,

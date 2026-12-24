@@ -204,6 +204,9 @@ interface FoliosSeguidosPort {
      */
     suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: Instant)
 
+    /** El servidor rechazó la vinculación: la venta ligada en el teléfono se quita. */
+    suspend fun quitarVenta(id: String, ahora: Instant) {}
+
     /**
      * El folio más reciente, no rechazado, que este teléfono abrió para la
      * venta con [ventaFolio] de [clienteId]. Es lo que dice, sin señal, que una
@@ -299,6 +302,13 @@ interface ArchivosDeGarantiaPort {
  */
 interface UbicacionDeGarantiaPort {
     suspend fun ubicacionActual(): Ubicacion?
+
+    /**
+     * ¿El teléfono ya dio el permiso de ubicación? Sin él, la pantalla se queda en
+     * "Buscando ubicación…" mientras el diálogo del sistema está abierto y pide de
+     * nuevo en cuanto el cobrador responde.
+     */
+    fun tienePermiso(): Boolean = true
 }
 
 /** Tiempo máximo (ms) de la lectura fresca que se hace al guardar. */

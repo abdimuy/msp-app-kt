@@ -19,6 +19,7 @@ import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,7 +49,7 @@ data class RecoleccionUiState(
     val fotos: List<FotoDeCaptura> = emptyList(),
     val destinoDeFoto: String? = null,
     val ubicacion: Ubicacion? = null,
-    val pidiendoUbicacion: Boolean = false,
+    val pidiendoUbicacion: Boolean = true,
     val guardando: Boolean = false,
     val fallo: FalloDeCaptura? = null,
     val falloTecnico: Boolean = false,
@@ -209,17 +210,22 @@ class RecoleccionViewModel @Inject constructor(
         viewModelScope.launch { withContext(io) { archivos.borrar(foto.rutaArchivo) } }
     }
 
+    private var pidiendoGps = false
+
     init {
-        // Como en Entregar: la ubicación se pide sola al abrir la pantalla.
-        pedirUbicacion()
+        // Se pide sola al abrir. Sin permiso se queda en "Buscando…" y la ruta
+        // vuelve a pedir en cuanto el cobrador responde el diálogo del sistema.
+        if (ubicacionPort.tienePermiso()) pedirUbicacion()
     }
 
     /** Pide el GPS; si no lo hay, la recolección se guarda igual (D5). */
     fun pedirUbicacion() {
-        if (mutable.value.pidiendoUbicacion) return
+        if (pidiendoGps) return
+        pidiendoGps = true
         mutable.value = mutable.value.copy(pidiendoUbicacion = true)
         viewModelScope.launch {
             val ubicacion = ubicacionPort.ubicacionActual()
+            pidiendoGps = false
             mutable.value = mutable.value.copy(pidiendoUbicacion = false, ubicacion = ubicacion)
         }
     }
@@ -241,7 +247,7 @@ class RecoleccionViewModel @Inject constructor(
             return
         }
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
-        viewModelScope.launch {
+        viewModelScope.launch(NonCancellable) {
             val resultado = try {
                 // La ubicación de ese momento, no la de cuando se abrió la pantalla.
                 val ubicacionDeAhora = ubicacionPort.alGuardar(actual.ubicacion)

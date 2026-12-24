@@ -67,6 +67,13 @@ interface GarantiaFolioDao {
     )
     suspend fun marcarVenta(id: String, ventaId: Int, ventaFolio: String, ahora: String)
 
+    /** Deshace [marcarVenta] cuando el servidor rechazó la vinculación. */
+    @Query(
+        "UPDATE garantia_folios_seguidos " +
+            "SET VENTA_ID = NULL, VENTA_FOLIO = NULL, ACTUALIZADO_EN = :ahora WHERE ID = :id"
+    )
+    suspend fun quitarVenta(id: String, ahora: String)
+
     /** `pendiente_envio`, `abierto` o `rechazado`, con su último error. */
     @Query(
         "UPDATE garantia_folios_seguidos " +

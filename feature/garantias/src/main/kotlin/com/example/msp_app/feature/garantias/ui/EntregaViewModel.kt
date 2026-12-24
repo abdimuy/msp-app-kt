@@ -15,6 +15,7 @@ import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,7 +85,7 @@ class EntregaViewModel @Inject constructor(
 
     init {
         cargarDetalle()
-        pedirUbicacion()
+        if (ubicacionPort.tienePermiso()) pedirUbicacion()
     }
 
     @Suppress("TooGenericExceptionCaught") // cargar artículos es informativo; no bloquea entregar.
@@ -150,7 +151,7 @@ class EntregaViewModel @Inject constructor(
             !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)
         if (bloqueado) return
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
-        viewModelScope.launch {
+        viewModelScope.launch(NonCancellable) {
             val resultado = try {
                 val ubicacionDeAhora = ubicacionPort.alGuardar(actual.ubicacion)
                 withContext(io) { entregar.ejecutar(folioRef, ubicacionDeAhora) }

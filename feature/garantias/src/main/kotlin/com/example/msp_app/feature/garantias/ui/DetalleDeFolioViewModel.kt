@@ -31,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,9 +89,9 @@ data class VinculacionUiState(
     val guardando: Boolean = false,
     val falloDeCaptura: FalloDeCaptura? = null,
     val falloTecnico: Boolean = false,
-    /** El GPS del cobrador: obligatorio para vincular, se pide solo al abrir la hoja. */
+    /** El GPS del cobrador: se pide solo al abrir la hoja; si no llega, se vincula igual. */
     val ubicacion: Ubicacion? = null,
-    val pidiendoUbicacion: Boolean = false
+    val pidiendoUbicacion: Boolean = true
 )
 
 /**
@@ -236,11 +237,14 @@ class DetalleDeFolioViewModel @Inject constructor(
         }
     }
 
+    private var pidiendoGps = false
+
     /** Pide el GPS de la hoja "Vincular venta" (al abrirla y al reintentar). */
     @Suppress("TooGenericExceptionCaught")
     fun pedirUbicacionDeVinculacion() {
         val hoja = mutable.value.vinculacion ?: return
-        if (hoja.pidiendoUbicacion) return
+        if (pidiendoGps) return
+        pidiendoGps = true
         mutable.value = mutable.value.copy(vinculacion = hoja.copy(pidiendoUbicacion = true))
         viewModelScope.launch {
             val leida = try {
@@ -250,6 +254,7 @@ class DetalleDeFolioViewModel @Inject constructor(
             } catch (_: Exception) {
                 null
             }
+            pidiendoGps = false
             val actual = mutable.value.vinculacion ?: return@launch
             mutable.value = mutable.value.copy(
                 vinculacion = actual.copy(pidiendoUbicacion = false, ubicacion = leida)
@@ -280,7 +285,7 @@ class DetalleDeFolioViewModel @Inject constructor(
         mutable.value = mutable.value.copy(
             vinculacion = hoja.copy(guardando = true, falloDeCaptura = null, falloTecnico = false)
         )
-        viewModelScope.launch {
+        viewModelScope.launch(NonCancellable) {
             val resultado = try {
                 // La ubicación de ese momento, no la de cuando se abrió la hoja.
                 val ubicacionDeAhora = ubicacionPort.alGuardar(hoja.ubicacion)

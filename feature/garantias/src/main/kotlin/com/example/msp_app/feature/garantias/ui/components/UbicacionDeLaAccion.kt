@@ -34,8 +34,8 @@ import com.example.msp_app.feature.garantias.ui.TextosDeGarantias
 private val TAMANO_ICONO = 32.dp
 
 /**
- * La ubicación de una acción de garantía: se pide sola al abrir la pantalla y es
- * **obligatoria** para guardar. Tres estados: buscando, lista (con precisión) y
+ * La ubicación de una acción de garantía: se pide sola al abrir la pantalla y,
+ * si no llega, la acción se guarda igual y la oficina lo ve. Tres estados: buscando, lista (con precisión) y
  * sin ubicación (ícono neutro, nunca un check) con "Toca para intentar de nuevo"
  * y el acceso a los ajustes del teléfono.
  *

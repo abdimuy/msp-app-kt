@@ -338,6 +338,11 @@ internal class ProcesadorDeLaCola @Inject constructor(
                 folios.marcarEstado(ref, EstadoLocalDeFolio.RECHAZADO, motivo, ahora)
             }
         }
+        if (comando.operacion == OperacionDeGarantia.VINCULAR_VENTA) {
+            // La venta se ligó en el teléfono al encolar; si el servidor no la acepta,
+            // la ficha de esa venta no debe seguir diciendo "Ver".
+            comando.folioRef?.let { folios.quitarVenta(it, ahora) }
+        }
         acumulado.comandoRechazado()
         if (comando.folioRef != null) {
             detenerDependientes(comando.folioRef, comando, ahora, acumulado)

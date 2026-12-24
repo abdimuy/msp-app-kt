@@ -201,6 +201,29 @@ class ProcesadorDeLaColaTest {
     }
 
     @Test
+    fun `una vinculacion rechazada quita la venta que se ligo al encolar`() = runTest {
+        val vincular = comando(
+            id = 1,
+            operacion = OperacionDeGarantia.VINCULAR_VENTA,
+            ruta = RutasDeGarantia.VINCULAR_VENTA,
+            folioRef = "folio-local-1",
+            cuerpo = """{"venta_id":1}"""
+        ).copy(folioId = "folio-servidor-1")
+        val mundo = Mundo(
+            comandos = listOf(vincular),
+            respuestas = listOf(
+                ResultadoDeLaLlamada.Respuesta(
+                    status = 422,
+                    detalle = "el folio ya tiene una venta vinculada"
+                )
+            )
+        )
+        mundo.procesador.procesar()
+
+        assertEquals(listOf("folio-local-1"), mundo.folios.sinVenta)
+    }
+
+    @Test
     fun `un rechazo que no es el abrir no detiene al otro articulo ni la entrega en la misma pasada`() =
         runTest {
             val primero = avanzarDelFolio(id = 1)
@@ -1430,6 +1453,11 @@ private class FoliosFalsos : FoliosSeguidosPort {
 
     val abiertos = mutableMapOf<String, EstadoLocalDeFolio>()
     val rechazos = mutableMapOf<String, String>()
+    val sinVenta = mutableListOf<String>()
+
+    override suspend fun quitarVenta(id: String, ahora: Instant) {
+        sinVenta += id
+    }
 
     override suspend fun guardar(folio: FolioSeguido) = Unit
 

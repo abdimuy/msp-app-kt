@@ -1,6 +1,7 @@
 package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.example.msp_app.core.testing.time.FakeClock
 import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.application.LeerDetalleDeFolio
@@ -15,9 +16,13 @@ import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
+import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -67,7 +72,8 @@ class RecoleccionViewModelTest {
         comandos: List<ComandoDeGarantia> = listOf(articuloEnviado()),
         detalle: DetalleDeGarantia? = pendienteDeRecoleccion(),
         ubicacion: Ubicacion? = Ubicacion(latitud = 19.4326, longitud = -99.1332),
-        foto: FotoDeCaptura? = FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg")
+        foto: FotoDeCaptura? = FotoDeCaptura("foto-1", "fotos/foto-1.jpg", "image/jpeg"),
+        puertoDeUbicacion: UbicacionDeGarantiaPort? = null
     ): RecoleccionMundo {
         val folios = FoliosFalsos(foliosIniciales.toMutableList())
         val fotos = FotosFalsas()
@@ -91,7 +97,7 @@ class RecoleccionViewModelTest {
                 reloj = FakeClock(GarantiasFixtures.AHORA)
             ),
             camara = camara,
-            ubicacionPort = UbicacionFalsa(ubicacion = ubicacion),
+            ubicacionPort = puertoDeUbicacion ?: UbicacionFalsa(ubicacion = ubicacion),
             archivos = archivos,
             savedStateHandle = SavedStateHandle(
                 mapOf(
@@ -394,6 +400,34 @@ class RecoleccionViewModelTest {
 
         assertNull(mundo.vm.state.value.ubicacion)
         assertTrue(mundo.vm.state.value.guardado)
+        assertEquals(
+            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+            mundo.cola.encolados.map { it.operacion }
+        )
+    }
+
+    @Test
+    fun `si el cobrador sale mientras espera el gps el comando ya quedo en la cola`() = runTest(
+        testDispatcher
+    ) {
+        val lento = object : UbicacionDeGarantiaPort {
+            override suspend fun ubicacionActual(): Ubicacion? {
+                delay(60_000)
+                return null
+            }
+        }
+        val mundo = viewModel(puertoDeUbicacion = lento)
+        mundo.vm.cargar()
+        advanceUntilIdle()
+        mundo.vm.tomarFoto()
+        mundo.vm.fotoTomada()
+        advanceUntilIdle()
+
+        mundo.vm.guardar()
+        advanceTimeBy(1_000)
+        mundo.vm.viewModelScope.cancel()
+        advanceUntilIdle()
+
         assertEquals(
             listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
             mundo.cola.encolados.map { it.operacion }

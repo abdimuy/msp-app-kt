@@ -116,6 +116,12 @@ internal class FoliosFalsos(
         observados.value = folios.toList()
     }
 
+    override suspend fun quitarVenta(id: String, ahora: Instant) {
+        val i = folios.indexOfFirst { it.id == id }
+        if (i >= 0) folios[i] = folios[i].copy(ventaId = null, ventaFolio = null)
+        observados.value = folios.toList()
+    }
+
     override suspend fun marcarEstado(
         id: String,
         estado: EstadoLocalDeFolio,
