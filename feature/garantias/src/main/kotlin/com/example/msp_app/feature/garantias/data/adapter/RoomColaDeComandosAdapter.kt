@@ -89,6 +89,7 @@ internal fun ComandoNuevo.aEntidad(ahora: String): GarantiaComandoPendienteEntit
         ESTADO = EstadoDeComando.PENDIENTE.wireValue,
         FOLIO_REF = folioRef,
         ARTICULO_REF = articuloRef,
+        ARTICULO_ID = articuloId,
         EVENTO_REF = eventoRef,
         CREADO_EN = ahora,
         ACTUALIZADO_EN = ahora

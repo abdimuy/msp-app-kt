@@ -141,6 +141,9 @@ internal class ProcesadorDeLaCola @Inject constructor(
     private suspend fun procesarFolio(folioRef: String, acumulado: Acumulado): Paso {
         val comandos = cola.delFolio(folioRef)
         val referencias = Referencias.de(comandos)
+        // Una garantía que este teléfono no abrió no tiene `abrir` en la cola:
+        // su id viene del folio seguido.
+        folios.porId(folioRef)?.folioId?.let(referencias::registrarFolio)
         val esperanReintentar = SalidaDeComandos.reintentables(comandos).map { it.id }.toSet()
         for (comando in comandos) {
             if (acumulado.estaDetenido(comando.id)) continue

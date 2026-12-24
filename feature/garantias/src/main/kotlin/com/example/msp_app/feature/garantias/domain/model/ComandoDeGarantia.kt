@@ -130,7 +130,9 @@ data class ComandoNuevo(
     val deviceCreatedAt: Instant,
     val folioRef: String? = null,
     val articuloRef: String? = null,
-    val eventoRef: String? = null
+    val eventoRef: String? = null,
+    /** El id del artículo en el servidor cuando ya se conoce (no lo agregó este teléfono). */
+    val articuloId: String? = null
 )
 
 /**

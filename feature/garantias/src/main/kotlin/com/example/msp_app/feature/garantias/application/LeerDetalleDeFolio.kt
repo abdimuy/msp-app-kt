@@ -170,13 +170,14 @@ class LeerDetalleDeFolio @Inject constructor(
                 motivo = null,
                 detalle = detalle,
                 articulos = detalle.articulos.map { articulo ->
+                    // Sin un `agregar` de este teléfono, la referencia es el id del
+                    // servidor: el artículo ya existe y el avance lleva ese id.
                     val referencia = comandos.firstOrNull { it.articuloId == articulo.id }
-                        ?.articuloRef
+                        ?.articuloRef ?: articulo.id
                     ArticuloDelFolio(
                         remoto = articulo,
                         articuloRef = referencia,
-                        avanceEnCola = referencia != null &&
-                            RecoleccionRecienAbierta.hayAvanceEnCola(comandos, referencia)
+                        avanceEnCola = RecoleccionRecienAbierta.hayAvanceEnCola(comandos, referencia)
                     )
                 } + articulosSinEnviar(folio, comandos, estadoRemoto = detalle.estado),
                 eventos = detalle.eventos
@@ -192,6 +193,12 @@ class LeerDetalleDeFolio @Inject constructor(
         }
     }
 
+    /**
+     * Una garantía que este teléfono no abrió (la abrió la oficina u otro
+     * teléfono). Al abrirla, el teléfono **la empieza a seguir** con el id del
+     * servidor como referencia local: así el cobrador puede recolectarla y
+     * entregarla, y sus acciones esperan en la cola aunque se vaya la señal.
+     */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun leerSoloRemoto(folioId: String): DetalleDelFolio = try {
         val detalle = remotas.detalle(folioId)
@@ -205,13 +212,18 @@ class LeerDetalleDeFolio @Inject constructor(
             abiertoEn = detalle.creadoEn,
             actualizadoEn = detalle.actualizadoEn
         )
+        folios.guardar(folio)
         DetalleDelFolio(
             folio = folio,
             estado = EstadoDeLaLectura.DISPONIBLE,
             detalle = detalle,
-            articulos = detalle.articulos.map { ArticuloDelFolio(remoto = it, articuloRef = null) },
-            eventos = detalle.eventos,
-            soloRemoto = true
+            articulos = detalle.articulos.map {
+                ArticuloDelFolio(
+                    remoto = it,
+                    articuloRef = it.id
+                )
+            },
+            eventos = detalle.eventos
         )
     } catch (fallo: FalloDelServidor) {
         if (fallo.sinPermiso) {

@@ -407,14 +407,15 @@ class DetalleDeFolioViewModelTest {
         }
 
     @Test
-    fun `un folio que solo existe en el servidor queda marcado como soloRemoto`() =
+    fun `un folio que abrio la oficina se sigue desde este telefono y su articulo usa el id del servidor`() =
         runTest(testDispatcher) {
+            val articulo = GarantiasFixtures.articulo()
             val vm = viewModel(
                 folioRef = "folio-servidor-1",
                 foliosIniciales = emptyList(),
                 detalle = GarantiasFixtures.detalle(
                     id = "folio-servidor-1",
-                    articulos = listOf(GarantiasFixtures.articulo())
+                    articulos = listOf(articulo)
                 )
             )
 
@@ -423,8 +424,10 @@ class DetalleDeFolioViewModelTest {
 
             val pintado = checkNotNull(vm.state.value.detalle)
             assertEquals(EstadoDeLaLectura.DISPONIBLE, pintado.estado)
-            assertTrue(pintado.soloRemoto)
-            assertFalse(pintado.articulos.single().sePuedeRecolectar)
+            assertFalse(pintado.soloRemoto)
+            assertTrue(pintado.tieneFolioLocal)
+            assertEquals(articulo.id, pintado.articulos.single().articuloRef)
+            assertEquals("folio-servidor-1", checkNotNull(pintado.folio).folioId)
         }
 
     @Test

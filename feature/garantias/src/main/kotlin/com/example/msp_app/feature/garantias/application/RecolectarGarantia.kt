@@ -96,7 +96,11 @@ class RecolectarGarantia @Inject constructor(
                 deviceCreatedAt = ahora,
                 folioRef = recoleccion.folioRef,
                 articuloRef = recoleccion.articuloRef,
-                eventoRef = eventoRef
+                eventoRef = eventoRef,
+                // Sin un `agregar` de este teléfono para la referencia, es el id del servidor.
+                articuloId = recoleccion.articuloRef.takeIf { ref ->
+                    comandosDelFolio.none { it.articuloRef == ref }
+                }
             ),
             fotos = fotos
         )
