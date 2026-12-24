@@ -30,6 +30,7 @@ import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.AvisoFaltaUbicacion
 import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
@@ -124,12 +125,13 @@ fun RecoleccionContenido(
             }
         }
         BarraDeAccion {
+            AvisoFaltaUbicacion(falta = state.ubicacion == null && !state.pidiendoUbicacion)
             if (!state.sePuedeGuardar && !state.guardando && !state.guardado) {
                 Text(
-                    text = when {
-                        state.accionElegida == null -> TextosDeGarantias.FALTA_UNA_ACCION
-                        state.fotos.isEmpty() -> TextosDeGarantias.FALTA_UNA_FOTO
-                        else -> TextosDeGarantias.FALTA_LA_UBICACION
+                    text = if (state.accionElegida == null) {
+                        TextosDeGarantias.FALTA_UNA_ACCION
+                    } else {
+                        TextosDeGarantias.FALTA_UNA_FOTO
                     },
                     style = MspTheme.type.caption,
                     color = MspTheme.colors.onSurfaceMuted

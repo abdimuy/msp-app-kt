@@ -222,7 +222,7 @@ internal object TextosDeGarantias {
     const val REGISTRAR: String = "Registrar"
     const val UBICACION_DE_LA_ENTREGA: String = "Ubicación de la entrega"
     const val ESPERANDO_UBICACION: String = "Buscando ubicación…"
-    const val FALTA_LA_UBICACION: String = "Falta la ubicación"
+    const val FALTA_LA_UBICACION: String = "Sin ubicación · se avisará a la oficina"
     const val ABRIR_AJUSTES: String = "Abrir ajustes"
     const val SIN_UBICACION_REINTENTAR: String = "Toca para intentar de nuevo"
     const val GUARDAR_ENTREGA: String = "Guardar entrega"

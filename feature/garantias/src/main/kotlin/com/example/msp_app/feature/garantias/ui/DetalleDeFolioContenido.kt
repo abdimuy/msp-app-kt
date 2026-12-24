@@ -347,8 +347,7 @@ private fun HojaDeVinculacion(
         MspPrimaryFieldButton(
             text = if (hoja.guardando) TextosDeGarantias.GUARDANDO else TextosDeGarantias.VINCULAR,
             onClick = onVincular,
-            enabled = hoja.ventaElegidaId != null && !hoja.guardando &&
-                hoja.ubicacion != null && !hoja.pidiendoUbicacion,
+            enabled = hoja.ventaElegidaId != null && !hoja.guardando,
             modifier = Modifier.fillMaxWidth()
         )
         AccionDeTexto(texto = TextosDeGarantias.CANCELAR, onClick = onCerrar)

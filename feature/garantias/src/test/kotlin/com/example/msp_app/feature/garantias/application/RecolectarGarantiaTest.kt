@@ -210,12 +210,12 @@ class RecolectarGarantiaTest {
     }
 
     @Test
-    fun `sin ubicacion la recoleccion no se encola`() = runTest {
+    fun `sin ubicacion la recoleccion se encola igual`() = runTest {
         val mundo = Mundo()
 
         val resultado = mundo.recolectar.ejecutar(recoleccion().copy(ubicacion = null))
 
-        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
-        assertTrue(mundo.cola.encolados.isEmpty())
+        assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
+        assertEquals(1, mundo.cola.encolados.size)
     }
 }

@@ -378,7 +378,7 @@ class RecoleccionViewModelTest {
     }
 
     @Test
-    fun `sin ubicacion la recoleccion no se guarda y el boton esta bloqueado`() = runTest(
+    fun `sin ubicacion la recoleccion se guarda igual y el aviso no bloquea`() = runTest(
         testDispatcher
     ) {
         val mundo = viewModel(ubicacion = null)
@@ -393,10 +393,11 @@ class RecoleccionViewModelTest {
         advanceUntilIdle()
 
         assertNull(mundo.vm.state.value.ubicacion)
-        assertFalse(mundo.vm.state.value.sePuedeGuardar)
-        assertFalse(mundo.vm.state.value.guardado)
-        assertEquals(FalloDeCaptura.SIN_UBICACION, mundo.vm.state.value.fallo)
-        assertTrue("nada se encoló sin ubicación", mundo.cola.encolados.isEmpty())
+        assertTrue(mundo.vm.state.value.guardado)
+        assertEquals(
+            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
+            mundo.cola.encolados.map { it.operacion }
+        )
     }
 
     @Test

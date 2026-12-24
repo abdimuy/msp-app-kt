@@ -47,8 +47,7 @@ data class NoSePudoEntregarUiState(
 
     /** Hace falta un motivo elegido del catálogo. */
     val sePuedeRegistrar: Boolean
-        get() = motivoElegido != null && ubicacion != null && !pidiendoUbicacion &&
-            !guardando && !registrado
+        get() = motivoElegido != null && !guardando && !registrado
 }
 
 /**

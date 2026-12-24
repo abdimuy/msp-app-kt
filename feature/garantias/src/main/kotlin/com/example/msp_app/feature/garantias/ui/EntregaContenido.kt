@@ -56,7 +56,7 @@ fun EntregaContenido(
     modifier: Modifier = Modifier
 ) {
     val puedeGuardar = state.sePuedeEntregar &&
-        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion, state.ubicacion) &&
+        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion) &&
         !state.guardando &&
         !state.guardado
 

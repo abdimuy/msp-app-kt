@@ -199,7 +199,7 @@ class AbrirFolioViewModelTest {
         }
 
     @Test
-    fun `sin ubicacion el folio no se registra y el boton lo dice`() = runTest(testDispatcher) {
+    fun `sin ubicacion el folio se registra igual`() = runTest(testDispatcher) {
         val m = mundo(ubicacion = null)
         m.vm.abrirDesdeVenta(24037, ContratoDeVentasDelCliente.VENTA_LIQUIDADA)
         advanceUntilIdle()
@@ -209,9 +209,10 @@ class AbrirFolioViewModelTest {
         m.vm.guardar()
         advanceUntilIdle()
 
-        assertTrue(m.vm.state.value.faltaUbicacion)
-        assertEquals(FalloDeCaptura.SIN_UBICACION, m.vm.state.value.fallo)
-        assertTrue("nada se encoló sin ubicación", m.aperturas.guardadas.isEmpty())
+        assertTrue(m.vm.state.value.sinUbicacion)
+        assertNull(m.vm.state.value.fallo)
+        val abrir = json(m.aperturas.guardadas.single().abrir.cuerpo)
+        assertFalse("sin ubicación no viaja gps", abrir.has("gps_lat"))
     }
 
     /** La ubicación se pide sola al abrir la captura y queda en el estado. */
@@ -221,7 +222,7 @@ class AbrirFolioViewModelTest {
         advanceUntilIdle()
 
         assertEquals(GarantiasFixtures.UBICACION, m.vm.state.value.ubicacion)
-        assertFalse(m.vm.state.value.faltaUbicacion)
+        assertFalse(m.vm.state.value.sinUbicacion)
     }
 
     @Test

@@ -107,8 +107,6 @@ class AbrirFolioDeGarantia @Inject constructor(
      * siempre, sin forma de corregirlo desde el teléfono.
      */
     private fun primerFallo(apertura: AperturaDeGarantia): FalloDeCaptura? = when {
-        // Toda acción del teléfono lleva la ubicación de ese momento.
-        apertura.ubicacion == null -> FalloDeCaptura.SIN_UBICACION
         apertura.origen == OrigenDeFolio.CLIENTE && !apertura.datosDeClienteCompletos ->
             FalloDeCaptura.SIN_DATOS_DEL_CLIENTE
         apertura.articulos.isEmpty() -> FalloDeCaptura.SIN_ARTICULOS

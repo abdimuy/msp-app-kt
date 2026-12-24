@@ -54,11 +54,10 @@ object ReglasDeEntrega {
     const val MIME_DE_LA_FIRMA: String = "image/png"
 
     /** Tiempo máximo (ms) esperando el GPS antes de permitir guardar sin ubicación (D7). */
-    const val TIMEOUT_UBICACION_MS: Long = 30_000L
+    const val TIMEOUT_UBICACION_MS: Long = 8_000L
 
-    /** Sin firma, se puede guardar cuando ya hay ubicación: es obligatoria. */
-    fun sePuedeEntregarSinFirma(pidiendoUbicacion: Boolean, ubicacion: Ubicacion?): Boolean =
-        !pidiendoUbicacion && ubicacion != null
+    /** Sin firma, se puede guardar en cuanto terminó la espera del GPS (no bloquea sin él). */
+    fun sePuedeEntregarSinFirma(pidiendoUbicacion: Boolean): Boolean = !pidiendoUbicacion
 
     /**
      * Todo lo que impide entregar, en el orden en que la pantalla lo muestra.

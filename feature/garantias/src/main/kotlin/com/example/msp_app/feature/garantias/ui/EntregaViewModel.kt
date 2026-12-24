@@ -147,7 +147,7 @@ class EntregaViewModel @Inject constructor(
             actual.guardado ||
             yaEncolado ||
             !actual.sePuedeEntregar ||
-            !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion, actual.ubicacion)
+            !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)
         if (bloqueado) return
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
         viewModelScope.launch {

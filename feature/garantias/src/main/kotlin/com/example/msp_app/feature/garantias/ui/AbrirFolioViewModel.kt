@@ -78,9 +78,9 @@ data class AbrirFolioUiState(
     val ubicacion: Ubicacion? = null,
     val pidiendoUbicacion: Boolean = false
 ) {
-    /** Falta la ubicación: el botón de registrar queda bloqueado y lo dice. */
-    val faltaUbicacion: Boolean
-        get() = ubicacion == null || pidiendoUbicacion
+    /** Sin ubicación: no bloquea, la pantalla avisa que la oficina lo verá. */
+    val sinUbicacion: Boolean
+        get() = ubicacion == null && !pidiendoUbicacion
 
     /** El cliente (y la venta, si la hay) vienen del detalle: no se cambian ni se buscan. */
     val entradaFija: Boolean

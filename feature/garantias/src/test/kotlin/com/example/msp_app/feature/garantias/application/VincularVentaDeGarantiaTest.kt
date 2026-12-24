@@ -200,7 +200,7 @@ class VincularVentaDeGarantiaTest {
     }
 
     @Test
-    fun `sin ubicacion la vinculacion no se encola`() = runTest {
+    fun `sin ubicacion la vinculacion se encola igual`() = runTest {
         val (caso, cola, encolado) = caso()
 
         val resultado = caso.ejecutar(
@@ -210,8 +210,8 @@ class VincularVentaDeGarantiaTest {
             ubicacion = null
         )
 
-        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
-        assertTrue(cola.encolados.isEmpty())
-        assertEquals(0, encolado.veces)
+        assertEquals(ResultadoDeCaptura.Encolado(folioDeCliente.id), resultado)
+        assertEquals(1, cola.encolados.size)
+        assertEquals(1, encolado.veces)
     }
 }

@@ -136,11 +136,11 @@ fun AbrirFolioContenido(
             }
         }
         BarraDeAccion {
-            AvisoFaltaUbicacion(falta = !state.pidiendoUbicacion && state.ubicacion == null)
+            AvisoFaltaUbicacion(falta = state.sinUbicacion)
             MspPrimaryFieldButton(
                 text = textoBotonAbrir(state),
                 onClick = onGuardar,
-                enabled = !state.guardando && !state.cargandoVentas && !state.faltaUbicacion &&
+                enabled = !state.guardando && !state.cargandoVentas &&
                     !(state.entradaDeVenta && state.garantiaAbiertaAlGuardar != null),
                 modifier = Modifier
                     .fillMaxWidth()

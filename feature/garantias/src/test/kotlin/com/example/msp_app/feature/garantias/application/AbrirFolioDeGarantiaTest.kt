@@ -238,13 +238,13 @@ class AbrirFolioDeGarantiaTest {
     }
 
     @Test
-    fun `sin ubicacion el folio no se abre ni se encola ningun articulo`() = runTest {
+    fun `sin ubicacion el folio se abre igual`() = runTest {
         val m = Mundo()
 
         val resultado = m.abrir.ejecutar(deCliente().copy(ubicacion = null))
 
-        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
-        assertTrue(m.aperturas.guardadas.isEmpty())
-        assertEquals(0, m.encolado.veces)
+        assertTrue(resultado is ResultadoDeCaptura.Encolado)
+        assertEquals(1, m.aperturas.guardadas.size)
+        assertEquals(1, m.encolado.veces)
     }
 }

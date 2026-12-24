@@ -86,17 +86,26 @@ class NoSePudoEntregarViewModelTest {
         }
 
     @Test
-    fun `sin ubicacion no se registra el no entregado`() = runTest(testDispatcher) {
+    fun `sin ubicacion el no entregado se registra igual`() = runTest(testDispatcher) {
         val mundo = viewModel(ubicacion = null)
         advanceUntilIdle()
         mundo.vm.elegirMotivo("no_habia_nadie")
 
-        assertFalse("sin ubicación el botón está bloqueado", mundo.vm.state.value.sePuedeRegistrar)
+        assertTrue(mundo.vm.state.value.sePuedeRegistrar)
         mundo.vm.registrar()
         advanceUntilIdle()
 
-        assertFalse(mundo.vm.state.value.registrado)
-        assertTrue(mundo.cola.encolados.isEmpty())
+        assertTrue(mundo.vm.state.value.registrado)
+        assertEquals(1, mundo.cola.encolados.size)
+    }
+
+    /** Se pide sola al abrir la pantalla, sin tocar nada. */
+    @Test
+    fun `la ubicacion se pide sola al abrir el no entregado`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(GarantiasFixtures.UBICACION, mundo.vm.state.value.ubicacion)
     }
 
     @Test

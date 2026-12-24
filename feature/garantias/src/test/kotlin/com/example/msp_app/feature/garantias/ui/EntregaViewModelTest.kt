@@ -30,7 +30,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * La entrega sin firma (D7): espera hasta 30 s la ubicación; si no llega,
+ * La entrega sin firma (D7): espera hasta 8 s la ubicación; si no llega,
  * deja guardar igual y la oficina lo ve como "Sin ubicación".
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -104,7 +104,7 @@ class EntregaViewModelTest {
     }
 
     @Test
-    fun `sin GPS no se puede guardar la entrega y dice por que`() = runTest(testDispatcher) {
+    fun `sin GPS tras esperar deja guardar sin ubicacion`() = runTest(testDispatcher) {
         val mundo = viewModel(ubicacion = null)
         advanceUntilIdle()
 
@@ -115,13 +115,14 @@ class EntregaViewModelTest {
         advanceUntilIdle()
 
         val estado = mundo.vm.state.value
-        assertFalse("sin ubicación no se guarda", estado.guardado)
-        assertTrue(mundo.cola.encolados.isEmpty())
-        assertEquals(0, mundo.encolado.veces)
+        assertNull(estado.fallo)
+        assertTrue("se encola aunque no haya ubicación", estado.guardado)
+        assertEquals(1, mundo.cola.encolados.size)
+        assertEquals(1, mundo.encolado.veces)
     }
 
     @Test
-    fun `si el GPS tarda mas de 30 s vence el tiempo y sigue sin dejar guardar`() = runTest(
+    fun `si el GPS tarda mas de 8 s vence el tiempo y deja guardar`() = runTest(
         testDispatcher
     ) {
         val proveedorLento = object : UbicacionDeGarantiaPort {
@@ -132,19 +133,19 @@ class EntregaViewModelTest {
         }
         val mundo = viewModel(ubicacionPort = proveedorLento)
 
-        advanceTimeBy(29_000L)
-        assertTrue("antes de 30 s sigue esperando", mundo.vm.state.value.pidiendoUbicacion)
+        advanceTimeBy(7_000L)
+        assertTrue("antes de 8 s sigue esperando", mundo.vm.state.value.pidiendoUbicacion)
 
         advanceTimeBy(1_500L)
-        assertFalse("tras 30 s suelta la espera", mundo.vm.state.value.pidiendoUbicacion)
+        assertFalse("tras 8 s suelta la espera", mundo.vm.state.value.pidiendoUbicacion)
         assertNull(mundo.vm.state.value.ubicacion)
         assertTrue(mundo.vm.state.value.tiempoAgotadoUbicacion)
 
         mundo.vm.guardar()
         advanceUntilIdle()
 
-        assertFalse(mundo.vm.state.value.guardado)
-        assertTrue(mundo.cola.encolados.isEmpty())
+        assertTrue(mundo.vm.state.value.guardado)
+        assertEquals(1, mundo.cola.encolados.size)
     }
 
     @Test

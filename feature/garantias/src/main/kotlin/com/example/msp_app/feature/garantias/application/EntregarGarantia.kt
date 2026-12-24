@@ -42,10 +42,9 @@ class EntregarGarantia @Inject constructor(
 ) {
 
     /**
-     * @param ubicacion el GPS del cobrador: obligatorio. Con `null` no se encola.
+     * @param ubicacion el GPS del cobrador; `null` si no llegó: se guarda igual y la oficina lo ve.
      */
     suspend fun ejecutar(folioRef: String, ubicacion: Ubicacion?): ResultadoDeCaptura {
-        if (ubicacion == null) return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION)
         val fallo = validar(folioRef)
         if (fallo != null) return ResultadoDeCaptura.Bloqueado(fallo)
         if (yaHayEntregaPendiente(folioRef)) return ResultadoDeCaptura.Encolado(folioRef)

@@ -302,7 +302,7 @@ interface UbicacionDeGarantiaPort {
 }
 
 /** Tiempo máximo (ms) de la lectura fresca que se hace al guardar. */
-const val ESPERA_DE_LA_UBICACION_AL_GUARDAR_MS: Long = 10_000L
+const val ESPERA_DE_LA_UBICACION_AL_GUARDAR_MS: Long = 8_000L
 
 /**
  * La ubicación **de ese momento**, para la acción que se va a guardar: lee de

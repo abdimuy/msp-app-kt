@@ -134,13 +134,13 @@ class EntregarGarantiaTest {
 
     /** Toda acción lleva la ubicación: sin ella no se encola (control positivo: las demás pruebas). */
     @Test
-    fun `sin ubicacion la entrega no se encola`() = runTest {
+    fun `sin ubicacion la entrega se encola igual`() = runTest {
         val m = mundo()
 
         val resultado = m.caso.ejecutar(FOLIO, null)
 
-        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
-        assertTrue(m.cola.encolados.isEmpty())
-        assertEquals(0, m.encolado.veces)
+        assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
+        assertEquals(1, m.cola.encolados.size)
+        assertEquals(1, m.encolado.veces)
     }
 }

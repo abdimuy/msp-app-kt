@@ -56,8 +56,7 @@ data class RecoleccionUiState(
 ) {
     /** Exige acción elegida y al menos una foto del artículo (D8), y nada ya encolado. */
     val sePuedeGuardar: Boolean
-        get() = accionElegida != null && fotos.isNotEmpty() && ubicacion != null &&
-            !pidiendoUbicacion && !guardando && !guardado
+        get() = accionElegida != null && fotos.isNotEmpty() && !guardando && !guardado
 
     companion object {
         /**

@@ -152,12 +152,12 @@ class RegistrarNoEntregadoTest {
     }
 
     @Test
-    fun `sin ubicacion el no entregado no se encola`() = runTest {
+    fun `sin ubicacion el no entregado se encola igual`() = runTest {
         val m = mundo()
 
         val resultado = m.caso.ejecutar(FOLIO, "otro", null, null)
 
-        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
-        assertTrue(m.cola.encolados.isEmpty())
+        assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
+        assertEquals(1, m.cola.encolados.size)
     }
 }

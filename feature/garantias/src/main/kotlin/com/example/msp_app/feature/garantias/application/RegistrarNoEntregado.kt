@@ -38,7 +38,6 @@ class RegistrarNoEntregado @Inject constructor(
         nota: String?,
         ubicacion: Ubicacion?
     ): ResultadoDeCaptura {
-        if (ubicacion == null) return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION)
         val fallo = validar(folioRef, motivo, nota)
         if (fallo != null) return ResultadoDeCaptura.Bloqueado(fallo)
 

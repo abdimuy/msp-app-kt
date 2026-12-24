@@ -902,7 +902,7 @@ class DetalleDeFolioViewModelTest {
         }
 
     @Test
-    fun `sin ubicacion no se vincula la venta`() = runTest(testDispatcher) {
+    fun `sin ubicacion la venta se vincula igual`() = runTest(testDispatcher) {
         val mundo = Mundo()
         val vm = viewModel(
             foliosIniciales = listOf(folioPorVincular()),
@@ -922,11 +922,27 @@ class DetalleDeFolioViewModelTest {
         vm.vincular()
         advanceUntilIdle()
 
-        assertEquals(
-            FalloDeCaptura.SIN_UBICACION,
-            checkNotNull(vm.state.value.vinculacion).falloDeCaptura
+        assertNull("la hoja se cierra: se guardó", vm.state.value.vinculacion)
+        assertEquals(1, mundo.cola.encolados.size)
+    }
+
+    /** La hoja pide el GPS sola al abrirse y queda en su estado. */
+    @Test
+    fun `la hoja de vincular pide la ubicacion sola`() = runTest(testDispatcher) {
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular()
         )
-        assertTrue("no se encoló nada", mundo.cola.encolados.isEmpty())
+        vm.cargar()
+        advanceUntilIdle()
+        vm.abrirVinculacion()
+        vm.pedirUbicacionDeVinculacion()
+        advanceUntilIdle()
+
+        assertEquals(
+            GarantiasFixtures.UBICACION,
+            checkNotNull(vm.state.value.vinculacion).ubicacion
+        )
     }
 
     @Test
