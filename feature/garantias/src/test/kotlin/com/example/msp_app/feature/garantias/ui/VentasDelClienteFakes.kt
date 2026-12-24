@@ -4,6 +4,7 @@ import com.example.msp_app.feature.garantias.data.http.VentasDelClienteDto
 import com.example.msp_app.feature.garantias.data.http.aDominio
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.GarantiaAbierta
+import com.example.msp_app.feature.garantias.domain.model.LecturaGuardada
 import com.example.msp_app.feature.garantias.domain.port.VentasDelClientePort
 import com.google.gson.Gson
 
@@ -30,6 +31,11 @@ internal class VentasDelClienteFalsas(
 
     /** `null`: la consulta por folio no existe en el servidor (falla con 404). */
     var porFolio: ((String) -> ClienteConVentas)? = null
+
+    /** Lo último que "bajó" en este teléfono; `null` = nunca bajó nada. */
+    var guardada: LecturaGuardada? = null
+
+    override suspend fun ultimaLectura(clienteId: Int): LecturaGuardada? = guardada
 
     override suspend fun ventaPorFolio(clienteId: Int, folio: String): ClienteConVentas {
         foliosPedidos += folio

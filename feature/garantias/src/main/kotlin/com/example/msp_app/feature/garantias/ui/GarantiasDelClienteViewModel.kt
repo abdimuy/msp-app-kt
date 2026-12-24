@@ -2,9 +2,11 @@ package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
@@ -23,7 +25,12 @@ data class GarantiasDelCliente(
     val abiertas: Int = 0,
     val porEnviar: Int = 0,
     /** Por folio de la venta: qué garantía ya tiene y a cuál se abre al tocarla. */
-    val porVenta: Map<String, GarantiaDeUnaVenta> = emptyMap()
+    val porVenta: Map<String, GarantiaDeUnaVenta> = emptyMap(),
+    /**
+     * Una banda por garantía abierta (de sus ventas, por vincular y las que
+     * este teléfono no ha mandado), para el detalle del cliente.
+     */
+    val bandas: List<BandaParaPintar> = emptyList()
 )
 
 /** La garantía que una venta ya tiene: [rotulo] para la hoja y [referencia] para abrirla. */
@@ -54,12 +61,22 @@ class GarantiasDelClienteViewModel @Inject constructor(
             mutable.value = GarantiasDelCliente(
                 abiertas = locales.size,
                 porEnviar = porEnviar,
-                porVenta = delTelefono(locales)
+                porVenta = delTelefono(locales),
+                bandas = bandasDelTelefono(locales)
             )
             val leidas = withTimeoutOrNull(ESPERA_MS) {
                 withContext(io) { leerVentas.ejecutar(clienteId) }
-            } as? VentasLeidas.Listas ?: return@launch
-            val delServidor = leidas.cliente.ventas.filter { it.garantiaAbierta != null }
+            }
+            val sinSenal = leidas == null ||
+                (leidas as? VentasLeidas.Fallo)?.fallo == FalloDeVentas.SIN_SENAL
+            // Sin señal, lo último que bajó: así la banda no se pierde en la calle.
+            val guardada = if (sinSenal) {
+                withContext(io) { leerVentas.ultimaGuardada(clienteId) }?.cliente
+            } else {
+                null
+            }
+            val cliente = (leidas as? VentasLeidas.Listas)?.cliente ?: guardada ?: return@launch
+            val delServidor = cliente.ventas.filter { it.garantiaAbierta != null }
             val deServidor = delServidor.associate { venta ->
                 val abierta = checkNotNull(venta.garantiaAbierta)
                 val local = locales.firstOrNull { it.folioId == abierta.id }
@@ -73,18 +90,80 @@ class GarantiasDelClienteViewModel @Inject constructor(
                 )
             }
             mutable.value = GarantiasDelCliente(
-                abiertas = delServidor.size + porEnviar,
+                bandas = bandasConServidor(cliente, locales),
+                abiertas = delServidor.size + cliente.porVincular.size + porEnviar,
                 porEnviar = porEnviar,
                 // Lo que este teléfono guardó y no ha salido manda sobre la lista.
                 porVenta = deServidor + delTelefono(
                     locales.filter {
                         // Por enviar, o ya abierta pero fuera de las 20 ventas de la lista.
                         it.folioId == null ||
-                            leidas.cliente.ventas.none { v -> v.folio.trim() == it.ventaFolio?.trim() }
+                            cliente.ventas.none { v -> v.folio.trim() == it.ventaFolio?.trim() }
                     }
                 )
             )
         }
+    }
+
+    /** Sin lectura del servidor: lo que este teléfono sigue, sin las rechazadas. */
+    private fun bandasDelTelefono(locales: List<FolioSeguido>): List<BandaParaPintar> =
+        locales.map { local ->
+            if (local.folioId == null) {
+                BandasDeGarantia.porEnviar(local.id, local.ventaFolio?.trim())
+            } else {
+                BandasDeGarantia.delServidor(null, local.id, local.ventaFolio?.trim())
+            }
+        }
+
+    /**
+     * Con la lectura del servidor. Lo que este teléfono guardó y no ha salido
+     * manda sobre lo del servidor para esa venta; un folio ya enviado que la
+     * lista no nombra (venta fuera de las 20 recientes) se queda como abierto.
+     */
+    private fun bandasConServidor(
+        cliente: ClienteConVentas,
+        locales: List<FolioSeguido>
+    ): List<BandaParaPintar> {
+        val porEnviar = locales.filter { it.folioId == null }
+        val ventasPorEnviar = porEnviar.mapNotNull {
+            it.ventaFolio?.trim()?.takeIf(String::isNotEmpty)
+        }.toSet()
+        val idsDelServidor = cliente.ventas.mapNotNull { it.garantiaAbierta?.id } +
+            cliente.porVincular.map { it.id }
+        val deVentas = cliente.ventas
+            .filter { it.garantiaAbierta != null && it.folio.trim() !in ventasPorEnviar }
+            .map { venta ->
+                val abierta = checkNotNull(venta.garantiaAbierta)
+                BandasDeGarantia.delServidor(
+                    banda = abierta.banda,
+                    referencia = locales.firstOrNull { it.folioId == abierta.id }?.id ?: abierta.id,
+                    ventaFolio = venta.folio.trim(),
+                    articulo = venta.articulos.firstOrNull()?.nombre
+                )
+            }
+        val sinVenta = cliente.porVincular.map { abierta ->
+            BandasDeGarantia.delServidor(
+                banda = abierta.banda,
+                referencia = locales.firstOrNull { it.folioId == abierta.id }?.id ?: abierta.id,
+                ventaFolio = null
+            )
+        }
+        val noEnviadas = porEnviar.map { local ->
+            val folio = local.ventaFolio?.trim()?.takeIf(String::isNotEmpty)
+            BandasDeGarantia.porEnviar(
+                referencia = local.id,
+                ventaFolio = folio,
+                articulo = cliente.ventas.firstOrNull { it.folio.trim() == folio }
+                    ?.articulos?.firstOrNull()?.nombre
+            )
+        }
+        val fueraDeLaLista = locales
+            .filter { local ->
+                local.folioId != null && local.folioId !in idsDelServidor &&
+                    cliente.ventas.none { it.folio.trim() == local.ventaFolio?.trim() }
+            }
+            .map { BandasDeGarantia.delServidor(null, it.id, it.ventaFolio?.trim()) }
+        return deVentas + sinVenta + noEnviadas + fueraDeLaLista
     }
 
     private fun delTelefono(locales: List<FolioSeguido>): Map<String, GarantiaDeUnaVenta> =

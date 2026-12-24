@@ -26,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +58,8 @@ import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
 import com.example.msp_app.feature.pagos.ui.components.AccionDeNotas
 import com.example.msp_app.feature.pagos.ui.components.AccionesDelCliente
 import com.example.msp_app.feature.pagos.ui.components.AfordanteDeLaFicha
+import com.example.msp_app.feature.pagos.ui.components.BandaDeGarantia
+import com.example.msp_app.feature.pagos.ui.components.BandaDeGarantiaEnPantalla
 import com.example.msp_app.feature.pagos.ui.components.BloqueDeIdentidad
 import com.example.msp_app.feature.pagos.ui.components.CifrasDelCliente
 import com.example.msp_app.feature.pagos.ui.components.ControlesFlotantes
@@ -64,6 +69,7 @@ import com.example.msp_app.feature.pagos.ui.components.EncabezadoCompacto
 import com.example.msp_app.feature.pagos.ui.components.FondoDeLaPuerta
 import com.example.msp_app.feature.pagos.ui.components.HojaContinua
 import com.example.msp_app.feature.pagos.ui.components.HojaDeAbono
+import com.example.msp_app.feature.pagos.ui.components.HojaDeGarantiasAbiertas
 import com.example.msp_app.feature.pagos.ui.components.HojaDeLaFicha
 import com.example.msp_app.feature.pagos.ui.components.MenuDelDock
 import com.example.msp_app.feature.pagos.ui.components.RADIO_DEL_TELON
@@ -84,6 +90,7 @@ import com.example.msp_app.feature.pagos.ui.components.VeloDeLaBarraDeEstado
 import com.example.msp_app.feature.pagos.ui.components.VentaEnLaHoja
 import com.example.msp_app.feature.pagos.ui.components.VerTodos
 import com.example.msp_app.feature.pagos.ui.components.altoDelFondo
+import com.example.msp_app.feature.pagos.ui.components.bandaDelCliente
 
 /** `testTag` del título de la pantalla — el nombre del cliente. */
 const val TITULO_DE_CLIENTE_TAG: String = "pagos_titulo_cliente"
@@ -212,6 +219,10 @@ fun DetalleClienteScreen(
             garantia = resumenDeGarantias?.let { resumen ->
                 accionDeGarantiaDelCliente(resumen, onAbrir = viewModel::elegirGarantia)
             },
+            garantiasAbiertas = GarantiasEnElCliente(
+                bandas = resumenDeGarantias?.bandas.orEmpty(),
+                onAbrir = { referencia -> garantiaV2?.onVerGarantia?.invoke(referencia) }
+            ),
             // Las tres acciones que salen de la app las resuelve el ViewModel
             // por `AccionesExternasPort`, no la navegación: `:app` no tiene por
             // qué saber cómo se marca un teléfono, y el fallo de abrirlas tiene
@@ -265,7 +276,19 @@ data class ResumenDeGarantias(
     val abiertas: Int = 0,
     val porEnviar: Int = 0,
     /** Por folio de la venta: lo que dice la hoja y a qué garantía abre. */
-    val porVenta: Map<String, GarantiaExistente> = emptyMap()
+    val porVenta: Map<String, GarantiaExistente> = emptyMap(),
+    /** Una por garantía abierta (ventas, por vincular y por enviar), para la banda. */
+    val bandas: List<BandaDeGarantia> = emptyList()
+)
+
+/**
+ * Las garantías abiertas del cliente para su banda: [bandas] ya redactadas y
+ * [onAbrir], que abre la elegida por su referencia.
+ */
+@Immutable
+data class GarantiasEnElCliente(
+    val bandas: List<BandaDeGarantia> = emptyList(),
+    val onAbrir: (referencia: String) -> Unit = {}
 )
 
 /** Una venta que ya tiene garantía: [rotulo] para la hoja y [referencia] para abrirla. */
@@ -392,8 +415,11 @@ fun DetalleClienteContent(
     onVerUbicacion: (() -> Unit)? = null,
     garantia: AccionDeGarantia? = null,
     garantiasDeLasVentas: Map<Int, String> = emptyMap(),
-    suelo: (@Composable (onTocar: () -> Unit) -> Unit)? = null
+    suelo: (@Composable (onTocar: () -> Unit) -> Unit)? = null,
+    garantiasAbiertas: GarantiasEnElCliente = GarantiasEnElCliente()
 ) {
+    // La hoja "¿Cuál garantía?" (con dos o más abiertas).
+    var eligiendoGarantia by rememberSaveable { mutableStateOf(false) }
     val backdrop = rememberMspBackdrop()
     // **Dos backdrops, no uno.** El del contenido lo escribe el dock, abajo; el
     // del fondo lo escriben el telón y el velo de la barra de estado, que van
@@ -466,7 +492,16 @@ fun DetalleClienteContent(
                     onAbrirVenta = onAbrirVenta,
                     contacto = contacto,
                     onEditarFicha = fichaDelCliente.onEditar,
-                    onVerUbicacion = onVerUbicacion
+                    onVerUbicacion = onVerUbicacion,
+                    banda = bandaDelCliente(garantiasAbiertas.bandas, detalle.ventas),
+                    onTocarBanda = {
+                        val bandas = garantiasAbiertas.bandas
+                        if (bandas.size == 1) {
+                            garantiasAbiertas.onAbrir(bandas.single().referencia)
+                        } else {
+                            eligiendoGarantia = true
+                        }
+                    }
                 )
             }
         }
@@ -553,6 +588,17 @@ fun DetalleClienteContent(
         onNota = fichaDelCliente.onNota,
         onGuardar = fichaDelCliente.onGuardar
     )
+    if (eligiendoGarantia && garantiasAbiertas.bandas.size > 1 && state.detalle != null) {
+        HojaDeGarantiasAbiertas(
+            bandas = garantiasAbiertas.bandas,
+            ventas = state.detalle.ventas,
+            onAbrir = { referencia ->
+                eligiendoGarantia = false
+                garantiasAbiertas.onAbrir(referencia)
+            },
+            onCerrar = { eligiendoGarantia = false }
+        )
+    }
     val eleccion = state.eleccionDeCuenta
     if (eleccion != null && state.detalle != null) {
         HojaDeAbono(
@@ -614,7 +660,9 @@ private fun CuerpoDelCliente(
     onAbrirVenta: (Int) -> Unit,
     contacto: AccionesDeContacto,
     onEditarFicha: () -> Unit,
-    onVerUbicacion: (() -> Unit)?
+    onVerUbicacion: (() -> Unit)?,
+    banda: BandaDeGarantia? = null,
+    onTocarBanda: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -654,6 +702,12 @@ private fun CuerpoDelCliente(
         )
         HojaDeIdentidad(detalle, contacto)
         Spacer(Modifier.height(MspTheme.spacing.sm + MspTheme.spacing.xs))
+        // La garantía abierta (una, o "N garantías abiertas"), antes de la nota
+        // y del dinero. Sin garantía no hay banda ni aire.
+        banda?.let {
+            BandaDeGarantiaEnPantalla(it, onTocar = onTocarBanda)
+            Spacer(Modifier.height(MspTheme.spacing.sm + MspTheme.spacing.xs))
+        }
         // **La nota, arriba.** Decisión del dueño: *"están hasta abajo y en
         // diminuto, casi no se ven"*. Sube ANTES del bloque del dinero, que es
         // el costo que esto tiene y que hasta ahora era el argumento para

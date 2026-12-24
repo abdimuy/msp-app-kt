@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.application
 
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
+import com.example.msp_app.feature.garantias.domain.model.LecturaGuardada
 import com.example.msp_app.feature.garantias.domain.port.VentasDelClientePort
 import java.io.IOException
 import javax.inject.Inject
@@ -47,6 +48,16 @@ class LeerVentasDelCliente @Inject constructor(
     /** Sólo la venta con ese [folio] (0 o 1), de cualquier antigüedad. */
     suspend fun ejecutarPorFolio(clienteId: Int, folio: String): VentasLeidas =
         leer { ventas.ventaPorFolio(clienteId, folio) }
+
+    /** Lo último que bajó de [ejecutar], sin red; `null` si nunca bajó o no se puede leer. */
+    @Suppress("TooGenericExceptionCaught")
+    suspend fun ultimaGuardada(clienteId: Int): LecturaGuardada? = try {
+        ventas.ultimaLectura(clienteId)
+    } catch (cancelada: CancellationException) {
+        throw cancelada
+    } catch (_: RuntimeException) {
+        null
+    }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun leer(lectura: suspend () -> ClienteConVentas): VentasLeidas = try {

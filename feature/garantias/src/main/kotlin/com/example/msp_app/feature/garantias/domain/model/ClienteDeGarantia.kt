@@ -1,5 +1,6 @@
 package com.example.msp_app.feature.garantias.domain.model
 
+import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -47,10 +48,51 @@ data class ArticuloDeVenta(
     val unidades: String
 )
 
-/** El folio de garantía que la venta ya tiene abierto (ni cerrado ni cancelado). */
+/**
+ * El folio de garantía que la venta ya tiene abierto (ni cerrado ni cancelado).
+ *
+ * [banda] es lo que el servidor decidió pintar de él en el detalle de venta y
+ * de cliente (contrato, "Banda de garantía"); `null` cuando el servidor no la
+ * mandó (versión anterior del API).
+ */
 data class GarantiaAbierta(
     val id: String,
-    val folio: String
+    val folio: String,
+    val banda: BandaDelServidor? = null
+)
+
+/** El color de la banda, tal como lo manda el servidor (`tono`). */
+enum class TonoDeGarantia(val wireValue: String) {
+    EN_CURSO("en_curso"),
+    TE_TOCA("te_toca"),
+    LISTA("lista"),
+    ATENCION("atencion");
+
+    companion object {
+        /** Un `tono` desconocido o ausente se pinta como [EN_CURSO]: nunca tumba la lectura. */
+        fun deWire(valor: String?): TonoDeGarantia =
+            entries.firstOrNull { it.wireValue == valor?.trim() } ?: EN_CURSO
+    }
+}
+
+/**
+ * La banda de una garantía abierta: paso, etiqueta, color y lo que le toca al
+ * cobrador. **Todo lo decide el servidor**; el teléfono sólo la pinta.
+ *
+ * [estado] es el grupo de la lista de garantías (`por_recolectar`,
+ * `en_oficina`, `por_entregar`, `terminado`). [teToca] vacío significa que al
+ * cobrador no le toca nada.
+ */
+data class BandaDelServidor(
+    val estado: String,
+    val paso: Int,
+    val pasosTotal: Int,
+    val etiqueta: String,
+    val desde: Instant?,
+    val diasEnFase: Int,
+    val detenido: Boolean,
+    val tono: TonoDeGarantia,
+    val teToca: String
 )
 
 /**
@@ -84,8 +126,19 @@ data class ClienteConVentas(
     val clienteId: Int,
     val nombre: String,
     val domicilio: DomicilioDeGarantia,
-    val ventas: List<VentaDeGarantia>
+    val ventas: List<VentaDeGarantia>,
+    /** Folios de cliente abiertos que todavía no tienen venta (`garantias_por_vincular`). */
+    val porVincular: List<GarantiaAbierta> = emptyList()
 ) {
     val requiereCalle: Boolean
         get() = domicilio.calle.isBlank()
 }
+
+/**
+ * La última lectura de las ventas del cliente que el teléfono guardó, y
+ * cuándo se leyó: lo que se pinta sin señal.
+ */
+data class LecturaGuardada(
+    val cliente: ClienteConVentas,
+    val leidaEn: Instant
+)

@@ -79,6 +79,8 @@ import com.example.msp_app.feature.pagos.domain.model.UbicacionDelCobro
 import com.example.msp_app.feature.pagos.ui.components.AIRE_DEL_DOCK_TAG
 import com.example.msp_app.feature.pagos.ui.components.AccionDeCondonar
 import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
+import com.example.msp_app.feature.pagos.ui.components.BandaDeGarantia
+import com.example.msp_app.feature.pagos.ui.components.BandaDeGarantiaEnPantalla
 import com.example.msp_app.feature.pagos.ui.components.BloqueDelMes
 import com.example.msp_app.feature.pagos.ui.components.ContactoEnLinea
 import com.example.msp_app.feature.pagos.ui.components.ControlesFlotantes
@@ -219,6 +221,12 @@ fun DetalleVentaScreen(
  */
 @Immutable
 data class GarantiaV2DeLaVenta(
+    /**
+     * La banda de color de la garantía, arriba en el contenido; `null` sin
+     * garantía abierta. Va primero para que `GarantiaV2DeLaVenta { … }` siga
+     * siendo la [accion].
+     */
+    val banda: @Composable (venta: VentaParaGarantia) -> BandaDeGarantia? = { null },
     val accion: @Composable (venta: VentaParaGarantia) -> AccionDeGarantia
 )
 
@@ -280,18 +288,18 @@ fun DetalleVentaContent(
     var verDatos by rememberSaveable { mutableStateOf(false) }
     val backdrop = rememberMspBackdrop()
     val riel = rememberScrollState()
-    val garantia = state.detalle
+    val paraGarantia = state.detalle
         ?.takeIf { it.folio.isNotBlank() }
         ?.let { detalle ->
-            garantiaV2?.accion?.invoke(
-                VentaParaGarantia(
-                    clienteId = detalle.clienteId,
-                    folio = detalle.folio,
-                    clienteNombre = detalle.clienteNombre,
-                    fecha = detalle.fechaVenta?.toString()
-                )
+            VentaParaGarantia(
+                clienteId = detalle.clienteId,
+                folio = detalle.folio,
+                clienteNombre = detalle.clienteNombre,
+                fecha = detalle.fechaVenta?.toString()
             )
         }
+    val garantia = paraGarantia?.let { venta -> garantiaV2?.accion?.invoke(venta) }
+    val bandaDeGarantia = paraGarantia?.let { venta -> garantiaV2?.banda?.invoke(venta) }
     // El recorrido del encabezado compacto es lo que mide el bloque del título
     // (cliente, producto, folio): cuando eso salió de pantalla, entra el
     // compacto al 70 %, igual que en el detalle de cliente.
@@ -324,7 +332,10 @@ fun DetalleVentaContent(
                         onVerGarantia = onVerGarantia,
                         onVerContactos = onVerContactos,
                         onVerDatos = { verDatos = true },
-                        onVerUbicacionDelContacto = onVerUbicacionDelContacto
+                        onVerUbicacionDelContacto = onVerUbicacionDelContacto,
+                        bandaDeGarantia = bandaDeGarantia,
+                        // Tocar la banda es lo mismo que "Garantía" del menú: abre esa garantía.
+                        onTocarBandaDeGarantia = { garantia?.onAbrir?.invoke() }
                     ),
                     toque = ToqueDeLaFila(
                         // La línea del CLIENTE entero: "el último de la cuenta"
@@ -420,7 +431,9 @@ private data class AccionesDelCuerpo(
     val onVerGarantia: () -> Unit,
     val onVerContactos: () -> Unit,
     val onVerDatos: () -> Unit,
-    val onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)?
+    val onVerUbicacionDelContacto: ((UbicacionDelCobro, pagoId: String) -> Unit)?,
+    val bandaDeGarantia: BandaDeGarantia? = null,
+    val onTocarBandaDeGarantia: () -> Unit = {}
 )
 
 @Composable
@@ -494,6 +507,12 @@ private fun CuerpoDeLaVenta(
         renglonDelDetalle(detalle.estado, detalle.compromiso, detalle.hoy, ocultos)?.let {
             Spacer(Modifier.height(MspTheme.spacing.sm))
             RenglonDeCompromiso(it)
+        }
+        // La garantía abierta, apilada con el mismo aire que la promesa. Sin
+        // garantía (o con la bandera apagada) no hay banda ni aire.
+        acciones.bandaDeGarantia?.let {
+            Spacer(Modifier.height(MspTheme.spacing.sm))
+            BandaDeGarantiaEnPantalla(it, onTocar = acciones.onTocarBandaDeGarantia)
         }
         Spacer(Modifier.height(MspTheme.spacing.sm + MspTheme.spacing.xs))
         TarjetaDelSaldo(detalle, ocultos, acciones.onVerDatos)

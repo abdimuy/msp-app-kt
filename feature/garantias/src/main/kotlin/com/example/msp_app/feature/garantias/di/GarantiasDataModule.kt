@@ -22,6 +22,8 @@ import com.example.msp_app.feature.garantias.data.files.CamaraDeGarantiaAdapter
 import com.example.msp_app.feature.garantias.data.files.FirmaDeConformidadAdapter
 import com.example.msp_app.feature.garantias.data.http.CuerposDeCapturaAdapter
 import com.example.msp_app.feature.garantias.data.http.GarantiasRemotasAdapter
+import com.example.msp_app.feature.garantias.data.http.RecuerdoDeVentasDelCliente
+import com.example.msp_app.feature.garantias.data.http.RecuerdoEnArchivo
 import com.example.msp_app.feature.garantias.data.http.VentasDelClienteAdapter
 import com.example.msp_app.feature.garantias.data.queue.ProcesadorDeLaCola
 import com.example.msp_app.feature.garantias.data.ubicacion.UbicacionDeGarantiaAdapter
@@ -189,4 +191,7 @@ internal abstract class GarantiasBindingsModule {
 
     @Binds
     abstract fun ventasDelCliente(impl: VentasDelClienteAdapter): VentasDelClientePort
+
+    @Binds
+    abstract fun recuerdoDeVentas(impl: RecuerdoEnArchivo): RecuerdoDeVentasDelCliente
 }

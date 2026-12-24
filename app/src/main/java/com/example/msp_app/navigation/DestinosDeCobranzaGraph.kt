@@ -9,8 +9,11 @@ import com.example.msp_app.BuildConfig
 import com.example.msp_app.core.navegacion.ui.AperturaPorGesto
 import com.example.msp_app.core.speech.ui.DescargaDelDictadoConectada
 import com.example.msp_app.core.speech.ui.DictadoRutas
+import com.example.msp_app.feature.garantias.ui.BandaParaPintar
 import com.example.msp_app.feature.garantias.ui.EntradaDeGarantiaDeVenta
 import com.example.msp_app.feature.garantias.ui.GarantiasV2Rutas
+import com.example.msp_app.feature.garantias.ui.TonoDeLaBanda
+import com.example.msp_app.feature.garantias.ui.banda
 import com.example.msp_app.feature.garantias.ui.components.estadoDeLaGarantiaDeLaVenta
 import com.example.msp_app.feature.garantias.ui.components.garantiasDelCliente
 import com.example.msp_app.feature.garantias.ui.destinoDeGarantiasV2
@@ -24,6 +27,8 @@ import com.example.msp_app.feature.pagos.ui.ResumenDeGarantias
 import com.example.msp_app.feature.pagos.ui.UbicacionEnElDetalle
 import com.example.msp_app.feature.pagos.ui.UbicacionEnLaBitacora
 import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
+import com.example.msp_app.feature.pagos.ui.components.BandaDeGarantia
+import com.example.msp_app.feature.pagos.ui.components.TonoDeGarantia
 import com.example.msp_app.feature.pagos.ui.destinoDeBitacora
 import com.example.msp_app.feature.pagos.ui.destinoDeDetalleCliente
 import com.example.msp_app.feature.pagos.ui.destinoDeListaDeClientes
@@ -155,7 +160,8 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
                         porEnviar = garantias.porEnviar,
                         porVenta = garantias.porVenta.mapValues { (_, g) ->
                             GarantiaExistente(g.rotulo, g.referencia)
-                        }
+                        },
+                        bandas = garantias.bandas.map { it.aBandaDePagos() }
                     )
                 },
                 onVerGarantia = { referencia ->
@@ -272,7 +278,14 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
         // también sin señal) vive en `:feature:garantias`; aquí sólo se coloca y
         // se navega. Apagada (`null`) deja la tarjeta legada como estaba.
         garantiaV2 = if (BuildConfig.GARANTIAS_V2) {
-            GarantiaV2DeLaVenta { venta ->
+            GarantiaV2DeLaVenta(
+                // La banda de color sale del mismo estado que el renglón del menú.
+                banda = { venta ->
+                    estadoDeLaGarantiaDeLaVenta(venta.clienteId, venta.folio)
+                        .banda(venta.folio)
+                        ?.aBandaDePagos()
+                }
+            ) { venta ->
                 val entrada = estadoDeLaGarantiaDeLaVenta(venta.clienteId, venta.folio)
                 AccionDeGarantia(
                     texto = entrada.rotuloDelMenu(),
@@ -565,3 +578,25 @@ private fun puertosDelTicketLegadoDeVisita(context: Context): TicketLegadoDeVisi
         context.applicationContext,
         TicketLegadoDeVisitaEntryPoint::class.java
     )
+
+/**
+ * La banda que redactó `:feature:garantias`, en el tipo que pinta
+ * `:feature:pagos`. Campo por campo: aquí no se decide nada.
+ */
+private fun BandaParaPintar.aBandaDePagos(): BandaDeGarantia = BandaDeGarantia(
+    titulo = titulo,
+    subtitulo = subtitulo,
+    tono = when (tono) {
+        TonoDeLaBanda.EN_CURSO -> TonoDeGarantia.EN_CURSO
+        TonoDeLaBanda.TE_TOCA -> TonoDeGarantia.TE_TOCA
+        TonoDeLaBanda.LISTA -> TonoDeGarantia.LISTA
+        TonoDeLaBanda.ATENCION -> TonoDeGarantia.ATENCION
+        TonoDeLaBanda.POR_ENVIAR -> TonoDeGarantia.POR_ENVIAR
+    },
+    paso = paso,
+    pasosTotal = pasosTotal,
+    referencia = referencia,
+    ventaFolio = ventaFolio,
+    estadoCorto = estadoCorto,
+    articulo = articulo
+)
