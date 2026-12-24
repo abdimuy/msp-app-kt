@@ -202,6 +202,9 @@ class RecoleccionViewModel @Inject constructor(
         }
     }
 
+    /** Los bytes de una foto ya tomada, para su miniatura; `null` si no se puede leer. */
+    suspend fun leerFoto(ruta: String): ByteArray? = withContext(io) { archivos.leer(ruta) }
+
     /** Quita una foto de la recolección y borra su archivo: todavía no está en cola. */
     fun quitarFoto(clave: String) {
         val actual = mutable.value

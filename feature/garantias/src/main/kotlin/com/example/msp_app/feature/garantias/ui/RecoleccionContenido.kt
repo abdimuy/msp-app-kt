@@ -2,6 +2,10 @@
 
 package com.example.msp_app.feature.garantias.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,10 +25,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.exifinterface.media.ExifInterface
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
@@ -38,6 +48,8 @@ import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val TAMANO_MINIATURA_FOTO = 96.dp
 private val TAMANO_ICONO_UBICACION = 32.dp
@@ -58,7 +70,8 @@ fun RecoleccionContenido(
     onPedirUbicacion: () -> Unit,
     onGuardar: () -> Unit,
     onAtras: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    leerFoto: suspend (String) -> ByteArray? = { null }
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -99,7 +112,8 @@ fun RecoleccionContenido(
                     SeccionDeFotos(
                         fotos = state.fotos,
                         onTomarFoto = onTomarFoto,
-                        onQuitarFoto = onQuitarFoto
+                        onQuitarFoto = onQuitarFoto,
+                        leerFoto = leerFoto
                     )
                     FilaDeUbicacion(
                         ubicacion = state.ubicacion,
@@ -206,7 +220,8 @@ private fun BotonDeAccion(accion: AccionDeGarantia, elegida: Boolean, onAccion: 
 private fun SeccionDeFotos(
     fotos: List<FotoDeCaptura>,
     onTomarFoto: () -> Unit,
-    onQuitarFoto: (String) -> Unit
+    onQuitarFoto: (String) -> Unit,
+    leerFoto: suspend (String) -> ByteArray?
 ) {
     val titulo = if (fotos.isEmpty()) {
         TextosDeGarantias.FOTOS_DEL_ARTICULO
@@ -226,6 +241,7 @@ private fun SeccionDeFotos(
                 fotos.forEach { foto ->
                     MiniaturaDeFoto(
                         foto = foto,
+                        leerFoto = leerFoto,
                         onQuitar = { onQuitarFoto(foto.clave) }
                     )
                 }
@@ -250,25 +266,36 @@ private fun SeccionDeFotos(
 }
 
 @Composable
-private fun MiniaturaDeFoto(foto: FotoDeCaptura, onQuitar: () -> Unit) {
+private fun MiniaturaDeFoto(
+    foto: FotoDeCaptura,
+    leerFoto: suspend (String) -> ByteArray?,
+    onQuitar: () -> Unit
+) {
     val colors = MspTheme.colors
     Box(
         modifier = Modifier
             .size(TAMANO_MINIATURA_FOTO)
             .clip(MspTheme.shapes.tile)
             .background(colors.surface2)
-            .padding(MspTheme.spacing.xs)
     ) {
-        Text(
-            text = foto.rutaArchivo.substringAfterLast('/'),
-            style = MspTheme.type.caption,
-            color = colors.onSurfaceMuted,
-            modifier = Modifier.align(Alignment.BottomStart)
-        )
+        val imagen by produceState<ImageBitmap?>(initialValue = null, foto.rutaArchivo) {
+            value = leerFoto(foto.rutaArchivo)?.let { bytes ->
+                withContext(Dispatchers.Default) { miniaturaDe(bytes) }
+            }
+        }
+        imagen?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().clip(MspTheme.shapes.tile)
+            )
+        }
         Box(
             modifier = Modifier
-                .size(TAMANO_BOTON_QUITAR)
                 .align(Alignment.TopEnd)
+                .padding(MspTheme.spacing.xs)
+                .size(TAMANO_BOTON_QUITAR)
                 .clip(MspTheme.shapes.chip)
                 .background(colors.onSurface.copy(alpha = 0.7f))
                 .clickable(onClick = onQuitar),
@@ -282,3 +309,53 @@ private fun MiniaturaDeFoto(foto: FotoDeCaptura, onQuitar: () -> Unit) {
         }
     }
 }
+
+/**
+ * La foto reducida para la miniatura: se decodifica con un muestreo que la
+ * deja cerca de [LADO_MINIATURA_PX] y se endereza según su EXIF. `null` si los
+ * bytes no son una imagen.
+ */
+private fun miniaturaDe(bytes: ByteArray): ImageBitmap? {
+    val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limites)
+    if (limites.outWidth <= 0 || limites.outHeight <= 0) return null
+    var muestreo = 1
+    while (minOf(limites.outWidth, limites.outHeight) / (muestreo * 2) >= LADO_MINIATURA_PX) {
+        muestreo *= 2
+    }
+    val bitmap = BitmapFactory.decodeByteArray(
+        bytes,
+        0,
+        bytes.size,
+        BitmapFactory.Options().apply { inSampleSize = muestreo }
+    ) ?: return null
+    val grados = runCatching {
+        when (
+            ExifInterface(bytes.inputStream()).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        ) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+    }.getOrDefault(0f)
+    val derecho = if (grados == 0f) {
+        bitmap
+    } else {
+        Bitmap.createBitmap(
+            bitmap,
+            0,
+            0,
+            bitmap.width,
+            bitmap.height,
+            Matrix().apply { postRotate(grados) },
+            true
+        )
+    }
+    return derecho.asImageBitmap()
+}
+
+private const val LADO_MINIATURA_PX = 256

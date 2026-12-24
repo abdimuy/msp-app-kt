@@ -376,7 +376,8 @@ private fun RutaDeRecoleccion(
         onQuitarFoto = viewModel::quitarFoto,
         onPedirUbicacion = pedirUbicacion,
         onGuardar = viewModel::guardar,
-        onAtras = onAtras
+        onAtras = onAtras,
+        leerFoto = viewModel::leerFoto
     )
 }
 

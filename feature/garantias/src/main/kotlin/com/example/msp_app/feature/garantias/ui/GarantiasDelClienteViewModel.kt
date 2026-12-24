@@ -10,6 +10,7 @@ import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
+import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -168,7 +169,7 @@ class GarantiasDelClienteViewModel @Inject constructor(
         val fueraDeLaLista = locales
             .filter { local ->
                 local.folioId != null && local.folioId !in idsDelServidor &&
-                    cliente.ventas.none { it.folio.trim() == local.ventaFolio?.trim() }
+                    cliente.ventas.none { esDeLaVenta(local, it) }
             }
             .map { BandasDeGarantia.delServidor(null, it.id, it.ventaFolio?.trim()) }
         return deVentas + sinVenta + noEnviadas + fueraDeLaLista
@@ -184,6 +185,14 @@ class GarantiasDelClienteViewModel @Inject constructor(
         return sinVenta + conVenta.groupBy { checkNotNull(it.ventaFolio).trim() }
             .values.map { delaVenta -> delaVenta.maxBy { it.abiertoEn } }
     }
+
+    /**
+     * El folio local es de esa venta: por su folio, o por su id cuando el
+     * teléfono la siguió desde la oficina y no capturó el folio de la venta.
+     */
+    private fun esDeLaVenta(local: FolioSeguido, venta: VentaDeGarantia): Boolean =
+        venta.folio.trim() == local.ventaFolio?.trim() ||
+            (local.ventaId != null && local.ventaId == venta.ventaId)
 
     private fun delTelefono(locales: List<FolioSeguido>): Map<String, GarantiaDeUnaVenta> =
         locales.sortedBy { it.actualizadoEn }.mapNotNull { local ->

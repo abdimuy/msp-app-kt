@@ -68,6 +68,7 @@ dependencies {
     // `FileProvider` del `content://` que la cámara escribe: el adaptador de
     // cámara necesita `androidx.core` para construirlo.
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.exifinterface) // orientación de la miniatura de la foto
     // GPS de la recolección y de la entrega. Es la única dependencia Android
     // pesada del módulo y vive detrás del puerto `UbicacionDeGarantiaPort`.
     implementation(libs.play.services.location)

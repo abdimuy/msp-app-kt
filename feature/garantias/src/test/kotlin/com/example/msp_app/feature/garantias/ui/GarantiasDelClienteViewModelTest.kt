@@ -148,6 +148,25 @@ class GarantiasDelClienteViewModelTest {
     }
 
     @Test
+    fun `una garantia que se siguio desde la oficina y ya se cerro no queda abierta`() =
+        runTest(testDispatcher) {
+            // Adoptada: sin folio de venta, sólo su id. El servidor ya no la ve abierta.
+            val adoptada = local(
+                "srv-cerrada",
+                folioId = "srv-cerrada",
+                estado = EstadoLocalDeFolio.ABIERTO
+            )
+                .copy(ventaId = 118233)
+            val vm = vm(listOf(adoptada), conSenal())
+
+            vm.cargar(24037)
+            advanceUntilIdle()
+
+            assertEquals(1, vm.state.value.bandas.size)
+            assertEquals(false, vm.state.value.bandas.any { it.referencia == "srv-cerrada" })
+        }
+
+    @Test
     fun `un cliente sin garantias cuenta cero`() = runTest(testDispatcher) {
         val vm = vm(emptyList(), sinSenal())
 
