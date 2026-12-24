@@ -36,6 +36,9 @@ const val HOJA_DE_ABONO_TAG: String = "pagos_hoja_abono"
 /** `testTag` de cada opción de cuenta dentro de la hoja. */
 const val OPCION_DE_CUENTA_TAG: String = "pagos_hoja_abono_opcion"
 
+/** `testTag` de "Garantía abierta" / "por enviar" en la opción de una venta que ya la tiene. */
+const val GARANTIA_DE_LA_OPCION_TAG: String = "pagos_hoja_abono_opcion_garantia"
+
 /** `testTag` de la opción "No está en el teléfono" de la hoja de garantía. */
 const val OPCION_SIN_VENTA_TAG: String = "pagos_hoja_abono_sin_venta"
 
@@ -117,7 +120,8 @@ fun HojaDeAbono(
     onCerrar: () -> Unit,
     modifier: Modifier = Modifier,
     ocultos: Boolean = false,
-    destino: DestinoDeLaCuenta = DestinoDeLaCuenta.ABONO
+    destino: DestinoDeLaCuenta = DestinoDeLaCuenta.ABONO,
+    garantias: Map<Int, String> = emptyMap()
 ) {
     if (cuentas.isEmpty() && destino != DestinoDeLaCuenta.GARANTIA) return
     // El `SheetState` se crea aquí dentro, no por parámetro — mismo criterio que
@@ -143,7 +147,8 @@ fun HojaDeAbono(
             onElegir = onElegir,
             onContinuar = onContinuar,
             ocultos = ocultos,
-            destino = destino
+            destino = destino,
+            garantias = garantias
         )
     }
 }
@@ -173,7 +178,8 @@ fun CuerpoDeAbono(
     onContinuar: () -> Unit,
     modifier: Modifier = Modifier,
     ocultos: Boolean = false,
-    destino: DestinoDeLaCuenta = DestinoDeLaCuenta.ABONO
+    destino: DestinoDeLaCuenta = DestinoDeLaCuenta.ABONO,
+    garantias: Map<Int, String> = emptyMap()
 ) {
     val garantia = destino == DestinoDeLaCuenta.GARANTIA
     if (cuentas.isEmpty() && !garantia) return
@@ -215,7 +221,8 @@ fun CuerpoDeAbono(
                 cuenta = cuenta,
                 seleccionada = cuenta.ventaId == elegida,
                 ocultos = ocultos,
-                onElegir = { onElegir(cuenta.ventaId) }
+                onElegir = { onElegir(cuenta.ventaId) },
+                garantia = if (garantia) garantias[cuenta.ventaId] else null
             )
             Spacer(Modifier.height(MspTheme.spacing.sm))
         }
@@ -286,7 +293,8 @@ private fun OpcionDeCuenta(
     seleccionada: Boolean,
     ocultos: Boolean,
     onElegir: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    garantia: String? = null
 ) {
     Surface(
         onClick = onElegir,
@@ -314,6 +322,15 @@ private fun OpcionDeCuenta(
                 Spacer(Modifier.height(MspTheme.spacing.xs))
                 Box(modifier = Modifier.testTag(ESTADO_DE_LA_OPCION_TAG)) {
                     ChipDeEstado(cuenta.estado)
+                }
+                if (garantia != null) {
+                    Spacer(Modifier.height(MspTheme.spacing.xs))
+                    Text(
+                        text = garantia,
+                        style = MspTheme.type.chipLabel,
+                        color = MspTheme.colors.brand,
+                        modifier = Modifier.testTag(GARANTIA_DE_LA_OPCION_TAG)
+                    )
                 }
             }
             Column(horizontalAlignment = Alignment.End) {

@@ -16,6 +16,7 @@ import com.example.msp_app.feature.garantias.ui.components.garantiasDelCliente
 import com.example.msp_app.feature.garantias.ui.destinoDeGarantiasV2
 import com.example.msp_app.feature.garantias.ui.rotuloDelMenu
 import com.example.msp_app.feature.pagos.ui.DineroDeLaCuenta
+import com.example.msp_app.feature.pagos.ui.GarantiaExistente
 import com.example.msp_app.feature.pagos.ui.GarantiaV2DeLaVenta
 import com.example.msp_app.feature.pagos.ui.GarantiaV2DelCliente
 import com.example.msp_app.feature.pagos.ui.PagosRutas
@@ -149,7 +150,16 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
             GarantiaV2DelCliente(
                 resumen = { clienteId ->
                     val garantias = garantiasDelCliente(clienteId)
-                    ResumenDeGarantias(garantias.abiertas, garantias.porEnviar)
+                    ResumenDeGarantias(
+                        abiertas = garantias.abiertas,
+                        porEnviar = garantias.porEnviar,
+                        porVenta = garantias.porVenta.mapValues { (_, g) ->
+                            GarantiaExistente(g.rotulo, g.referencia)
+                        }
+                    )
+                },
+                onVerGarantia = { referencia ->
+                    navController.navigate(GarantiasV2Rutas.entradaVerFolio(referencia))
                 },
                 onDeVenta = { venta ->
                     navController.navigate(

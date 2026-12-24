@@ -27,6 +27,7 @@ import com.example.msp_app.feature.pagos.ui.components.CTA_PRIMARIO_TAG
 import com.example.msp_app.feature.pagos.ui.components.CTA_VISITA_TAG
 import com.example.msp_app.feature.pagos.ui.components.CuerpoDeAbono
 import com.example.msp_app.feature.pagos.ui.components.DISTINTIVO_DE_MAS_TAG
+import com.example.msp_app.feature.pagos.ui.components.GARANTIA_DE_LA_OPCION_TAG
 import com.example.msp_app.feature.pagos.ui.components.MENU_CONDONAR_TAG
 import com.example.msp_app.feature.pagos.ui.components.MENU_DEL_DOCK_TAG
 import com.example.msp_app.feature.pagos.ui.components.MENU_GARANTIA_TAG
@@ -302,6 +303,69 @@ class LaGarantiaEnElDockTest : RobolectricTestBase() {
         )
 
         assertEquals(1, puntosDeMas())
+    }
+
+    @Test
+    fun `la hoja marca la venta que ya tiene garantia y no las demas`() {
+        val ventas = PagosFixtures.detalleCliente().ventas
+        composeTestRule.setContent {
+            MspTheme(darkTheme = false, animateColors = false) {
+                CuerpoDeAbono(
+                    cuentas = ventas,
+                    elegida = null,
+                    onElegir = {},
+                    onContinuar = {},
+                    destino = DestinoDeLaCuenta.GARANTIA,
+                    garantias = mapOf(ventas.first().ventaId to "Garantía abierta")
+                )
+            }
+        }
+
+        composeTestRule.onAllNodesWithTag(GARANTIA_DE_LA_OPCION_TAG, useUnmergedTree = true)
+            .assertCountEquals(1)
+        composeTestRule.onNodeWithText("Garantía abierta", useUnmergedTree = true).assertExists()
+    }
+
+    /** Control positivo: sin mapa, ninguna venta lleva marca. */
+    @Test
+    fun `sin garantias existentes la hoja no marca ninguna venta`() {
+        composeTestRule.setContent {
+            MspTheme(darkTheme = false, animateColors = false) {
+                CuerpoDeAbono(
+                    cuentas = PagosFixtures.detalleCliente().ventas,
+                    elegida = null,
+                    onElegir = {},
+                    onContinuar = {},
+                    destino = DestinoDeLaCuenta.GARANTIA
+                )
+            }
+        }
+
+        composeTestRule.onAllNodesWithTag(GARANTIA_DE_LA_OPCION_TAG, useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    @Test
+    fun `elegir una venta con garantia abre esa garantia y no la captura`() {
+        val detalle = PagosFixtures.detalleCliente()
+        val venta = detalle.ventas.first()
+        var vista: String? = null
+        var capturas = 0
+
+        abrirGarantia(
+            GarantiaV2DelCliente(
+                resumen = { ResumenDeGarantias() },
+                onDeVenta = { capturas += 1 },
+                onSinVenta = { _, _ -> capturas += 1 },
+                onVerGarantia = { vista = it }
+            ),
+            detalle,
+            venta.ventaId,
+            mapOf(venta.folio.trim() to GarantiaExistente("Garantía abierta", "local-7"))
+        )
+
+        assertEquals("local-7", vista)
+        assertEquals("abrió la captura de una venta que ya tiene garantía", 0, capturas)
     }
 
     // --- Armado -----------------------------------------------------------------------

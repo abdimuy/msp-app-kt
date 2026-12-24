@@ -1,6 +1,7 @@
 package com.example.msp_app.feature.pagos.screenshot
 
 import com.example.msp_app.core.designsystem.theme.FontSizeLevel
+import com.example.msp_app.feature.pagos.ui.DestinoDeLaCuenta
 import com.example.msp_app.feature.pagos.ui.DetalleClienteContent
 import com.example.msp_app.feature.pagos.ui.DetalleClienteUiState
 import com.example.msp_app.feature.pagos.ui.DetalleVentaContent
@@ -8,6 +9,7 @@ import com.example.msp_app.feature.pagos.ui.DetalleVentaUiState
 import com.example.msp_app.feature.pagos.ui.GarantiaV2DeLaVenta
 import com.example.msp_app.feature.pagos.ui.PagosFixtures
 import com.example.msp_app.feature.pagos.ui.components.AccionDeGarantia
+import com.example.msp_app.feature.pagos.ui.components.CuerpoDeAbono
 import org.junit.Test
 
 /**
@@ -75,6 +77,23 @@ class DockConGarantiaScreenshotTest : PagosScreenshotTest() {
 
     @Test
     fun `cliente nueva light normal`() = cliente(nueva, dark = false, FontSizeLevel.NORMAL)
+
+    @Test
+    fun `hoja de garantia marca la venta que ya tiene garantia`() {
+        val ventas = PagosFixtures.detalleCliente().ventas
+        listOf(false, true).forEach { oscuro ->
+            capture(name = "pagos_hoja_garantia_${tema(oscuro)}_1_0", dark = oscuro) {
+                CuerpoDeAbono(
+                    cuentas = ventas,
+                    elegida = null,
+                    onElegir = {},
+                    onContinuar = {},
+                    destino = DestinoDeLaCuenta.GARANTIA,
+                    garantias = mapOf(ventas.last().ventaId to "Garantía GA-013816 · abierta")
+                )
+            }
+        }
+    }
 
     private fun venta(
         estado: String,

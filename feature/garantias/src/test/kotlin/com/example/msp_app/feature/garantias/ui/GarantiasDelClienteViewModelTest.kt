@@ -79,7 +79,7 @@ class GarantiasDelClienteViewModelTest {
         vm.cargar(24037)
         advanceUntilIdle()
 
-        assertEquals(GarantiasDelCliente(abiertas = 1, porEnviar = 0), vm.state.value)
+        assertEquals(1 to 0, vm.state.value.abiertas to vm.state.value.porEnviar)
     }
 
     @Test
@@ -89,7 +89,7 @@ class GarantiasDelClienteViewModelTest {
         vm.cargar(24037)
         advanceUntilIdle()
 
-        assertEquals(GarantiasDelCliente(abiertas = 2, porEnviar = 1), vm.state.value)
+        assertEquals(2 to 1, vm.state.value.abiertas to vm.state.value.porEnviar)
     }
 
     @Test
@@ -108,7 +108,7 @@ class GarantiasDelClienteViewModelTest {
             vm.cargar(24037)
             advanceUntilIdle()
 
-            assertEquals(GarantiasDelCliente(abiertas = 2, porEnviar = 1), vm.state.value)
+            assertEquals(2 to 1, vm.state.value.abiertas to vm.state.value.porEnviar)
         }
 
     @Test
@@ -120,4 +120,32 @@ class GarantiasDelClienteViewModelTest {
 
         assertEquals(GarantiasDelCliente(), vm.state.value)
     }
+
+    @Test
+    fun `con senal la venta con garantia abierta dice su numero y a cual abre`() =
+        runTest(testDispatcher) {
+            val vm = vm(emptyList(), conSenal())
+
+            vm.cargar(24037)
+            advanceUntilIdle()
+
+            val abierta = ContratoDeVentasDelCliente.GARANTIA_ABIERTA
+            val deLaVenta = vm.state.value.porVenta.values.single()
+            assertEquals("Garantía ${abierta.folio} · abierta", deLaVenta.rotulo)
+            assertEquals(abierta.id, deLaVenta.referencia)
+        }
+
+    @Test
+    fun `un folio guardado y no enviado se marca por enviar y manda sobre la lista`() =
+        runTest(testDispatcher) {
+            val folio = local("local-1").copy(ventaFolio = "S00109874")
+            val vm = vm(listOf(folio), conSenal())
+
+            vm.cargar(24037)
+            advanceUntilIdle()
+
+            val marca = checkNotNull(vm.state.value.porVenta["S00109874"])
+            assertEquals("Garantía · por enviar", marca.rotulo)
+            assertEquals("local-1", marca.referencia)
+        }
 }

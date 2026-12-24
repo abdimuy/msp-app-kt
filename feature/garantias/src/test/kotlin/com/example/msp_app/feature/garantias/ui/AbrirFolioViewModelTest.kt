@@ -8,6 +8,8 @@ import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.data.http.CuerposDeCapturaAdapter
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
+import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
+import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.OperacionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.google.gson.JsonObject
@@ -66,7 +68,8 @@ class AbrirFolioViewModelTest {
         ventas: VentasDelClienteFalsas = VentasDelClienteFalsas(
             RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
         ),
-        aperturas: AperturasFalsas = AperturasFalsas()
+        aperturas: AperturasFalsas = AperturasFalsas(),
+        folios: FoliosFalsos = FoliosFalsos()
     ): AbrirMundo {
         val encolado = EncoladoFalso()
         val vm = AbrirFolioViewModel(
@@ -79,6 +82,7 @@ class AbrirFolioViewModelTest {
             ),
             clientes = ClientesFalsos(clientes = clientes),
             leerVentas = LeerVentasDelCliente(ventas),
+            folios = folios,
             io = testDispatcher
         )
         return AbrirMundo(vm = vm, aperturas = aperturas, ventas = ventas, encolado = encolado)
@@ -453,6 +457,7 @@ class AbrirFolioViewModelTest {
                 ),
                 clientes = ClientesFalsos(),
                 leerVentas = LeerVentasDelCliente(lenta),
+                folios = FoliosFalsos(),
                 io = testDispatcher
             )
 
@@ -761,6 +766,91 @@ class AbrirFolioViewModelTest {
             assertFalse(abrir.has("venta_id"))
             assertFalse(abrir.has("venta_folio"))
         }
+
+    private fun folioLocal(
+        folioId: String? = null,
+        estado: EstadoLocalDeFolio = EstadoLocalDeFolio.PENDIENTE_ENVIO,
+        ventaFolio: String = "S00118233"
+    ) = FolioSeguido(
+        id = "local-1",
+        folioId = folioId,
+        origen = OrigenDeFolio.CLIENTE,
+        clienteId = 24037,
+        estadoLocal = estado,
+        abiertoEn = GarantiasFixtures.AHORA,
+        actualizadoEn = GarantiasFixtures.AHORA,
+        ventaFolio = ventaFolio
+    )
+
+    /** Sin señal y con un folio por enviar en Room: se dice de entrada y no se registra otro. */
+    @Test
+    fun `desde la venta con un folio por enviar sin senal no deja registrar otra garantia`() =
+        runTest(testDispatcher) {
+            val m = mundo(
+                ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal"))),
+                folios = FoliosFalsos(mutableListOf(folioLocal()))
+            )
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233", "JOSÉ LUIS RAMÍREZ OCHOA", null)
+            advanceUntilIdle()
+            assertEquals("por enviar", m.vm.state.value.garantiaAbiertaAlGuardar?.folio)
+            assertEquals("local-1", m.vm.state.value.garantiaAbiertaAlGuardar?.id)
+
+            m.vm.cambiarDescripcionDelArticulo("Lavadora")
+            m.vm.cambiarDescripcion("No enciende")
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            assertNull("se registró otra garantía de la misma venta", m.vm.state.value.folioCreado)
+            assertTrue(m.aperturas.guardadas.isEmpty())
+        }
+
+    /** Carrera: la captura se abrió antes de que el folio existiera; al guardar se vuelve a mirar Room. */
+    @Test
+    fun `un folio que aparece despues de abrir la captura tambien bloquea el registro`() =
+        runTest(testDispatcher) {
+            val folios = FoliosFalsos()
+            val m = mundo(
+                ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal"))),
+                folios = folios
+            )
+            m.vm.abrirDesdeVentaLocal(24037, "S00118233", "JOSÉ LUIS RAMÍREZ OCHOA", null)
+            advanceUntilIdle()
+            assertNull(m.vm.state.value.garantiaAbiertaAlGuardar)
+            folios.sembrar(folioLocal(folioId = "srv-1", estado = EstadoLocalDeFolio.ABIERTO))
+            m.vm.cambiarDescripcionDelArticulo("Lavadora")
+            m.vm.cambiarDescripcion("No enciende")
+
+            m.vm.guardar()
+            advanceUntilIdle()
+
+            assertEquals("abierta", m.vm.state.value.garantiaAbiertaAlGuardar?.folio)
+            assertTrue(m.aperturas.guardadas.isEmpty())
+        }
+
+    /** Control positivo: un folio rechazado o de otra venta NO bloquea; el registro sí se encola. */
+    @Test
+    fun `un folio rechazado o de otra venta no bloquea el registro`() = runTest(testDispatcher) {
+        val folios = FoliosFalsos(
+            mutableListOf(
+                folioLocal(estado = EstadoLocalDeFolio.RECHAZADO),
+                folioLocal(ventaFolio = "S99999999").copy(id = "otro")
+            )
+        )
+        val m = mundo(
+            ventas = VentasDelClienteFalsas(RespuestaDeVentas.falla(IOException("sin señal"))),
+            folios = folios
+        )
+        m.vm.abrirDesdeVentaLocal(24037, "S00118233", "JOSÉ LUIS RAMÍREZ OCHOA", null)
+        advanceUntilIdle()
+        m.vm.cambiarDescripcionDelArticulo("Lavadora")
+        m.vm.cambiarDescripcion("No enciende")
+
+        m.vm.guardar()
+        advanceUntilIdle()
+
+        assertNull(m.vm.state.value.garantiaAbiertaAlGuardar)
+        assertNotNull(m.vm.state.value.folioCreado)
+    }
 
     @Test
     fun `la bandeja sigue con origen y sin venta`() = runTest(testDispatcher) {

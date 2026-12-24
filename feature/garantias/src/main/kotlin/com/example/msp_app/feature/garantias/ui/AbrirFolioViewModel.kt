@@ -17,12 +17,14 @@ import com.example.msp_app.feature.garantias.domain.model.GarantiaAbierta
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ClientesDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -159,6 +161,7 @@ class AbrirFolioViewModel @Inject constructor(
     private val abrirFolio: AbrirFolioDeGarantia,
     private val clientes: ClientesDeGarantiaPort,
     private val leerVentas: LeerVentasDelCliente,
+    private val folios: FoliosSeguidosPort,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -248,7 +251,28 @@ class AbrirFolioViewModel @Inject constructor(
             ventaFecha = ventaFecha?.takeIf { it.isNotBlank() }
         )
         cargarVentas(clienteId, ventaPreferida = null, ventaFolio = folio)
+        // Lo que el teléfono sigue en Room vale sin señal: si la venta ya tiene una
+        // garantía iniciada aquí, se dice de entrada y no se deja registrar otra.
+        viewModelScope.launch {
+            val existente = garantiaDelTelefono(clienteId, folio) ?: return@launch
+            if (mutable.value.ventaFolioLocal == folio) {
+                mutable.value = mutable.value.copy(garantiaAbiertaAlGuardar = existente)
+            }
+        }
     }
+
+    /**
+     * La garantía que este teléfono ya sigue para la venta [ventaFolio] (por
+     * enviar o abierta; las rechazadas no cuentan), o `null`. Es la mitad de la
+     * regla "una garantía por venta" que no depende de la señal.
+     */
+    private suspend fun garantiaDelTelefono(clienteId: Int, ventaFolio: String): GarantiaAbierta? =
+        withContext(io) { folios.delaVenta(clienteId, ventaFolio).first() }?.let { local ->
+            GarantiaAbierta(
+                id = local.id,
+                folio = if (local.folioId == null) "por enviar" else "abierta"
+            )
+        }
 
     /**
      * Abre el formulario desde el detalle de un cliente cuando la venta no está
@@ -367,6 +391,9 @@ class AbrirFolioViewModel @Inject constructor(
             garantiaAbiertaAlGuardar = null
         )
         viewModelScope.launch {
+            if (actual.origen == OrigenDeFolio.CLIENTE && ventaYaTieneGarantiaEnElTelefono(actual)) {
+                return@launch
+            }
             if (actual.origen == OrigenDeFolio.CLIENTE && ventaYaTieneGarantia(actual)) {
                 return@launch
             }
@@ -451,6 +478,20 @@ class AbrirFolioViewModel @Inject constructor(
             ventaFueraDeLista = ventaFolio != null && delDetalle == null,
             articulosSeleccionados = venta?.let { seleccionInicial(it) } ?: emptySet()
         )
+    }
+
+    /** Antes de encolar: ¿este teléfono ya sigue una garantía de esta venta? Sin señal también. */
+    private suspend fun ventaYaTieneGarantiaEnElTelefono(actual: AbrirFolioUiState): Boolean {
+        val clienteId = actual.clienteElegido?.clienteId ?: return false
+        val ventaFolio = (
+            actual.ventaElegida?.folio ?: actual.ventaFolioLocal.takeUnless {
+                actual.sinVenta
+            }
+            )
+            ?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val existente = garantiaDelTelefono(clienteId, ventaFolio) ?: return false
+        mutable.value = mutable.value.copy(guardando = false, garantiaAbiertaAlGuardar = existente)
+        return true
     }
 
     /**

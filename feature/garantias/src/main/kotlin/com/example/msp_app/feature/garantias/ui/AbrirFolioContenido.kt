@@ -129,7 +129,8 @@ fun AbrirFolioContenido(
             MspPrimaryFieldButton(
                 text = textoBotonAbrir(state),
                 onClick = onGuardar,
-                enabled = !state.guardando && !state.cargandoVentas,
+                enabled = !state.guardando && !state.cargandoVentas &&
+                    !(state.entradaDeVenta && state.garantiaAbiertaAlGuardar != null),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(GUARDAR_GARANTIA_TAG)
@@ -199,7 +200,16 @@ private fun FlujoDeVenta(state: AbrirFolioUiState, acciones: AccionesDeCliente) 
         val cliente = state.ventasDelCliente
         val venta = cliente?.ventas?.firstOrNull { it.folio.trim() == state.ventaFolioLocal }
         val abierta = venta?.garantiaAbierta
+        val delTelefono = state.garantiaAbiertaAlGuardar
         when {
+            // Lo que el teléfono ya sigue manda y se ve sin señal: no se registra otra.
+            delTelefono != null -> {
+                AvisoDeGarantia(
+                    texto = "${TextosDeGarantias.VENTA_CON_GARANTIA_ABIERTA} ${delTelefono.folio}",
+                    esError = true
+                )
+                FolioAbiertoDeVenta(garantia = delTelefono, onVerFolio = acciones.onVerFolio)
+            }
             state.cargandoVentas -> AvisoDeGarantia(texto = TextosDeGarantias.CARGANDO_ARTICULOS)
             abierta != null -> {
                 AvisoDeGarantia(
@@ -415,6 +425,10 @@ private fun VentasYArticulos(
             texto = "${TextosDeGarantias.VENTA_CON_GARANTIA_ABIERTA} ${it.folio}",
             esError = true
         )
+        // La que sólo el teléfono conoce (por enviar) no sale en la lista: se abre desde aquí.
+        if (cliente.ventas.none { venta -> venta.garantiaAbierta?.id == it.id }) {
+            FolioAbiertoDeVenta(garantia = it, onVerFolio = acciones.onVerFolio)
+        }
     }
     SeccionDeVentas(
         ventas = cliente.ventas,

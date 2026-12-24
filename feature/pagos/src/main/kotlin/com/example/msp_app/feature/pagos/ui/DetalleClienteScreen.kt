@@ -191,7 +191,12 @@ fun DetalleClienteScreen(
                         when (destino) {
                             DestinoDeLaCuenta.CONDONACION -> onCondonar(ventaId)
                             DestinoDeLaCuenta.GARANTIA -> if (detalle != null) {
-                                abrirGarantia(garantiaV2, detalle, ventaId)
+                                abrirGarantia(
+                                    garantiaV2,
+                                    detalle,
+                                    ventaId,
+                                    resumenDeGarantias?.porVenta.orEmpty()
+                                )
                             }
                             else -> onRegistrarAbono(ventaId)
                         }
@@ -200,6 +205,10 @@ fun DetalleClienteScreen(
                 onCerrar = viewModel::cerrarEleccionDeCuenta
             ),
             onRegistrarVisita = { onRegistrarVisita(viewModel.clienteId, null) },
+            garantiasDeLasVentas = state.detalle?.ventas.orEmpty().mapNotNull { venta ->
+                resumenDeGarantias?.porVenta?.get(venta.folio.trim())
+                    ?.let { venta.ventaId to it.rotulo }
+            }.toMap(),
             garantia = resumenDeGarantias?.let { resumen ->
                 accionDeGarantiaDelCliente(resumen, onAbrir = viewModel::elegirGarantia)
             },
@@ -246,12 +255,22 @@ fun DetalleClienteScreen(
 data class GarantiaV2DelCliente(
     val resumen: @Composable (clienteId: Int) -> ResumenDeGarantias,
     val onDeVenta: (VentaParaGarantia) -> Unit,
-    val onSinVenta: (clienteId: Int, clienteNombre: String) -> Unit
+    val onSinVenta: (clienteId: Int, clienteNombre: String) -> Unit,
+    val onVerGarantia: (referencia: String) -> Unit = {}
 )
 
 /** Cuántas garantías tiene abiertas el cliente, y cuántas de ellas aún no salieron. */
 @Immutable
-data class ResumenDeGarantias(val abiertas: Int = 0, val porEnviar: Int = 0)
+data class ResumenDeGarantias(
+    val abiertas: Int = 0,
+    val porEnviar: Int = 0,
+    /** Por folio de la venta: lo que dice la hoja y a qué garantía abre. */
+    val porVenta: Map<String, GarantiaExistente> = emptyMap()
+)
+
+/** Una venta que ya tiene garantía: [rotulo] para la hoja y [referencia] para abrirla. */
+@Immutable
+data class GarantiaExistente(val rotulo: String, val referencia: String)
 
 /**
  * El renglón "Garantía" del menú del cliente. Sin garantías abiertas dice
@@ -277,7 +296,8 @@ internal fun accionDeGarantiaDelCliente(
 internal fun abrirGarantia(
     garantiaV2: GarantiaV2DelCliente?,
     detalle: DetalleCliente,
-    ventaId: Int
+    ventaId: Int,
+    existentes: Map<String, GarantiaExistente> = emptyMap()
 ) {
     if (garantiaV2 == null) return
     if (ventaId == SIN_VENTA_EN_EL_TELEFONO) {
@@ -285,6 +305,11 @@ internal fun abrirGarantia(
         return
     }
     val venta = detalle.ventas.firstOrNull { it.ventaId == ventaId } ?: return
+    // Una venta con garantía abre ESA garantía: nunca se ofrece una segunda.
+    existentes[venta.folio.trim()]?.let { existente ->
+        garantiaV2.onVerGarantia(existente.referencia)
+        return
+    }
     garantiaV2.onDeVenta(
         VentaParaGarantia(
             clienteId = detalle.clienteId,
@@ -366,6 +391,7 @@ fun DetalleClienteContent(
     onCondonar: () -> Unit = {},
     onVerUbicacion: (() -> Unit)? = null,
     garantia: AccionDeGarantia? = null,
+    garantiasDeLasVentas: Map<Int, String> = emptyMap(),
     suelo: (@Composable (onTocar: () -> Unit) -> Unit)? = null
 ) {
     val backdrop = rememberMspBackdrop()
@@ -541,7 +567,8 @@ fun DetalleClienteContent(
             onContinuar = abono.onContinuar,
             onCerrar = abono.onCerrar,
             ocultos = state.montosOcultos,
-            destino = eleccion.destino
+            destino = eleccion.destino,
+            garantias = garantiasDeLasVentas
         )
     }
 }

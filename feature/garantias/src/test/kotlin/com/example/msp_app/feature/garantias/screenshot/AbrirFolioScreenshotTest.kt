@@ -58,6 +58,19 @@ class AbrirFolioScreenshotTest : GarantiasScreenshotTest() {
         descripcionDelArticulo = "Lavadora blanca 19 kg"
     )
 
+    private val sinVentaDelCliente = AbrirFolioUiState(
+        origen = OrigenDeFolio.CLIENTE,
+        clienteElegido = elegido,
+        sinVenta = true,
+        desdeCliente = true,
+        descripcionDelArticulo = "Lavadora blanca 19 kg"
+    )
+
+    @Test
+    fun `abrir garantia de un cliente sin venta`() = capture(
+        name = "garantias_abrir_sin_venta_cliente_light_1_0"
+    ) { Abrir(sinVentaDelCliente) }
+
     @Test
     fun `abrir garantia desde la venta con articulos`() {
         capture(name = "garantias_abrir_desde_venta_light_1_0") { Abrir(desdeLaVenta) }
