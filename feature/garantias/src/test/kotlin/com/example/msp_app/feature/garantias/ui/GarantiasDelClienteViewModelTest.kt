@@ -112,6 +112,42 @@ class GarantiasDelClienteViewModelTest {
         }
 
     @Test
+    fun `sin senal una venta con una garantia cerrada y otra nueva cuenta una sola`() =
+        runTest(testDispatcher) {
+            val vieja = local("vieja", folioId = "srv-1", estado = EstadoLocalDeFolio.ABIERTO)
+                .copy(ventaFolio = "S00118233", abiertoEn = ahora.minusSeconds(86_400))
+            val nueva = local("nueva", folioId = "srv-2", estado = EstadoLocalDeFolio.ABIERTO)
+                .copy(ventaFolio = "S00118233 ")
+            val vm = vm(listOf(vieja, nueva), sinSenal())
+
+            vm.cargar(24037)
+            advanceUntilIdle()
+
+            assertEquals(1, vm.state.value.abiertas)
+            assertEquals(listOf("nueva"), vm.state.value.bandas.map { it.referencia })
+        }
+
+    @Test
+    fun `si el servidor falla con otro error usa la lectura guardada`() = runTest(testDispatcher) {
+        val ventas = VentasDelClienteFalsas(
+            RespuestaDeVentas.falla(
+                com.example.msp_app.feature.garantias.domain.FalloDelServidor(502)
+            )
+        )
+        ventas.guardada = com.example.msp_app.feature.garantias.domain.model.LecturaGuardada(
+            cliente = ContratoDeVentasDelCliente.cliente(),
+            leidaEn = ahora
+        )
+        val vm = vm(emptyList(), ventas)
+
+        vm.cargar(24037)
+        advanceUntilIdle()
+
+        assertEquals(1, vm.state.value.abiertas)
+        assertEquals(1, vm.state.value.bandas.size)
+    }
+
+    @Test
     fun `un cliente sin garantias cuenta cero`() = runTest(testDispatcher) {
         val vm = vm(emptyList(), sinSenal())
 

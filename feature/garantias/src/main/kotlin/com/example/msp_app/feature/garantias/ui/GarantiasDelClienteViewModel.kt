@@ -56,8 +56,10 @@ class GarantiasDelClienteViewModel @Inject constructor(
 
     fun cargar(clienteId: Int) {
         viewModelScope.launch {
-            val locales = withContext(io) { folios.todos() }
-                .filter { it.clienteId == clienteId && it.estadoLocal != EstadoLocalDeFolio.RECHAZADO }
+            val locales = unaPorVenta(
+                withContext(io) { folios.todos() }
+                    .filter { it.clienteId == clienteId && it.estadoLocal != EstadoLocalDeFolio.RECHAZADO }
+            )
             val porEnviar = locales.count { it.folioId == null }
             mutable.value = GarantiasDelCliente(
                 abiertas = locales.size,
@@ -68,16 +70,17 @@ class GarantiasDelClienteViewModel @Inject constructor(
             val leidas = withTimeoutOrNull(ESPERA_MS) {
                 withContext(io) { leerVentas.ejecutar(clienteId) }
             }
-            val sinSenal = leidas == null ||
-                (leidas as? VentasLeidas.Fallo)?.fallo == FalloDeVentas.SIN_SENAL
-            // Sin señal, lo último que bajó: así la banda no se pierde en la calle.
-            val guardada = if (sinSenal) {
-                withContext(io) { leerVentas.ultimaGuardada(clienteId) }?.cliente
+            val listas = leidas as? VentasLeidas.Listas
+            val sinPermiso = (leidas as? VentasLeidas.Fallo)?.fallo == FalloDeVentas.SIN_PERMISO
+            // Sin respuesta útil, lo último que bajó: así la banda no se pierde en la calle.
+            val guardada = if (listas == null && !sinPermiso) {
+                withContext(io) { leerVentas.ultimaGuardada(clienteId) }
             } else {
                 null
             }
-            val cliente = (leidas as? VentasLeidas.Listas)?.cliente ?: guardada ?: return@launch
-            val leidaEn = java.time.Instant.now()
+            val cliente = listas?.cliente ?: guardada?.cliente ?: return@launch
+            // Una lectura guardada vale por cuando se bajó, no por ahora.
+            val leidaEn = guardada?.leidaEn ?: java.time.Instant.now()
             val delServidor = cliente.ventas.filter { it.garantiaAbierta != null }
             val deServidor = delServidor.associate { venta ->
                 val abierta = checkNotNull(venta.garantiaAbierta)
@@ -169,6 +172,17 @@ class GarantiasDelClienteViewModel @Inject constructor(
             }
             .map { BandasDeGarantia.delServidor(null, it.id, it.ventaFolio?.trim()) }
         return deVentas + sinVenta + noEnviadas + fueraDeLaLista
+    }
+
+    /**
+     * Una venta tiene a lo más una garantía abierta: si este teléfono sigue
+     * varias de la misma venta (una ya cerrada y la nueva), sólo cuenta la más
+     * reciente. Las que no tienen venta se quedan todas.
+     */
+    private fun unaPorVenta(locales: List<FolioSeguido>): List<FolioSeguido> {
+        val (sinVenta, conVenta) = locales.partition { it.ventaFolio.isNullOrBlank() }
+        return sinVenta + conVenta.groupBy { checkNotNull(it.ventaFolio).trim() }
+            .values.map { delaVenta -> delaVenta.maxBy { it.abiertoEn } }
     }
 
     private fun delTelefono(locales: List<FolioSeguido>): Map<String, GarantiaDeUnaVenta> =
