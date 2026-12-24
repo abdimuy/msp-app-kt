@@ -132,6 +132,9 @@ internal object AccionesIconos {
     /** Un producto de la venta → caja. */
     val Producto: ImageVector = trazo("producto", GROSOR_NORMAL, CAJA, TAPA_DE_LA_CAJA)
 
+    /** La garantía: escudo con palomita. Va en el círculo de la banda de garantía. */
+    val Garantia: ImageVector = trazo("garantia", GROSOR_NORMAL, ESCUDO, PALOMITA_DEL_ESCUDO)
+
     /** El pin del mapa. */
     val Pin: ImageVector = trazo("pin", GROSOR_NORMAL, GOTA_DEL_PIN, OJO_DEL_PIN)
 
@@ -315,6 +318,10 @@ private const val LAPIZ = "M4,20 h4 L20,8 l-4,-4 L4,16 v4 z"
 private const val CAJA = "M3,8 l9,-4 9,4 v8 l-9,4 -9,-4 z"
 
 private const val TAPA_DE_LA_CAJA = "M3,8 l9,4 9,-4 M12,12 v8"
+
+private const val ESCUDO = "M12,3 L19,6 v5 c0,4.5 -3,8 -7,10 c-4,-2 -7,-5.5 -7,-10 V6 z"
+
+private const val PALOMITA_DEL_ESCUDO = "M9,12 l2,2 4,-4"
 
 private const val GOTA_DEL_PIN = "M12,21 c0,0 7,-6.2 7,-11 a7,7 0 1 0 -14,0 c0,4.8 7,11 7,11 z"
 

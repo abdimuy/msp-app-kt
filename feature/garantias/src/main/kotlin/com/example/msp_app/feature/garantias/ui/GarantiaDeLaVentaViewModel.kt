@@ -3,10 +3,12 @@ package com.example.msp_app.feature.garantias.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.msp_app.core.common.time.AppClock
+import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.di.GarantiasReloj
+import com.example.msp_app.feature.garantias.domain.model.BandaDelServidor
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
 import com.example.msp_app.feature.garantias.domain.model.FolioSeguido
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
@@ -42,7 +44,9 @@ sealed interface EntradaDeGarantiaDeVenta {
     data class Ver(
         val referencia: String,
         val folioLegible: String?,
-        val estado: EstadoDeLaGarantia = EstadoDeLaGarantia.ABIERTA
+        val estado: EstadoDeLaGarantia = EstadoDeLaGarantia.ABIERTA,
+        /** La banda que mandó el servidor (o la última que bajó); `null` si no se sabe. */
+        val banda: BandaDelServidor? = null
     ) : EntradaDeGarantiaDeVenta
 }
 
@@ -124,10 +128,22 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
                 withContext(io) { leerVentas.ejecutar(clienteId) }
             }
             if (venta.value != clave) return@launch
-            lectura.value = (leidas as? VentasLeidas.Listas)?.let { listas ->
+            val deLaRed = (leidas as? VentasLeidas.Listas)?.let { it.cliente to reloj.now() }
+            // Sin señal (o sin respuesta a tiempo) se pinta lo último que bajó,
+            // con la hora en que bajó: la regla de [decidir] no cambia.
+            val sinSenal = leidas == null ||
+                (leidas as? VentasLeidas.Fallo)?.fallo == FalloDeVentas.SIN_SENAL
+            val lecturaUsada = deLaRed ?: if (sinSenal) {
+                withContext(io) { leerVentas.ultimaGuardada(clienteId) }
+                    ?.let { it.cliente to it.leidaEn }
+            } else {
+                null
+            }
+            if (venta.value != clave) return@launch
+            lectura.value = lecturaUsada?.let { (cliente, leidaEn) ->
                 LecturaDeLaVenta(
-                    venta = listas.cliente.ventas.firstOrNull { it.folio.trim() == clave.second },
-                    leidaEn = reloj.now()
+                    venta = cliente.ventas.firstOrNull { it.folio.trim() == clave.second },
+                    leidaEn = leidaEn
                 )
             }
         }
@@ -155,7 +171,13 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
                         abierta.id.isNotBlank() -> abierta.id
                         else -> local?.id
                     }
-                    referencia?.let { EntradaDeGarantiaDeVenta.Ver(it, abierta.folio.ifBlank { null }) }
+                    referencia?.let {
+                        EntradaDeGarantiaDeVenta.Ver(
+                            referencia = it,
+                            folioLegible = abierta.folio.ifBlank { null },
+                            banda = abierta.banda
+                        )
+                    }
                         ?: EntradaDeGarantiaDeVenta.Abrir
                 }
                 // El servidor nombra la venta y no tiene folio abierto: el

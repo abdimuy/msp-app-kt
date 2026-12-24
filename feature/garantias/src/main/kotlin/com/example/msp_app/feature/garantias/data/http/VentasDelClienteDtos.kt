@@ -2,10 +2,12 @@ package com.example.msp_app.feature.garantias.data.http
 
 import com.example.msp_app.core.common.time.AppTime
 import com.example.msp_app.feature.garantias.domain.model.ArticuloDeVenta
+import com.example.msp_app.feature.garantias.domain.model.BandaDelServidor
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.DomicilioDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeCuentaDeVenta
 import com.example.msp_app.feature.garantias.domain.model.GarantiaAbierta
+import com.example.msp_app.feature.garantias.domain.model.TonoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.google.gson.annotations.SerializedName
 
@@ -19,7 +21,8 @@ import com.google.gson.annotations.SerializedName
  */
 data class VentasDelClienteDto(
     @SerializedName("cliente") val cliente: ClienteDeVentasDto? = null,
-    @SerializedName("ventas") val ventas: List<VentaParaGarantiaDto>? = null
+    @SerializedName("ventas") val ventas: List<VentaParaGarantiaDto>? = null,
+    @SerializedName("garantias_por_vincular") val garantiasPorVincular: List<FolioRefDto>? = null
 )
 
 data class ClienteDeVentasDto(
@@ -55,9 +58,23 @@ data class ArticuloVendidoDto(
     @SerializedName("unidades") val unidades: String? = null
 )
 
+/**
+ * `garantia_abierta` de una venta y cada elemento de `garantias_por_vincular`.
+ * Del `estado` en adelante es la banda (contrato, "Banda de garantía"); un
+ * servidor anterior no la manda y todo llega `null`.
+ */
 data class FolioRefDto(
     @SerializedName("id") val id: String? = null,
-    @SerializedName("folio") val folio: String? = null
+    @SerializedName("folio") val folio: String? = null,
+    @SerializedName("estado") val estado: String? = null,
+    @SerializedName("paso") val paso: Int? = null,
+    @SerializedName("pasos_total") val pasosTotal: Int? = null,
+    @SerializedName("etiqueta") val etiqueta: String? = null,
+    @SerializedName("desde") val desde: String? = null,
+    @SerializedName("dias_en_fase") val diasEnFase: Int? = null,
+    @SerializedName("detenido") val detenido: Boolean? = null,
+    @SerializedName("tono") val tono: String? = null,
+    @SerializedName("te_toca") val teToca: String? = null
 )
 
 /**
@@ -73,7 +90,8 @@ fun VentasDelClienteDto.aDominio(clienteIdPedido: Int): ClienteConVentas = Clien
     clienteId = cliente?.clienteId ?: clienteIdPedido,
     nombre = cliente?.nombre.orEmpty(),
     domicilio = cliente?.domicilio.aDominio(),
-    ventas = ventas.orEmpty().mapNotNull { it.aDominio() }
+    ventas = ventas.orEmpty().mapNotNull { it.aDominio() },
+    porVincular = garantiasPorVincular.orEmpty().map { it.aDominio() }
 )
 
 private fun DomicilioDeClienteDto?.aDominio(): DomicilioDeGarantia = DomicilioDeGarantia(
@@ -98,9 +116,33 @@ private fun VentaParaGarantiaDto.aDominio(): VentaDeGarantia? {
         vigenciaHasta = AppTime.parseWireDateOrNull(vigenciaHasta),
         garantiaVigente = garantiaVigente == true,
         articulos = articulos.orEmpty().mapNotNull { it.aDominio() },
-        garantiaAbierta = garantiaAbierta?.let {
-            GarantiaAbierta(id = it.id.orEmpty(), folio = it.folio.orEmpty())
-        }
+        garantiaAbierta = garantiaAbierta?.aDominio()
+    )
+}
+
+private fun FolioRefDto.aDominio(): GarantiaAbierta = GarantiaAbierta(
+    id = id.orEmpty(),
+    folio = folio.orEmpty(),
+    banda = banda()
+)
+
+/**
+ * La banda tal como viene. Sin `etiqueta` no hay qué pintar como título: se
+ * trata como un servidor que no la manda (`null`) y la pantalla dice sólo
+ * "Garantía abierta".
+ */
+private fun FolioRefDto.banda(): BandaDelServidor? {
+    val etiqueta = etiqueta?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return BandaDelServidor(
+        estado = estado.orEmpty().trim(),
+        paso = paso ?: 0,
+        pasosTotal = pasosTotal ?: 0,
+        etiqueta = etiqueta,
+        desde = AppTime.parseWireFormatOrNull(desde),
+        diasEnFase = diasEnFase ?: 0,
+        detenido = detenido == true,
+        tono = TonoDeGarantia.deWire(tono),
+        teToca = teToca.orEmpty().trim()
     )
 }
 
