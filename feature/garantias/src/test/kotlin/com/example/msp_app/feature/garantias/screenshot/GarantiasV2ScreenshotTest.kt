@@ -1,7 +1,9 @@
 package com.example.msp_app.feature.garantias.screenshot
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.designsystem.theme.FontSizeLevel
 import com.example.msp_app.feature.garantias.application.ArticuloDelFolio
 import com.example.msp_app.feature.garantias.application.ComandoDetenido
@@ -35,6 +37,7 @@ import com.example.msp_app.feature.garantias.ui.EstadoDeImagen
 import com.example.msp_app.feature.garantias.ui.RecoleccionContenido
 import com.example.msp_app.feature.garantias.ui.RecoleccionUiState
 import com.example.msp_app.feature.garantias.ui.TextosDeGarantias
+import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import java.io.ByteArrayOutputStream
 import org.junit.Test
 
@@ -251,6 +254,64 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
                     detalle = detalleDisponible,
                     articulos = listOf(articuloDelFolio),
                     eventos = listOf(evento),
+                    comandosPendientes = 0,
+                    fotosPendientes = 0
+                )
+            ),
+            onRecolectar = {},
+            onEntregar = {},
+            onRecargar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `detalle con la linea de tiempo de varios eventos`() = capture(
+        name = "garantias_detalle_linea_de_tiempo_light_1_0"
+    ) {
+        fun ev(
+            id: String,
+            tipo: String,
+            etiqueta: String? = null,
+            detalle: String? = null,
+            desc: String = "",
+            usuario: String = "ADRIAN"
+        ) = evento.copy(
+            id = id,
+            tipo = tipo,
+            descripcion = desc,
+            etiqueta = etiqueta,
+            detalle = detalle,
+            usuario = usuario
+        )
+        DetalleDeFolioContenido(
+            state = DetalleDeFolioUiState(
+                cargando = false,
+                detalle = DetalleDelFolio(
+                    folio = folioPendiente.copy(
+                        folioId = "G-0001",
+                        origen = OrigenDeFolio.CLIENTE,
+                        estadoLocal = EstadoLocalDeFolio.ABIERTO
+                    ),
+                    estado = EstadoDeLaLectura.DISPONIBLE,
+                    detalle = detalleDisponible,
+                    articulos = emptyList(),
+                    eventos = listOf(
+                        ev("e1", "folio_abierto"),
+                        ev(
+                            "e2",
+                            "etapa_avanzada",
+                            "Recolectado",
+                            "ROPERO · de registrado a recolectado"
+                        ),
+                        ev(
+                            "e3",
+                            "folio_entregado",
+                            desc = "Entregado en domicilio",
+                            usuario = "KEVIN"
+                        ),
+                        ev("e4", "tipo_que_no_conozco")
+                    ),
                     comandosPendientes = 0,
                     fotosPendientes = 0
                 )
@@ -506,6 +567,79 @@ class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
             onGuardar = {},
             onAtras = {}
         )
+    }
+
+    @Test
+    fun `recoleccion con ubicacion`() = capture(
+        name = "garantias_recoleccion_con_ubicacion_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        RecoleccionContenido(
+            state = RecoleccionUiState(
+                cargando = false,
+                etapa = "registrado",
+                articuloDescripcion = "ROPERO DE MADERA 3 PUERTAS",
+                articuloClave = "ROP-3P-CAOBA",
+                acciones = emptyList(),
+                accionElegida = "recolectado",
+                fotos = listOf(foto),
+                ubicacion = ubicacion,
+                pidiendoUbicacion = false
+            ),
+            onAccion = {},
+            onTomarFoto = {},
+            onQuitarFoto = {},
+            onPedirUbicacion = {},
+            onGuardar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `recoleccion sin ubicacion`() = capture(
+        name = "garantias_recoleccion_sin_ubicacion_light_1_0",
+        dark = false,
+        nivel = FontSizeLevel.NORMAL
+    ) {
+        RecoleccionContenido(
+            state = RecoleccionUiState(
+                cargando = false,
+                etapa = "registrado",
+                articuloDescripcion = "ROPERO DE MADERA 3 PUERTAS",
+                articuloClave = "ROP-3P-CAOBA",
+                acciones = emptyList(),
+                accionElegida = "recolectado",
+                fotos = listOf(foto),
+                ubicacion = null,
+                pidiendoUbicacion = false
+            ),
+            onAccion = {},
+            onTomarFoto = {},
+            onQuitarFoto = {},
+            onPedirUbicacion = {},
+            onGuardar = {},
+            onAtras = {}
+        )
+    }
+
+    @Test
+    fun `la fila de ubicacion en sus tres estados`() = capture(
+        name = "garantias_ubicacion_estados_light_1_0"
+    ) {
+        androidx.compose.foundation.layout.Column(
+            modifier = androidx.compose.ui.Modifier.padding(16.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
+        ) {
+            FilaDeUbicacion(ubicacion = null, pidiendo = true, onReintentar = {})
+            FilaDeUbicacion(ubicacion = ubicacion, pidiendo = false, onReintentar = {})
+            FilaDeUbicacion(
+                ubicacion = null,
+                pidiendo = false,
+                onReintentar = {},
+                onAbrirAjustes = {}
+            )
+        }
     }
 
     @Test

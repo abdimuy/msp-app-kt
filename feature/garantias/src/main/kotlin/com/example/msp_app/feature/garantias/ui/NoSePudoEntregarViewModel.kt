@@ -12,6 +12,7 @@ import com.example.msp_app.feature.garantias.domain.model.MotivoNoEntrega
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,7 +37,9 @@ data class NoSePudoEntregarUiState(
     val guardando: Boolean = false,
     val fallo: FalloDeCaptura? = null,
     val falloTecnico: Boolean = false,
-    val registrado: Boolean = false
+    val registrado: Boolean = false,
+    val ubicacion: Ubicacion? = null,
+    val pidiendoUbicacion: Boolean = false
 ) {
     /** Ya se leyó el catálogo y no trae motivos. */
     val sinCatalogo: Boolean
@@ -44,7 +47,8 @@ data class NoSePudoEntregarUiState(
 
     /** Hace falta un motivo elegido del catálogo. */
     val sePuedeRegistrar: Boolean
-        get() = motivoElegido != null && !guardando && !registrado
+        get() = motivoElegido != null && ubicacion != null && !pidiendoUbicacion &&
+            !guardando && !registrado
 }
 
 /**
@@ -66,8 +70,6 @@ class NoSePudoEntregarViewModel @Inject constructor(
 
     private val mutable = MutableStateFlow(NoSePudoEntregarUiState())
     val state: StateFlow<NoSePudoEntregarUiState> = mutable.asStateFlow()
-
-    private var ubicacion: Ubicacion? = null
 
     init {
         cargarMotivos()
@@ -91,14 +93,18 @@ class NoSePudoEntregarViewModel @Inject constructor(
         }
     }
 
+    /** Pide el GPS (se llama al abrir y al reintentar): es obligatorio para registrar. */
     @Suppress("TooGenericExceptionCaught")
-    private fun pedirUbicacion() {
+    fun pedirUbicacion() {
+        if (mutable.value.pidiendoUbicacion) return
+        mutable.value = mutable.value.copy(pidiendoUbicacion = true)
         viewModelScope.launch {
-            ubicacion = try {
+            val leida = try {
                 ubicacionPort.ubicacionActual()
             } catch (_: Exception) {
                 null
             }
+            mutable.value = mutable.value.copy(pidiendoUbicacion = false, ubicacion = leida)
         }
     }
 
@@ -129,12 +135,13 @@ class NoSePudoEntregarViewModel @Inject constructor(
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
         viewModelScope.launch {
             val resultado = try {
+                val ubicacionDeAhora = ubicacionPort.alGuardar(actual.ubicacion)
                 withContext(io) {
                     registrar.ejecutar(
                         folioRef = folioRef,
                         motivo = motivo,
                         nota = actual.nota,
-                        ubicacion = ubicacion
+                        ubicacion = ubicacionDeAhora
                     )
                 }
             } catch (_: Exception) {

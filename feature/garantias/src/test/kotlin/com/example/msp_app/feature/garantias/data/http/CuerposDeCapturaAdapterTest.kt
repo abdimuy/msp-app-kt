@@ -5,6 +5,7 @@ import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
 import com.example.msp_app.feature.garantias.domain.model.FirmaDeConformidad
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
+import com.example.msp_app.feature.garantias.ui.GarantiasFixtures
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.time.Instant
@@ -33,6 +34,7 @@ class CuerposDeCapturaAdapterTest {
     fun `una apertura de piso no lleva una sola llave de cliente ni de domicilio`() {
         val cuerpo = adapter.apertura(
             apertura = AperturaDeGarantia(
+                ubicacion = GarantiasFixtures.UBICACION,
                 origen = OrigenDeFolio.PISO,
                 descripcion = "equipo en mostrador",
                 articulos = listOf(ArticuloNuevo(clave = "CLAVE-01", descripcion = "bocina"))
@@ -56,6 +58,7 @@ class CuerposDeCapturaAdapterTest {
         ventaFolio: String? = null,
         sinVenta: Boolean = false
     ) = AperturaDeGarantia(
+        ubicacion = GarantiasFixtures.UBICACION,
         origen = OrigenDeFolio.CLIENTE,
         descripcion = "no enciende",
         articulos = listOf(ArticuloNuevo(clave = "", descripcion = "lavadora")),
@@ -150,6 +153,7 @@ class CuerposDeCapturaAdapterTest {
     fun `una apertura de cliente solo lleva cliente y venta`() {
         val cuerpo = adapter.apertura(
             apertura = AperturaDeGarantia(
+                ubicacion = GarantiasFixtures.UBICACION,
                 origen = OrigenDeFolio.CLIENTE,
                 descripcion = "Costura abierta en el respaldo",
                 articulos = listOf(articuloDeVenta),
@@ -173,15 +177,26 @@ class CuerposDeCapturaAdapterTest {
             assertFalse("cliente no debe mandar $llave", json.has(llave))
         }
         assertEquals(
-            setOf("origen", "description", "cliente_id", "venta_id", "device_created_at"),
+            setOf(
+                "origen",
+                "description",
+                "cliente_id",
+                "venta_id",
+                "device_created_at",
+                "gps_lat",
+                "gps_lon"
+            ),
             json.keySet()
         )
+        assertEquals(19.4326, json.get("gps_lat").asDouble, 0.0)
+        assertEquals(-99.1332, json.get("gps_lon").asDouble, 0.0)
     }
 
     @Test
     fun `sin calle en microsip la calle capturada viaja recortada`() {
         val cuerpo = adapter.apertura(
             apertura = AperturaDeGarantia(
+                ubicacion = GarantiasFixtures.UBICACION,
                 origen = OrigenDeFolio.CLIENTE,
                 descripcion = "No enciende",
                 articulos = listOf(articuloDeVenta),

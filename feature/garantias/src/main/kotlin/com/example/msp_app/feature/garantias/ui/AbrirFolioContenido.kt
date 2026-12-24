@@ -27,15 +27,18 @@ import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.AccionDeTexto
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.AvisoFaltaUbicacion
 import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.CampoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.ControlDeDosOpciones
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
+import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.FolioAbiertoDeVenta
 import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.SegmentoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
 
 private val ALTO_DE_FILA = 50.dp
 
@@ -74,7 +77,8 @@ fun AbrirFolioContenido(
     onRecargarVentas: () -> Unit = {},
     onVerFolio: (String) -> Unit = {},
     onSinVenta: () -> Unit = {},
-    onElegirLaVentaLocal: () -> Unit = {}
+    onElegirLaVentaLocal: () -> Unit = {},
+    onPedirUbicacion: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -118,6 +122,12 @@ fun AbrirFolioContenido(
                     )
                 }
             }
+            FilaDeUbicacion(
+                ubicacion = state.ubicacion,
+                pidiendo = state.pidiendoUbicacion,
+                onReintentar = onPedirUbicacion,
+                onAbrirAjustes = rememberAbrirAjustes()
+            )
             state.fallo?.let { fallo ->
                 AvisoDeGarantia(texto = TextosDeGarantias.textoDe(fallo), esError = true)
             }
@@ -126,10 +136,11 @@ fun AbrirFolioContenido(
             }
         }
         BarraDeAccion {
+            AvisoFaltaUbicacion(falta = !state.pidiendoUbicacion && state.ubicacion == null)
             MspPrimaryFieldButton(
                 text = textoBotonAbrir(state),
                 onClick = onGuardar,
-                enabled = !state.guardando && !state.cargandoVentas &&
+                enabled = !state.guardando && !state.cargandoVentas && !state.faltaUbicacion &&
                     !(state.entradaDeVenta && state.garantiaAbiertaAlGuardar != null),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -238,7 +249,7 @@ private fun FlujoDeVenta(state: AbrirFolioUiState, acciones: AccionesDeCliente) 
 @Composable
 private fun FlujoSinVentaDeCliente(state: AbrirFolioUiState, acciones: AccionesDeCliente) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)) {
-        TarjetaDeGarantia {
+        TarjetaDeGarantia(conRelleno = false) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -270,7 +281,7 @@ private fun FlujoSinVentaDeCliente(state: AbrirFolioUiState, acciones: AccionesD
 /** Cliente y venta de la que se abre la garantía; sólo se leen. */
 @Composable
 private fun EncabezadoDeLaVenta(nombre: String, folio: String, fecha: String?) {
-    TarjetaDeGarantia {
+    TarjetaDeGarantia(conRelleno = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -563,7 +574,7 @@ private fun lugarDelCliente(cliente: ClienteConVentas): String =
 
 @Composable
 private fun TarjetaClienteElegido(nombre: String, lugar: String, onCambiar: () -> Unit) {
-    TarjetaDeGarantia {
+    TarjetaDeGarantia(conRelleno = false) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -668,7 +679,8 @@ private fun CoincidenciaDeCliente(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ALTO_DE_FILA),
-        onClick = { onCliente(cliente) }
+        onClick = { onCliente(cliente) },
+        conRelleno = false
     ) {
         Text(
             text = cliente.nombre,

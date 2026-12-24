@@ -274,7 +274,8 @@ private fun FilaDeFolio(folio: FolioEnBandeja, onClic: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ALTO_DE_FILA),
-        onClick = onClic
+        onClick = onClic,
+        conRelleno = false
     ) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),

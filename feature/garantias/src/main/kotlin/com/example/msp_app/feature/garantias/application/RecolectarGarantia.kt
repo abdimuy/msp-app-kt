@@ -110,6 +110,7 @@ class RecolectarGarantia @Inject constructor(
             ?: return FalloDeCaptura.FOLIO_DESCONOCIDO
         return when {
             folio.estadoLocal == EstadoLocalDeFolio.RECHAZADO -> FalloDeCaptura.FOLIO_RECHAZADO
+            recoleccion.ubicacion == null -> FalloDeCaptura.SIN_UBICACION
             recoleccion.etapaDestino.isBlank() -> FalloDeCaptura.SIN_ACCION
             recoleccion.fotos.isEmpty() -> FalloDeCaptura.SIN_FOTOS
             else -> null

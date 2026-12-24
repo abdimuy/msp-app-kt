@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.domain.port
 
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Los comandos de un folio, observados: emite el estado de cada uno (por su id
@@ -13,4 +14,10 @@ import kotlinx.coroutines.flow.Flow
  */
 interface CambiosDeLaColaPort {
     fun delFolio(folioRef: String): Flow<Map<Long, EstadoDeComando>>
+
+    /**
+     * Cuántas fotos esperan subir (de todos los folios). El "Por enviar" del
+     * detalle también las cuenta: cuando baja, el detalle se relee.
+     */
+    fun fotosPendientes(): Flow<Int> = emptyFlow()
 }

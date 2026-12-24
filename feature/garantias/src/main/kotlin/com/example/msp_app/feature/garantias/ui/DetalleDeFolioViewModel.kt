@@ -18,10 +18,13 @@ import com.example.msp_app.feature.garantias.application.VincularVentaDeGarantia
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.FalloDelServidor
 import com.example.msp_app.feature.garantias.domain.model.EstadoDeComando
+import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.CambiosDeLaColaPort
 import com.example.msp_app.feature.garantias.domain.port.CatalogoDeGarantiasPort
 import com.example.msp_app.feature.garantias.domain.port.GarantiasRemotasPort
+import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -84,7 +87,10 @@ data class VinculacionUiState(
     val ventaElegidaId: Int? = null,
     val guardando: Boolean = false,
     val falloDeCaptura: FalloDeCaptura? = null,
-    val falloTecnico: Boolean = false
+    val falloTecnico: Boolean = false,
+    /** El GPS del cobrador: obligatorio para vincular, se pide solo al abrir la hoja. */
+    val ubicacion: Ubicacion? = null,
+    val pidiendoUbicacion: Boolean = false
 )
 
 /**
@@ -116,6 +122,7 @@ class DetalleDeFolioViewModel @Inject constructor(
     private val vincularVenta: VincularVentaDeGarantia,
     private val catalogo: CatalogoDeGarantiasPort,
     private val cambios: CambiosDeLaColaPort,
+    private val ubicacionPort: UbicacionDeGarantiaPort,
     savedStateHandle: SavedStateHandle,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
@@ -140,6 +147,7 @@ class DetalleDeFolioViewModel @Inject constructor(
 
     init {
         observarLaCola()
+        observarLasFotos()
     }
 
     /**
@@ -228,6 +236,27 @@ class DetalleDeFolioViewModel @Inject constructor(
         }
     }
 
+    /** Pide el GPS de la hoja "Vincular venta" (al abrirla y al reintentar). */
+    @Suppress("TooGenericExceptionCaught")
+    fun pedirUbicacionDeVinculacion() {
+        val hoja = mutable.value.vinculacion ?: return
+        if (hoja.pidiendoUbicacion) return
+        mutable.value = mutable.value.copy(vinculacion = hoja.copy(pidiendoUbicacion = true))
+        viewModelScope.launch {
+            val leida = try {
+                ubicacionPort.ubicacionActual()
+            } catch (cancelada: CancellationException) {
+                throw cancelada
+            } catch (_: Exception) {
+                null
+            }
+            val actual = mutable.value.vinculacion ?: return@launch
+            mutable.value = mutable.value.copy(
+                vinculacion = actual.copy(pidiendoUbicacion = false, ubicacion = leida)
+            )
+        }
+    }
+
     fun cerrarVinculacion() {
         mutable.value = mutable.value.copy(vinculacion = null)
     }
@@ -253,11 +282,14 @@ class DetalleDeFolioViewModel @Inject constructor(
         )
         viewModelScope.launch {
             val resultado = try {
+                // La ubicación de ese momento, no la de cuando se abrió la hoja.
+                val ubicacionDeAhora = ubicacionPort.alGuardar(hoja.ubicacion)
                 withContext(io) {
                     vincularVenta.ejecutar(
                         refObservada.value,
                         elegida?.ventaId ?: SIN_VENTA,
-                        elegida?.folio.orEmpty()
+                        elegida?.folio.orEmpty(),
+                        ubicacionDeAhora
                     )
                 }
             } catch (cancelada: CancellationException) {
@@ -330,6 +362,23 @@ class DetalleDeFolioViewModel @Inject constructor(
                     if (previo != null && CambiosDelFolio.terminoAlguno(previo, actual)) {
                         leer(mostrarCarga = false)
                     }
+                }
+        }
+    }
+
+    /**
+     * Una foto que termina de subir baja el "Por enviar" del detalle: se relee
+     * cuando la cuenta de fotos pendientes **baja** (subir una no la sube).
+     */
+    private fun observarLasFotos() {
+        viewModelScope.launch {
+            var anterior: Int? = null
+            cambios.fotosPendientes()
+                .catch { /* sin base no hay refresco; queda lo último leído */ }
+                .collect { actual ->
+                    val previo = anterior
+                    anterior = actual
+                    if (previo != null && actual < previo) leer(mostrarCarga = false)
                 }
         }
     }

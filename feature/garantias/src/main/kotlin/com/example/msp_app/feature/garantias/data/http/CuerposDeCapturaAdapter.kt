@@ -47,6 +47,12 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
             // dos el servidor responde 422. El folio lo resuelve el servidor y,
             // si no lo encuentra, abre el folio "por vincular".
             apertura.ventaFolioParaEnviar?.let { addProperty("venta_folio", it) }
+            // Dónde estaba el cobrador al abrir (va al evento del folio; nunca es
+            // el domicilio del cliente, D5).
+            apertura.ubicacion?.let {
+                addProperty("gps_lat", it.latitud)
+                addProperty("gps_lon", it.longitud)
+            }
             // El servidor toma de la venta el estado de cuenta, la vigencia y
             // el domicilio, e ignora esos campos si llegan. La calle es la
             // única excepción: viaja sólo si Microsip no la tiene.
@@ -57,9 +63,17 @@ internal class CuerposDeCapturaAdapter @Inject constructor() : CuerposDeComandoP
         return CuerpoDeComando(cuerpo.toString(), CuerpoDeGarantia.TIPO_JSON)
     }
 
-    override fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando {
+    override fun articulo(
+        articulo: ArticuloNuevo,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion?
+    ): CuerpoDeComando {
         val cuerpo = JsonObject().apply {
             addProperty("device_created_at", AppTime.toWireFormat(deviceCreatedAt))
+            ubicacion?.let {
+                addProperty("gps_lat", it.latitud)
+                addProperty("gps_lon", it.longitud)
+            }
             addProperty("clave", articulo.clave)
             addProperty("description", articulo.descripcion)
             articulo.articuloId?.let { addProperty("articulo_id", it) }

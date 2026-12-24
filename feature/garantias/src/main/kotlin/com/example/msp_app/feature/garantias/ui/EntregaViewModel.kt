@@ -11,6 +11,7 @@ import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
 import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -100,7 +101,9 @@ class EntregaViewModel @Inject constructor(
             val articulos = detalle.articulos.map {
                 ArticuloDeEntregaUi(
                     descripcion = it.remoto.descripcion.ifBlank { it.remoto.clave },
-                    detalleEtapa = it.remoto.etapa.ifBlank { it.remoto.clave }
+                    detalleEtapa = TextosDeGarantias.etapa(
+                        it.remoto.etapa
+                    ).ifBlank { it.remoto.clave }
                 )
             }
             mutable.value = mutable.value.copy(
@@ -144,12 +147,13 @@ class EntregaViewModel @Inject constructor(
             actual.guardado ||
             yaEncolado ||
             !actual.sePuedeEntregar ||
-            !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion)
+            !ReglasDeEntrega.sePuedeEntregarSinFirma(actual.pidiendoUbicacion, actual.ubicacion)
         if (bloqueado) return
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
         viewModelScope.launch {
             val resultado = try {
-                withContext(io) { entregar.ejecutar(folioRef, actual.ubicacion) }
+                val ubicacionDeAhora = ubicacionPort.alGuardar(actual.ubicacion)
+                withContext(io) { entregar.ejecutar(folioRef, ubicacionDeAhora) }
             } catch (_: Exception) {
                 mutable.value = mutable.value.copy(guardando = false, falloTecnico = true)
                 return@launch

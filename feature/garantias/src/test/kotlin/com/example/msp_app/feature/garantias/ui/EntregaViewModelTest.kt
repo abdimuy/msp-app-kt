@@ -104,7 +104,7 @@ class EntregaViewModelTest {
     }
 
     @Test
-    fun `sin GPS tras esperar deja guardar sin ubicacion`() = runTest(testDispatcher) {
+    fun `sin GPS no se puede guardar la entrega y dice por que`() = runTest(testDispatcher) {
         val mundo = viewModel(ubicacion = null)
         advanceUntilIdle()
 
@@ -115,14 +115,15 @@ class EntregaViewModelTest {
         advanceUntilIdle()
 
         val estado = mundo.vm.state.value
-        assertNull(estado.fallo)
-        assertTrue("se encola aunque no haya ubicación", estado.guardado)
-        assertEquals(1, mundo.cola.encolados.size)
-        assertEquals(1, mundo.encolado.veces)
+        assertFalse("sin ubicación no se guarda", estado.guardado)
+        assertTrue(mundo.cola.encolados.isEmpty())
+        assertEquals(0, mundo.encolado.veces)
     }
 
     @Test
-    fun `si el GPS tarda mas de 30 s vence el tiempo y deja guardar`() = runTest(testDispatcher) {
+    fun `si el GPS tarda mas de 30 s vence el tiempo y sigue sin dejar guardar`() = runTest(
+        testDispatcher
+    ) {
         val proveedorLento = object : UbicacionDeGarantiaPort {
             override suspend fun ubicacionActual(): Ubicacion? {
                 delay(60_000L)
@@ -142,8 +143,8 @@ class EntregaViewModelTest {
         mundo.vm.guardar()
         advanceUntilIdle()
 
-        assertTrue(mundo.vm.state.value.guardado)
-        assertEquals(1, mundo.cola.encolados.size)
+        assertFalse(mundo.vm.state.value.guardado)
+        assertTrue(mundo.cola.encolados.isEmpty())
     }
 
     @Test

@@ -56,8 +56,9 @@ object ReglasDeEntrega {
     /** Tiempo máximo (ms) esperando el GPS antes de permitir guardar sin ubicación (D7). */
     const val TIMEOUT_UBICACION_MS: Long = 30_000L
 
-    /** En el flujo sin firma (D7), se puede guardar en cuanto terminó la espera de GPS. */
-    fun sePuedeEntregarSinFirma(pidiendoUbicacion: Boolean): Boolean = !pidiendoUbicacion
+    /** Sin firma, se puede guardar cuando ya hay ubicación: es obligatoria. */
+    fun sePuedeEntregarSinFirma(pidiendoUbicacion: Boolean, ubicacion: Ubicacion?): Boolean =
+        !pidiendoUbicacion && ubicacion != null
 
     /**
      * Todo lo que impide entregar, en el orden en que la pantalla lo muestra.

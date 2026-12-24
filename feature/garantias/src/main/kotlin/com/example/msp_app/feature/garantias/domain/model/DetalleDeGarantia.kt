@@ -160,6 +160,10 @@ data class EventoDeGarantia(
     val articuloRef: String? = null,
     val tipo: String,
     val descripcion: String,
+    /** Nombre legible del evento que manda el servidor; `null` mientras no lo mande. */
+    val etiqueta: String? = null,
+    /** Línea opcional con el detalle del evento (servidor). */
+    val detalle: String? = null,
     val etapaDesde: String? = null,
     val etapaHasta: String? = null,
     val usuario: String,

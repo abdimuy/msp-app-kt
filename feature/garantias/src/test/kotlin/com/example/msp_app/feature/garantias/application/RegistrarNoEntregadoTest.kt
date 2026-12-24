@@ -51,7 +51,12 @@ class RegistrarNoEntregadoTest {
     fun `encola el no entregado del folio y despierta al trabajador`() = runTest {
         val m = mundo()
 
-        val resultado = m.caso.ejecutar(FOLIO, "no_habia_nadie", "regresan el lunes", null)
+        val resultado = m.caso.ejecutar(
+            FOLIO,
+            "no_habia_nadie",
+            "regresan el lunes",
+            GarantiasFixtures.UBICACION
+        )
 
         assertEquals(ResultadoDeCaptura.Encolado(FOLIO), resultado)
         val comando = m.cola.encolados.single()
@@ -69,7 +74,7 @@ class RegistrarNoEntregadoTest {
     fun `un folio que el telefono no sigue no encola`() = runTest {
         val m = mundo(folios = emptyList())
 
-        val resultado = m.caso.ejecutar(FOLIO, "otro", null, null)
+        val resultado = m.caso.ejecutar(FOLIO, "otro", null, GarantiasFixtures.UBICACION)
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DESCONOCIDO), resultado)
         assertNada(m)
@@ -79,7 +84,7 @@ class RegistrarNoEntregadoTest {
     fun `un folio rechazado no encola`() = runTest {
         val m = mundo(folios = listOf(folio(estado = EstadoLocalDeFolio.RECHAZADO)))
 
-        val resultado = m.caso.ejecutar(FOLIO, "otro", null, null)
+        val resultado = m.caso.ejecutar(FOLIO, "otro", null, GarantiasFixtures.UBICACION)
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_RECHAZADO), resultado)
         assertNada(m)
@@ -89,7 +94,7 @@ class RegistrarNoEntregadoTest {
     fun `un folio de piso no registra no entregado`() = runTest {
         val m = mundo(folios = listOf(folio().copy(origen = OrigenDeFolio.PISO)))
 
-        val resultado = m.caso.ejecutar(FOLIO, "no_habia_nadie", null, null)
+        val resultado = m.caso.ejecutar(FOLIO, "no_habia_nadie", null, GarantiasFixtures.UBICACION)
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DE_PISO), resultado)
         assertNada(m)
@@ -99,7 +104,7 @@ class RegistrarNoEntregadoTest {
     fun `sin motivo no encola`() = runTest {
         val m = mundo()
 
-        val resultado = m.caso.ejecutar(FOLIO, "  ", null, null)
+        val resultado = m.caso.ejecutar(FOLIO, "  ", null, GarantiasFixtures.UBICACION)
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_MOTIVO), resultado)
         assertNada(m)
@@ -110,8 +115,18 @@ class RegistrarNoEntregadoTest {
         val larga = mundo()
         val justa = mundo()
 
-        val rechazo = larga.caso.ejecutar(FOLIO, "otro", "a".repeat(501), null)
-        val aceptada = justa.caso.ejecutar(FOLIO, "otro", "a".repeat(500), null)
+        val rechazo = larga.caso.ejecutar(
+            FOLIO,
+            "otro",
+            "a".repeat(501),
+            GarantiasFixtures.UBICACION
+        )
+        val aceptada = justa.caso.ejecutar(
+            FOLIO,
+            "otro",
+            "a".repeat(500),
+            GarantiasFixtures.UBICACION
+        )
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.NOTA_MUY_LARGA), rechazo)
         assertNada(larga)
@@ -134,5 +149,15 @@ class RegistrarNoEntregadoTest {
 
     private companion object {
         const val FOLIO = "folio-local-1"
+    }
+
+    @Test
+    fun `sin ubicacion el no entregado no se encola`() = runTest {
+        val m = mundo()
+
+        val resultado = m.caso.ejecutar(FOLIO, "otro", null, null)
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
+        assertTrue(m.cola.encolados.isEmpty())
     }
 }

@@ -298,11 +298,14 @@ internal class CuerposFalsos : CuerposDeComandoPort {
     override fun apertura(apertura: AperturaDeGarantia, deviceCreatedAt: Instant): CuerpoDeComando =
         CuerpoDeComando(texto = """{"apertura":true}""", tipoDeContenido = TIPO_JSON)
 
-    override fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando =
-        CuerpoDeComando(
-            texto = "articulo|${articulo.clave}|${articulo.descripcion}",
-            tipoDeContenido = TIPO_JSON
-        )
+    override fun articulo(
+        articulo: ArticuloNuevo,
+        deviceCreatedAt: Instant,
+        ubicacion: com.example.msp_app.feature.garantias.domain.model.Ubicacion?
+    ): CuerpoDeComando = CuerpoDeComando(
+        texto = "articulo|${articulo.clave}|${articulo.descripcion}",
+        tipoDeContenido = TIPO_JSON
+    )
 
     /** Lee el formato de [articulo]: `articulo|clave|descripción`. */
     override fun leerArticulo(cuerpo: String): ArticuloNuevo? {
@@ -405,7 +408,10 @@ internal class CambiosFalsos(
 ) : CambiosDeLaColaPort {
 
     val estados = MutableStateFlow(iniciales)
+    val fotos = MutableStateFlow(0)
     val observados = mutableListOf<String>()
+
+    override fun fotosPendientes(): Flow<Int> = fotos
 
     override fun delFolio(folioRef: String): Flow<Map<Long, EstadoDeComando>> {
         observados += folioRef
@@ -509,6 +515,10 @@ internal object GarantiasFixtures {
 
     /** Un instante fijo: las fechas no dependen del reloj de la máquina. */
     val AHORA: Instant = Instant.parse("2026-11-13T10:00:00Z")
+
+    /** El GPS de toda acción de prueba: la ubicación es obligatoria. */
+    val UBICACION: com.example.msp_app.feature.garantias.domain.model.Ubicacion =
+        com.example.msp_app.feature.garantias.domain.model.Ubicacion(19.4326, -99.1332, 12)
 
     fun folio(
         id: String = "folio-local-1",

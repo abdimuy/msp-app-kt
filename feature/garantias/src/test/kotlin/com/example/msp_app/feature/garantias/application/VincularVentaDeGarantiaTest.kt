@@ -51,7 +51,8 @@ class VincularVentaDeGarantiaTest {
             val resultado = caso.ejecutar(
                 folioDeCliente.id,
                 ventaId = 118233,
-                ventaFolio = "S00118233"
+                ventaFolio = "S00118233",
+                ubicacion = GarantiasFixtures.UBICACION
             )
 
             assertEquals(ResultadoDeCaptura.Encolado(folioDeCliente.id), resultado)
@@ -73,7 +74,12 @@ class VincularVentaDeGarantiaTest {
         val folios = FoliosFalsos(mutableListOf(folioDeCliente))
         val (caso, _, _) = caso(folios = folios)
 
-        caso.ejecutar(folioDeCliente.id, ventaId = 118233, ventaFolio = " S00118233 ")
+        caso.ejecutar(
+            folioDeCliente.id,
+            ventaId = 118233,
+            ventaFolio = " S00118233 ",
+            ubicacion = GarantiasFixtures.UBICACION
+        )
 
         assertEquals(listOf(Triple(folioDeCliente.id, 118233, "S00118233")), folios.ligadas)
         val local = folios.porId(folioDeCliente.id)!!
@@ -91,7 +97,12 @@ class VincularVentaDeGarantiaTest {
         val folios = FoliosFalsos(mutableListOf(folioDeCliente))
         val (caso, _, _) = caso(folios = folios)
 
-        caso.ejecutar(folioDeCliente.id, ventaId = 0, ventaFolio = "S1")
+        caso.ejecutar(
+            folioDeCliente.id,
+            ventaId = 0,
+            ventaFolio = "S1",
+            ubicacion = GarantiasFixtures.UBICACION
+        )
 
         assertTrue(folios.ligadas.isEmpty())
     }
@@ -100,7 +111,12 @@ class VincularVentaDeGarantiaTest {
     fun `un folio que no es de este telefono no se encola`() = runTest {
         val (caso, cola, _) = caso(folios = FoliosFalsos())
 
-        val resultado = caso.ejecutar("no-existe", ventaId = 1, ventaFolio = "S1")
+        val resultado = caso.ejecutar(
+            "no-existe",
+            ventaId = 1,
+            ventaFolio = "S1",
+            ubicacion = GarantiasFixtures.UBICACION
+        )
 
         assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DESCONOCIDO), resultado)
         assertTrue(cola.encolados.isEmpty())
@@ -114,11 +130,21 @@ class VincularVentaDeGarantiaTest {
 
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_RECHAZADO),
-            caso.ejecutar("r", ventaId = 1, ventaFolio = "S1")
+            caso.ejecutar(
+                "r",
+                ventaId = 1,
+                ventaFolio = "S1",
+                ubicacion = GarantiasFixtures.UBICACION
+            )
         )
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.FOLIO_DE_PISO),
-            caso.ejecutar("p", ventaId = 1, ventaFolio = "S1")
+            caso.ejecutar(
+                "p",
+                ventaId = 1,
+                ventaFolio = "S1",
+                ubicacion = GarantiasFixtures.UBICACION
+            )
         )
         assertTrue(cola.encolados.isEmpty())
     }
@@ -129,7 +155,12 @@ class VincularVentaDeGarantiaTest {
 
         assertEquals(
             ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_VENTA_ELEGIDA),
-            caso.ejecutar(folioDeCliente.id, ventaId = 0, ventaFolio = "S1")
+            caso.ejecutar(
+                folioDeCliente.id,
+                ventaId = 0,
+                ventaFolio = "S1",
+                ubicacion = GarantiasFixtures.UBICACION
+            )
         )
         assertTrue(cola.encolados.isEmpty())
     }
@@ -146,7 +177,12 @@ class VincularVentaDeGarantiaTest {
             val (caso, _, _) = caso(
                 cola = ColaFalsa(mutableListOf(vinculacion(1, estado)))
             )
-            return caso.ejecutar(folioDeCliente.id, ventaId = 1, ventaFolio = "S1")
+            return caso.ejecutar(
+                folioDeCliente.id,
+                ventaId = 1,
+                ventaFolio = "S1",
+                ubicacion = GarantiasFixtures.UBICACION
+            )
         }
 
         assertEquals(
@@ -161,5 +197,21 @@ class VincularVentaDeGarantiaTest {
             ResultadoDeCaptura.Encolado(folioDeCliente.id),
             intentoCon(EstadoDeComando.ENVIADO)
         )
+    }
+
+    @Test
+    fun `sin ubicacion la vinculacion no se encola`() = runTest {
+        val (caso, cola, encolado) = caso()
+
+        val resultado = caso.ejecutar(
+            folioDeCliente.id,
+            ventaId = 118233,
+            ventaFolio = "S00118233",
+            ubicacion = null
+        )
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
+        assertTrue(cola.encolados.isEmpty())
+        assertEquals(0, encolado.veces)
     }
 }

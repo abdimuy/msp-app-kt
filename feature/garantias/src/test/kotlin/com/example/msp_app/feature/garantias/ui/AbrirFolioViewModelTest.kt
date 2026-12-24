@@ -69,7 +69,9 @@ class AbrirFolioViewModelTest {
             RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
         ),
         aperturas: AperturasFalsas = AperturasFalsas(),
-        folios: FoliosFalsos = FoliosFalsos()
+        folios: FoliosFalsos = FoliosFalsos(),
+        ubicacion: com.example.msp_app.feature.garantias.domain.model.Ubicacion? =
+            GarantiasFixtures.UBICACION
     ): AbrirMundo {
         val encolado = EncoladoFalso()
         val vm = AbrirFolioViewModel(
@@ -83,6 +85,7 @@ class AbrirFolioViewModelTest {
             clientes = ClientesFalsos(clientes = clientes),
             leerVentas = LeerVentasDelCliente(ventas),
             folios = folios,
+            ubicacionPort = UbicacionFalsa(ubicacion),
             io = testDispatcher
         )
         return AbrirMundo(vm = vm, aperturas = aperturas, ventas = ventas, encolado = encolado)
@@ -170,7 +173,15 @@ class AbrirFolioViewModelTest {
             assertEquals(OperacionDeGarantia.ABRIR_FOLIO, guardada.abrir.operacion)
             val abrir = json(guardada.abrir.cuerpo)
             assertEquals(
-                setOf("origen", "description", "cliente_id", "venta_id", "device_created_at"),
+                setOf(
+                    "origen",
+                    "description",
+                    "cliente_id",
+                    "venta_id",
+                    "device_created_at",
+                    "gps_lat",
+                    "gps_lon"
+                ),
                 abrir.keySet()
             )
             assertEquals(24037, abrir.get("cliente_id").asInt)
@@ -186,6 +197,32 @@ class AbrirFolioViewModelTest {
             assertEquals(listOf("SALA-TOS", "MESA-TOS"), cuerpos.map { it.get("clave").asString })
             assertEquals(1, m.encolado.veces)
         }
+
+    @Test
+    fun `sin ubicacion el folio no se registra y el boton lo dice`() = runTest(testDispatcher) {
+        val m = mundo(ubicacion = null)
+        m.vm.abrirDesdeVenta(24037, ContratoDeVentasDelCliente.VENTA_LIQUIDADA)
+        advanceUntilIdle()
+        m.vm.alternarArticulo(5012)
+        m.vm.cambiarDescripcion("No enciende")
+
+        m.vm.guardar()
+        advanceUntilIdle()
+
+        assertTrue(m.vm.state.value.faltaUbicacion)
+        assertEquals(FalloDeCaptura.SIN_UBICACION, m.vm.state.value.fallo)
+        assertTrue("nada se encoló sin ubicación", m.aperturas.guardadas.isEmpty())
+    }
+
+    /** La ubicación se pide sola al abrir la captura y queda en el estado. */
+    @Test
+    fun `la ubicacion se pide sola al abrir la captura`() = runTest(testDispatcher) {
+        val m = mundo()
+        advanceUntilIdle()
+
+        assertEquals(GarantiasFixtures.UBICACION, m.vm.state.value.ubicacion)
+        assertFalse(m.vm.state.value.faltaUbicacion)
+    }
 
     @Test
     fun `sin articulos elegidos no se encola`() = runTest(testDispatcher) {
@@ -458,6 +495,7 @@ class AbrirFolioViewModelTest {
                 clientes = ClientesFalsos(),
                 leerVentas = LeerVentasDelCliente(lenta),
                 folios = FoliosFalsos(),
+                ubicacionPort = UbicacionFalsa(),
                 io = testDispatcher
             )
 

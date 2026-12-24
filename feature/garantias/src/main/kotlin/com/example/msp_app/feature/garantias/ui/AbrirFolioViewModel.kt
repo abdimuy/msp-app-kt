@@ -15,11 +15,15 @@ import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.ClienteDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.GarantiaAbierta
 import com.example.msp_app.feature.garantias.domain.model.OrigenDeFolio
+import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.domain.port.ClientesDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.FoliosSeguidosPort
+import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,8 +73,15 @@ data class AbrirFolioUiState(
     val sinVenta: Boolean = false,
     val desdeVentaLocal: Boolean = false,
     val ventaFecha: String? = null,
-    val desdeCliente: Boolean = false
+    val desdeCliente: Boolean = false,
+    /** El GPS del cobrador: se pide solo al abrir y es obligatorio para registrar. */
+    val ubicacion: Ubicacion? = null,
+    val pidiendoUbicacion: Boolean = false
 ) {
+    /** Falta la ubicación: el botón de registrar queda bloqueado y lo dice. */
+    val faltaUbicacion: Boolean
+        get() = ubicacion == null || pidiendoUbicacion
+
     /** El cliente (y la venta, si la hay) vienen del detalle: no se cambian ni se buscan. */
     val entradaFija: Boolean
         get() = desdeVentaLocal || desdeCliente
@@ -162,11 +173,33 @@ class AbrirFolioViewModel @Inject constructor(
     private val clientes: ClientesDeGarantiaPort,
     private val leerVentas: LeerVentasDelCliente,
     private val folios: FoliosSeguidosPort,
+    private val ubicacionPort: UbicacionDeGarantiaPort,
     @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
 
     private val mutable = MutableStateFlow(AbrirFolioUiState())
     val state: StateFlow<AbrirFolioUiState> = mutable.asStateFlow()
+
+    init {
+        pedirUbicacion()
+    }
+
+    /** Pide el GPS (al abrir la captura y al reintentar). Sin él no se registra. */
+    @Suppress("TooGenericExceptionCaught")
+    fun pedirUbicacion() {
+        if (mutable.value.pidiendoUbicacion) return
+        mutable.value = mutable.value.copy(pidiendoUbicacion = true)
+        viewModelScope.launch {
+            val leida = try {
+                ubicacionPort.ubicacionActual()
+            } catch (cancelada: CancellationException) {
+                throw cancelada
+            } catch (_: Exception) {
+                null
+            }
+            mutable.value = mutable.value.copy(pidiendoUbicacion = false, ubicacion = leida)
+        }
+    }
 
     fun elegirOrigen(origen: OrigenDeFolio) {
         if (mutable.value.entradaFija) return
@@ -398,7 +431,11 @@ class AbrirFolioViewModel @Inject constructor(
                 return@launch
             }
             val resultado = try {
-                withContext(io) { abrirFolio.ejecutar(apertura(actual)) }
+                // La ubicación de ese momento, no la de cuando se abrió la captura.
+                val ubicacionDeAhora = ubicacionPort.alGuardar(actual.ubicacion)
+                withContext(io) {
+                    abrirFolio.ejecutar(apertura(actual).copy(ubicacion = ubicacionDeAhora))
+                }
             } catch (_: Exception) {
                 mutable.value = mutable.value.copy(guardando = false, falloTecnico = true)
                 return@launch

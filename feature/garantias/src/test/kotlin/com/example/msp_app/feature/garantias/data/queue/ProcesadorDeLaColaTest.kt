@@ -45,6 +45,7 @@ import com.example.msp_app.feature.garantias.ui.ClavesFalsas as ClavesDeCaptura
 import com.example.msp_app.feature.garantias.ui.ColaFalsa as ColaDeCaptura
 import com.example.msp_app.feature.garantias.ui.EncoladoFalso as EncoladoDeCaptura
 import com.example.msp_app.feature.garantias.ui.FoliosFalsos as FoliosDeCaptura
+import com.example.msp_app.feature.garantias.ui.GarantiasFixtures
 import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -1056,6 +1057,7 @@ class ProcesadorDeLaColaTest {
         val reloj = FakeClock(ahora)
         AbrirFolioDeGarantia(aperturas, cuerpos, claves, EncoladoDeCaptura(), reloj).ejecutar(
             AperturaDeGarantia(
+                ubicacion = GarantiasFixtures.UBICACION,
                 origen = OrigenDeFolio.CLIENTE,
                 descripcion = "No enfría",
                 articulos = listOf(ArticuloNuevo("REF-19KG", "Refrigerador 19 pies")),
@@ -1074,6 +1076,7 @@ class ProcesadorDeLaColaTest {
             reloj
         ).ejecutar(
             RecoleccionDeGarantia(
+                ubicacion = GarantiasFixtures.UBICACION,
                 folioRef = alta.folio.id,
                 articuloRef = checkNotNull(alta.articulo.articuloRef),
                 etapaDestino = "recolectado",

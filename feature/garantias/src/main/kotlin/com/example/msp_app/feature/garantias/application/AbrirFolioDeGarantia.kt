@@ -65,7 +65,7 @@ class AbrirFolioDeGarantia @Inject constructor(
             folioRef = folioRef
         )
         val articulos = apertura.articulos.map { articulo ->
-            val cuerpoDelArticulo = cuerpos.articulo(articulo, ahora)
+            val cuerpoDelArticulo = cuerpos.articulo(articulo, ahora, apertura.ubicacion)
             ComandoNuevo(
                 clave = claves.nueva(),
                 operacion = OperacionDeGarantia.AGREGAR_ARTICULO,
@@ -107,6 +107,8 @@ class AbrirFolioDeGarantia @Inject constructor(
      * siempre, sin forma de corregirlo desde el teléfono.
      */
     private fun primerFallo(apertura: AperturaDeGarantia): FalloDeCaptura? = when {
+        // Toda acción del teléfono lleva la ubicación de ese momento.
+        apertura.ubicacion == null -> FalloDeCaptura.SIN_UBICACION
         apertura.origen == OrigenDeFolio.CLIENTE && !apertura.datosDeClienteCompletos ->
             FalloDeCaptura.SIN_DATOS_DEL_CLIENTE
         apertura.articulos.isEmpty() -> FalloDeCaptura.SIN_ARTICULOS

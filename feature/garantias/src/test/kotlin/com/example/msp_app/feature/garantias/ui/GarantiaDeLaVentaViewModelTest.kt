@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -235,7 +236,12 @@ class GarantiaDeLaVentaViewModelTest {
             val vm = vm(folios, sinSenal())
             assertEquals(EntradaDeGarantiaDeVenta.Abrir, estadoTras(vm))
 
-            vincular.ejecutar("local-1", ventaId = 118233, ventaFolio = "S00118233")
+            vincular.ejecutar(
+                "local-1",
+                ventaId = 118233,
+                ventaFolio = "S00118233",
+                ubicacion = GarantiasFixtures.UBICACION
+            )
             advanceUntilIdle()
 
             assertEquals(
@@ -329,5 +335,40 @@ class GarantiaDeLaVentaViewModelTest {
             "Garantía · revisar",
             EntradaDeGarantiaDeVenta.Ver("x", null, EstadoDeLaGarantia.RECHAZADA).rotuloDelMenu()
         )
+    }
+
+    /** El escritorio cerró la garantía mientras el cobrador estaba en otra pantalla. */
+    @Test
+    fun `al volver a la venta se relee y deja de decir abierta lo que ya se cerro`() =
+        runTest(testDispatcher) {
+            val vm = vm(
+                ventas = VentasDelClienteFalsas(
+                    RespuestaDeVentas.ok(ContratoDeVentasDelCliente.clienteConAmbasAbiertas()),
+                    RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
+                )
+            )
+            assertTrue(estadoTras(vm) is EntradaDeGarantiaDeVenta.Ver)
+
+            vm.cargar(24037, "S00118233", releer = true)
+            advanceUntilIdle()
+
+            assertEquals(EntradaDeGarantiaDeVenta.Abrir, vm.state.value)
+        }
+
+    /** Control positivo: sin `releer` la misma venta no vuelve a pedir nada. */
+    @Test
+    fun `sin releer la misma venta no vuelve a leer`() = runTest(testDispatcher) {
+        val ventas = VentasDelClienteFalsas(
+            RespuestaDeVentas.ok(ContratoDeVentasDelCliente.clienteConAmbasAbiertas()),
+            RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
+        )
+        val vm = vm(ventas = ventas)
+        estadoTras(vm)
+
+        vm.cargar(24037, "S00118233")
+        advanceUntilIdle()
+
+        assertEquals(1, ventas.pedidos.size)
+        assertTrue(vm.state.value is EntradaDeGarantiaDeVenta.Ver)
     }
 }

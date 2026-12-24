@@ -2,7 +2,6 @@
 
 package com.example.msp_app.feature.garantias.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,12 +27,14 @@ import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.domain.ReglasDeEntrega
-import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.AvisoFaltaUbicacion
 import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
+import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
 
 private val ALTO_BOTON_SECUNDARIO = 50.dp
 private val TAMANO_ICONO_ESTADO = 32.dp
@@ -56,7 +56,7 @@ fun EntregaContenido(
     modifier: Modifier = Modifier
 ) {
     val puedeGuardar = state.sePuedeEntregar &&
-        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion) &&
+        ReglasDeEntrega.sePuedeEntregarSinFirma(state.pidiendoUbicacion, state.ubicacion) &&
         !state.guardando &&
         !state.guardado
 
@@ -86,10 +86,11 @@ fun EntregaContenido(
                 if (state.articulos.isNotEmpty()) {
                     SeccionDeArticulosAEntregar(articulos = state.articulos)
                 }
-                SeccionDeUbicacionSinFirma(
+                FilaDeUbicacion(
                     ubicacion = state.ubicacion,
-                    pidiendoUbicacion = state.pidiendoUbicacion,
-                    onPedirUbicacion = onPedirUbicacion
+                    pidiendo = state.pidiendoUbicacion,
+                    onReintentar = onPedirUbicacion,
+                    onAbrirAjustes = rememberAbrirAjustes()
                 )
                 Text(
                     text = TextosDeGarantias.NOTA_SIN_FIRMA,
@@ -134,6 +135,7 @@ private fun AccionesDeEntrega(
     onNoSePudoEntregar: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.md)) {
+        AvisoFaltaUbicacion(falta = !state.pidiendoUbicacion && state.ubicacion == null)
         MspPrimaryFieldButton(
             text = when {
                 state.guardando -> TextosDeGarantias.GUARDANDO_ENTREGA
@@ -194,84 +196,6 @@ private fun SeccionDeArticulosAEntregar(articulos: List<ArticuloDeEntregaUi>) {
                             tint = MspTheme.colors.statusPaid
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeccionDeUbicacionSinFirma(
-    ubicacion: Ubicacion?,
-    pidiendoUbicacion: Boolean,
-    onPedirUbicacion: () -> Unit
-) {
-    val colors = MspTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-        EtiquetaDeSeccion(texto = TextosDeGarantias.UBICACION_TITULO)
-        when {
-            pidiendoUbicacion -> TarjetaDeGarantia {
-                Text(
-                    text = TextosDeGarantias.ESPERANDO_UBICACION,
-                    style = MspTheme.type.caption,
-                    color = colors.onSurfaceMuted
-                )
-            }
-            ubicacion != null -> TarjetaDeGarantia {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(TAMANO_ICONO_ESTADO)
-                            .clip(MspTheme.shapes.chip)
-                            .background(colors.statusPaidTint),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = colors.statusPaid
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
-                        Text(
-                            text = TextosDeGarantias.UBICACION_LISTA,
-                            style = MspTheme.type.cardTitle,
-                            color = colors.onSurface
-                        )
-                        val precisionTexto = ubicacion.precisionMetros?.let {
-                            "${TextosDeGarantias.PRECISION_PREFIJO} $it m"
-                        } ?: "${ubicacion.latitud}, ${ubicacion.longitud}"
-                        Text(
-                            text = precisionTexto,
-                            style = MspTheme.type.caption,
-                            color = colors.onSurfaceMuted
-                        )
-                    }
-                }
-            }
-            else -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MspTheme.shapes.tile)
-                    .background(colors.statusPendingTint)
-                    .clickable(onClick = onPedirUbicacion)
-                    .padding(MspTheme.spacing.md)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
-                    Text(
-                        text = TextosDeGarantias.SIN_UBICACION,
-                        style = MspTheme.type.cardTitle,
-                        color = colors.onSurface
-                    )
-                    Text(
-                        text = TextosDeGarantias.SIN_UBICACION_AVISO,
-                        style = MspTheme.type.caption,
-                        color = colors.onSurfaceMuted
-                    )
                 }
             }
         }

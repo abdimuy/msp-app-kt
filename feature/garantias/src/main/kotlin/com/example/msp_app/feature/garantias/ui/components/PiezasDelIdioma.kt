@@ -58,15 +58,23 @@ private val SANGRIA_DEL_CONTROL = 3.dp
 fun TarjetaDeGarantia(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    conRelleno: Boolean = true,
     content: @Composable () -> Unit
 ) {
     MspCard(
         modifier = modifier.fillMaxWidth(),
         shape = MspTheme.shapes.card,
         shadowElevation = SOMBRA_DE_LA_TARJETA,
-        onClick = onClick,
-        content = content
-    )
+        onClick = onClick
+    ) {
+        if (conRelleno) {
+            Box(Modifier.padding(MspTheme.spacing.md)) {
+                content()
+            }
+        } else {
+            content()
+        }
+    }
 }
 
 /**

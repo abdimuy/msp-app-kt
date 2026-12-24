@@ -48,7 +48,9 @@ class NoSePudoEntregarViewModelTest {
     private fun viewModel(
         catalogo: CatalogoDeGarantiasPort = CatalogoFalso(CON_MOTIVOS),
         folios: List<FolioSeguido> = listOf(folioListo()),
-        fallaLaCola: Boolean = false
+        fallaLaCola: Boolean = false,
+        ubicacion: com.example.msp_app.feature.garantias.domain.model.Ubicacion? =
+            GarantiasFixtures.UBICACION
     ): NoEntregaMundo {
         val cola = ColaFalsa().apply { fallaAlEncolar = fallaLaCola }
         val encolado = EncoladoFalso()
@@ -62,7 +64,7 @@ class NoSePudoEntregarViewModelTest {
                 reloj = FakeClock(GarantiasFixtures.AHORA)
             ),
             catalogo = catalogo,
-            ubicacionPort = UbicacionFalsa(),
+            ubicacionPort = UbicacionFalsa(ubicacion),
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to FOLIO)),
             io = testDispatcher
         )
@@ -82,6 +84,20 @@ class NoSePudoEntregarViewModelTest {
             assertFalse(estado.sinCatalogo)
             assertFalse("sin motivo elegido no se registra", estado.sePuedeRegistrar)
         }
+
+    @Test
+    fun `sin ubicacion no se registra el no entregado`() = runTest(testDispatcher) {
+        val mundo = viewModel(ubicacion = null)
+        advanceUntilIdle()
+        mundo.vm.elegirMotivo("no_habia_nadie")
+
+        assertFalse("sin ubicación el botón está bloqueado", mundo.vm.state.value.sePuedeRegistrar)
+        mundo.vm.registrar()
+        advanceUntilIdle()
+
+        assertFalse(mundo.vm.state.value.registrado)
+        assertTrue(mundo.cola.encolados.isEmpty())
+    }
 
     @Test
     fun `sin elegir motivo no se registra aunque haya catalogo`() = runTest(testDispatcher) {

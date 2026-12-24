@@ -15,6 +15,7 @@ import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.domain.port.ArchivosDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.CamaraDeGarantiaPort
 import com.example.msp_app.feature.garantias.domain.port.UbicacionDeGarantiaPort
+import com.example.msp_app.feature.garantias.domain.port.alGuardar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -55,7 +56,8 @@ data class RecoleccionUiState(
 ) {
     /** Exige acción elegida y al menos una foto del artículo (D8), y nada ya encolado. */
     val sePuedeGuardar: Boolean
-        get() = accionElegida != null && fotos.isNotEmpty() && !guardando && !guardado
+        get() = accionElegida != null && fotos.isNotEmpty() && ubicacion != null &&
+            !pidiendoUbicacion && !guardando && !guardado
 
     companion object {
         /**
@@ -208,7 +210,12 @@ class RecoleccionViewModel @Inject constructor(
         viewModelScope.launch { withContext(io) { archivos.borrar(foto.rutaArchivo) } }
     }
 
-    /** Pide el GPS una vez; si no lo hay, la recolección se guarda igual. */
+    init {
+        // Como en Entregar: la ubicación se pide sola al abrir la pantalla.
+        pedirUbicacion()
+    }
+
+    /** Pide el GPS; si no lo hay, la recolección se guarda igual (D5). */
     fun pedirUbicacion() {
         if (mutable.value.pidiendoUbicacion) return
         mutable.value = mutable.value.copy(pidiendoUbicacion = true)
@@ -237,13 +244,15 @@ class RecoleccionViewModel @Inject constructor(
         mutable.value = actual.copy(guardando = true, fallo = null, falloTecnico = false)
         viewModelScope.launch {
             val resultado = try {
+                // La ubicación de ese momento, no la de cuando se abrió la pantalla.
+                val ubicacionDeAhora = ubicacionPort.alGuardar(actual.ubicacion)
                 withContext(io) {
                     recolectar.ejecutar(
                         RecoleccionDeGarantia(
                             folioRef = folioRef,
                             articuloRef = articuloRef,
                             etapaDestino = etapa,
-                            ubicacion = actual.ubicacion,
+                            ubicacion = ubicacionDeAhora,
                             fotos = actual.fotos
                         )
                     )

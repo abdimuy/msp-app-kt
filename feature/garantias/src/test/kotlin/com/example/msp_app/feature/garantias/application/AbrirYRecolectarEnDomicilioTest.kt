@@ -152,6 +152,7 @@ class AbrirYRecolectarEnDomicilioTest {
         val comandos = mutableListOf<ComandoDeGarantia>()
         val remotas = RemotasFalsas()
         private val apertura = AperturaDeGarantia(
+            ubicacion = GarantiasFixtures.UBICACION,
             origen = origen,
             descripcion = "No enfría",
             articulos = listOf(
@@ -224,6 +225,7 @@ class AbrirYRecolectarEnDomicilioTest {
             val antes = cola.encolados.size
             val resultado = recolectar.ejecutar(
                 RecoleccionDeGarantia(
+                    ubicacion = GarantiasFixtures.UBICACION,
                     folioRef = folioRef,
                     articuloRef = articuloRef,
                     etapaDestino = etapaDestino,

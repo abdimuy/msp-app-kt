@@ -114,22 +114,26 @@ class GarantiaDeLaVentaViewModel @Inject constructor(
         )
 
     /** Pide la lista del servidor una vez por venta; los folios locales se observan solos. */
-    fun cargar(clienteId: Int, ventaFolio: String) {
+    fun cargar(clienteId: Int, ventaFolio: String, releer: Boolean = false) {
         val clave = clienteId to ventaFolio.trim()
-        if (venta.value == clave) return
+        val misma = venta.value == clave
+        // `releer`: al volver a la pantalla el servidor pudo cerrar o abrir la garantía.
+        if (misma && !releer) return
         venta.value = clave
-        lectura.value = null
+        if (!misma) lectura.value = null
         viewModelScope.launch {
             val leidas = withTimeoutOrNull(ESPERA_MS) {
                 withContext(io) { leerVentas.ejecutar(clienteId) }
             }
             if (venta.value != clave) return@launch
-            lectura.value = (leidas as? VentasLeidas.Listas)?.let { listas ->
+            val nueva = (leidas as? VentasLeidas.Listas)?.let { listas ->
                 LecturaDeLaVenta(
                     venta = listas.cliente.ventas.firstOrNull { it.folio.trim() == clave.second },
                     leidaEn = reloj.now()
                 )
             }
+            // Sin señal al releer se queda lo último que se supo, no se borra.
+            if (nueva != null || !misma) lectura.value = nueva
         }
     }
 

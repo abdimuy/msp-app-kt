@@ -96,8 +96,11 @@ class ReglasDeEntregaTest {
 
     @Test
     fun `entrega sin firma solo espera mientras se pide ubicacion`() {
-        assertFalse(ReglasDeEntrega.sePuedeEntregarSinFirma(pidiendoUbicacion = true))
-        assertTrue(ReglasDeEntrega.sePuedeEntregarSinFirma(pidiendoUbicacion = false))
+        val ubicacion = com.example.msp_app.feature.garantias.domain.model.Ubicacion(19.4, -99.1)
+        assertFalse(ReglasDeEntrega.sePuedeEntregarSinFirma(true, ubicacion))
+        assertTrue(ReglasDeEntrega.sePuedeEntregarSinFirma(false, ubicacion))
+        // La ubicación es obligatoria: sin ella no se puede, aunque ya no se esté pidiendo.
+        assertFalse(ReglasDeEntrega.sePuedeEntregarSinFirma(false, null))
         assertEquals(30_000L, ReglasDeEntrega.TIMEOUT_UBICACION_MS)
     }
 

@@ -43,7 +43,9 @@ data class AperturaDeGarantia(
     val requiereCalle: Boolean = false,
     val calle: String? = null,
     val ventaFolio: String? = null,
-    val sinVenta: Boolean = false
+    val sinVenta: Boolean = false,
+    /** El GPS del cobrador al abrir: obligatorio, va en el folio y en cada artículo. */
+    val ubicacion: Ubicacion? = null
 ) {
     /**
      * Un folio de cliente necesita al cliente y **una** de tres formas de dar
@@ -97,9 +99,9 @@ data class FotoDeCaptura(
 /**
  * La recolección de un artículo: avanzarlo a `recolectado` y subir sus fotos.
  *
- * [ubicacion] es el GPS del cobrador **si lo hay**. Sin GPS la recolección se
- * guarda igual y la pantalla dice "Sin ubicación" (D5); no es un bloqueo como
- * en la entrega.
+ * [ubicacion] es el GPS del cobrador y es **obligatorio** al guardar: toda
+ * acción de garantía desde el teléfono lleva la ubicación de ese momento
+ * (decisión del dueño). Sin ella el caso de uso bloquea con `SIN_UBICACION`.
  *
  * [folioRef] y [articuloRef] son referencias locales que la cola resuelve
  * cuando el servidor devuelve los ids (D4). Las fotos esperan al evento que

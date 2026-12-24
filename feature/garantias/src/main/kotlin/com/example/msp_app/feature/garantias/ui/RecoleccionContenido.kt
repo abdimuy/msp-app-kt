@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -30,13 +29,14 @@ import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.domain.model.AccionDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.FotoDeCaptura
-import com.example.msp_app.feature.garantias.domain.model.Ubicacion
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
+import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
 
 private val TAMANO_MINIATURA_FOTO = 96.dp
 private val TAMANO_ICONO_UBICACION = 32.dp
@@ -100,10 +100,11 @@ fun RecoleccionContenido(
                         onTomarFoto = onTomarFoto,
                         onQuitarFoto = onQuitarFoto
                     )
-                    SeccionDeUbicacion(
+                    FilaDeUbicacion(
                         ubicacion = state.ubicacion,
-                        pidiendoUbicacion = state.pidiendoUbicacion,
-                        onPedirUbicacion = onPedirUbicacion
+                        pidiendo = state.pidiendoUbicacion,
+                        onReintentar = onPedirUbicacion,
+                        onAbrirAjustes = rememberAbrirAjustes()
                     )
                     Text(
                         text = TextosDeGarantias.PIE_RECOLECCION,
@@ -123,6 +124,17 @@ fun RecoleccionContenido(
             }
         }
         BarraDeAccion {
+            if (!state.sePuedeGuardar && !state.guardando && !state.guardado) {
+                Text(
+                    text = when {
+                        state.accionElegida == null -> TextosDeGarantias.FALTA_UNA_ACCION
+                        state.fotos.isEmpty() -> TextosDeGarantias.FALTA_UNA_FOTO
+                        else -> TextosDeGarantias.FALTA_LA_UBICACION
+                    },
+                    style = MspTheme.type.caption,
+                    color = MspTheme.colors.onSurfaceMuted
+                )
+            }
             MspPrimaryFieldButton(
                 text = if (state.guardando) {
                     TextosDeGarantias.GUARDANDO_RECOLECCION
@@ -265,62 +277,6 @@ private fun MiniaturaDeFoto(foto: FotoDeCaptura, onQuitar: () -> Unit) {
                 contentDescription = TextosDeGarantias.QUITAR,
                 tint = colors.surface
             )
-        }
-    }
-}
-
-@Composable
-private fun SeccionDeUbicacion(
-    ubicacion: Ubicacion?,
-    pidiendoUbicacion: Boolean,
-    onPedirUbicacion: () -> Unit
-) {
-    val colors = MspTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-        EtiquetaDeSeccion(texto = TextosDeGarantias.UBICACION_TITULO)
-        TarjetaDeGarantia(onClick = if (pidiendoUbicacion) null else onPedirUbicacion) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(TAMANO_ICONO_UBICACION)
-                        .clip(MspTheme.shapes.chip)
-                        .background(
-                            if (ubicacion != null) colors.statusPaidTint else colors.surface2
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = if (ubicacion != null) colors.statusPaid else colors.onSurfaceMuted
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)) {
-                    Text(
-                        text = when {
-                            pidiendoUbicacion -> TextosDeGarantias.ESPERANDO_UBICACION
-                            ubicacion != null -> TextosDeGarantias.UBICACION_LISTA
-                            else -> TextosDeGarantias.SIN_UBICACION
-                        },
-                        style = MspTheme.type.cardTitle,
-                        color = colors.onSurface
-                    )
-                    if (ubicacion != null) {
-                        val precision = ubicacion.precisionMetros?.let {
-                            "${TextosDeGarantias.PRECISION_PREFIJO} $it m"
-                        } ?: "${ubicacion.latitud}, ${ubicacion.longitud}"
-                        Text(
-                            text = precision,
-                            style = MspTheme.type.caption,
-                            color = colors.onSurfaceMuted
-                        )
-                    }
-                }
-            }
         }
     }
 }

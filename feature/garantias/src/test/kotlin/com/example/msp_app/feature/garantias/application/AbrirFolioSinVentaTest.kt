@@ -38,6 +38,7 @@ class AbrirFolioSinVentaTest {
         sinVenta: Boolean = false,
         clave: String = ""
     ) = AperturaDeGarantia(
+        ubicacion = GarantiasFixtures.UBICACION,
         origen = OrigenDeFolio.CLIENTE,
         descripcion = "no enciende",
         articulos = listOf(ArticuloNuevo(clave = clave, descripcion = "lavadora blanca")),
@@ -130,6 +131,7 @@ class AbrirFolioSinVentaTest {
     fun `un folio de piso sigue exigiendo la clave del articulo`() = runTest {
         val resultado = caso.ejecutar(
             AperturaDeGarantia(
+                ubicacion = GarantiasFixtures.UBICACION,
                 origen = OrigenDeFolio.PISO,
                 descripcion = "en mostrador",
                 articulos = listOf(ArticuloNuevo(clave = "", descripcion = "bocina"))

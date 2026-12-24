@@ -45,8 +45,9 @@ class VincularVentaDeGarantia @Inject constructor(
         folioRef: String,
         ventaId: Int,
         ventaFolio: String,
-        ubicacion: Ubicacion? = null
+        ubicacion: Ubicacion?
     ): ResultadoDeCaptura {
+        if (ubicacion == null) return ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION)
         val fallo = validar(folioRef, ventaId)
         if (fallo != null) return ResultadoDeCaptura.Bloqueado(fallo)
 

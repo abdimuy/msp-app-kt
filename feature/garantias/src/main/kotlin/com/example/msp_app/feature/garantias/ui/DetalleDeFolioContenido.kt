@@ -43,13 +43,16 @@ import com.example.msp_app.feature.garantias.domain.model.EventoDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.VentaDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.AccionDeTexto
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.AvisoFaltaUbicacion
 import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EstadoVacioDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
 import com.example.msp_app.feature.garantias.ui.components.FilaDeDato
+import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
 
 /**
  * El contenido del detalle: puro, sin ViewModel ni Hilt.
@@ -117,7 +120,8 @@ class AccionesDeVinculacion(
     val onAbrir: () -> Unit = {},
     val onCerrar: () -> Unit = {},
     val onElegirVenta: (Int) -> Unit = {},
-    val onVincular: () -> Unit = {}
+    val onVincular: () -> Unit = {},
+    val onPedirUbicacion: () -> Unit = {}
 )
 
 /** El folio con su estado, su línea de tiempo y sus artículos. */
@@ -164,7 +168,8 @@ private fun ColumnScope.CuerpoDelDetalle(
                 hoja = hoja,
                 onElegirVenta = vinculacion.onElegirVenta,
                 onVincular = vinculacion.onVincular,
-                onCerrar = vinculacion.onCerrar
+                onCerrar = vinculacion.onCerrar,
+                onPedirUbicacion = vinculacion.onPedirUbicacion
             )
         }
         detalle.motivo?.let { AvisoDeGarantia(texto = it, esError = true) }
@@ -305,7 +310,8 @@ private fun HojaDeVinculacion(
     hoja: VinculacionUiState,
     onElegirVenta: (Int) -> Unit,
     onVincular: () -> Unit,
-    onCerrar: () -> Unit
+    onCerrar: () -> Unit,
+    onPedirUbicacion: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.ELIGE_LA_VENTA)
@@ -325,16 +331,24 @@ private fun HojaDeVinculacion(
                 }
             }
         }
+        FilaDeUbicacion(
+            ubicacion = hoja.ubicacion,
+            pidiendo = hoja.pidiendoUbicacion,
+            onReintentar = onPedirUbicacion,
+            onAbrirAjustes = rememberAbrirAjustes()
+        )
         hoja.falloDeCaptura?.let {
             AvisoDeGarantia(texto = TextosDeGarantias.textoDe(it), esError = true)
         }
         if (hoja.falloTecnico) {
             AvisoDeGarantia(texto = TextosDeGarantias.NO_SE_PUDO_GUARDAR, esError = true)
         }
+        AvisoFaltaUbicacion(falta = hoja.ubicacion == null && !hoja.pidiendoUbicacion)
         MspPrimaryFieldButton(
             text = if (hoja.guardando) TextosDeGarantias.GUARDANDO else TextosDeGarantias.VINCULAR,
             onClick = onVincular,
-            enabled = hoja.ventaElegidaId != null && !hoja.guardando,
+            enabled = hoja.ventaElegidaId != null && !hoja.guardando &&
+                hoja.ubicacion != null && !hoja.pidiendoUbicacion,
             modifier = Modifier.fillMaxWidth()
         )
         AccionDeTexto(texto = TextosDeGarantias.CANCELAR, onClick = onCerrar)
@@ -378,7 +392,7 @@ private fun pasoDeProgreso(
 @Composable
 private fun BarraDeCincoPasos(pasoActual: Int) {
     val colors = MspTheme.colors
-    TarjetaDeGarantia {
+    TarjetaDeGarantia(conRelleno = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -418,7 +432,7 @@ private fun Detenidos(detenidos: List<ComandoDetenido>) {
     Column(verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
         EtiquetaDeSeccion(texto = TextosDeGarantias.DETENIDOS)
         detenidos.forEach { detenido ->
-            TarjetaDeGarantia(modifier = Modifier.fillMaxWidth()) {
+            TarjetaDeGarantia(modifier = Modifier.fillMaxWidth(), conRelleno = false) {
                 Column(
                     modifier = Modifier.padding(MspTheme.spacing.md),
                     verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
@@ -473,18 +487,32 @@ private fun FilaDeEvento(
     imagenes: Map<String, EstadoDeImagen>,
     motivosNoEntrega: Map<String, String>
 ) {
-    TarjetaDeGarantia(modifier = Modifier.fillMaxWidth()) {
+    TarjetaDeGarantia(modifier = Modifier.fillMaxWidth(), conRelleno = false) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
         ) {
             Text(
-                text = evento.descripcion,
+                text = TextosDeGarantias.tituloDelEvento(evento.etiqueta, evento.tipo),
                 style = MspTheme.type.cardTitle,
                 color = MspTheme.colors.onSurface
             )
+            listOfNotNull(evento.detalle, evento.descripcion).map { it.trim() }
+                .filter { it.isNotEmpty() }.distinct().forEach { linea ->
+                    Text(
+                        text = linea,
+                        style = MspTheme.type.caption,
+                        color = MspTheme.colors.onSurface
+                    )
+                }
             Text(
-                text = AppTime.formatForDisplay(evento.creadoEn),
+                text = listOf(
+                    evento.usuario.takeIf { it.isNotBlank() },
+                    AppTime.formatForDisplay(
+                        // La hora en que pasó (la del aparato o la oficina), no la de la copia en el servidor.
+                        evento.deviceCreatedAt.takeIf { it != java.time.Instant.EPOCH } ?: evento.creadoEn
+                    )
+                ).joinToString(" · "),
                 style = MspTheme.type.caption,
                 color = MspTheme.colors.onSurfaceMuted
             )
@@ -577,7 +605,12 @@ private fun TransicionDelEvento(evento: EventoDeGarantia) {
     val hasta = evento.etapaHasta
     if (desde.isNullOrBlank() && hasta.isNullOrBlank()) return
     Row(horizontalArrangement = Arrangement.spacedBy(MspTheme.spacing.sm)) {
-        FilaDeDato(etiqueta = TextosDeGarantias.ETAPA, valor = "$desde → $hasta")
+        FilaDeDato(
+            etiqueta = TextosDeGarantias.ETAPA,
+            valor = "${TextosDeGarantias.etapa(
+                desde.orEmpty()
+            )} → ${TextosDeGarantias.etapa(hasta.orEmpty())}"
+        )
     }
 }
 
@@ -619,7 +652,7 @@ private fun FilaDeArticulo(
     soloLectura: Boolean = false
 ) {
     val referencia = articulo.articuloRef
-    TarjetaDeGarantia(modifier = Modifier.fillMaxWidth()) {
+    TarjetaDeGarantia(modifier = Modifier.fillMaxWidth(), conRelleno = false) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),
             verticalArrangement = Arrangement.spacedBy(MspTheme.spacing.xs)
@@ -633,7 +666,10 @@ private fun FilaDeArticulo(
                 etiqueta = TextosDeGarantias.CLAVE_DEL_ARTICULO,
                 valor = articulo.remoto.clave
             )
-            FilaDeDato(etiqueta = TextosDeGarantias.ETAPA, valor = articulo.remoto.etapa)
+            FilaDeDato(
+                etiqueta = TextosDeGarantias.ETAPA,
+                valor = TextosDeGarantias.etapa(articulo.remoto.etapa)
+            )
             articulo.remoto.rutaArticulo?.tipoEtiqueta?.takeIf { it.isNotBlank() }?.let { tipo ->
                 FilaDeDato(etiqueta = "Ruta", valor = tipo)
             }

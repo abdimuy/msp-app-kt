@@ -8,6 +8,7 @@ import com.example.msp_app.feature.garantias.ui.AperturasFalsas
 import com.example.msp_app.feature.garantias.ui.ClavesFalsas
 import com.example.msp_app.feature.garantias.ui.CuerposFalsos
 import com.example.msp_app.feature.garantias.ui.EncoladoFalso
+import com.example.msp_app.feature.garantias.ui.GarantiasFixtures
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -204,6 +205,7 @@ class AbrirFolioDeGarantiaTest {
             ArticuloNuevo(clave = "SALA-TOS", descripcion = "SALA", articuloId = 5012)
         )
     ) = AperturaDeGarantia(
+        ubicacion = GarantiasFixtures.UBICACION,
         origen = OrigenDeFolio.CLIENTE,
         descripcion = "Costura abierta en el respaldo",
         articulos = articulos,
@@ -217,6 +219,7 @@ class AbrirFolioDeGarantiaTest {
         clave: String = "BOC-123",
         descripcionDelArticulo: String = "Bocina"
     ) = AperturaDeGarantia(
+        ubicacion = GarantiasFixtures.UBICACION,
         origen = OrigenDeFolio.PISO,
         descripcion = descripcion,
         articulos = listOf(ArticuloNuevo(clave = clave, descripcion = descripcionDelArticulo))
@@ -232,5 +235,16 @@ class AbrirFolioDeGarantiaTest {
             encolado = encolado,
             reloj = FakeClock()
         )
+    }
+
+    @Test
+    fun `sin ubicacion el folio no se abre ni se encola ningun articulo`() = runTest {
+        val m = Mundo()
+
+        val resultado = m.abrir.ejecutar(deCliente().copy(ubicacion = null))
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
+        assertTrue(m.aperturas.guardadas.isEmpty())
+        assertEquals(0, m.encolado.veces)
     }
 }

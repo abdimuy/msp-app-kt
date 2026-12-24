@@ -21,6 +21,7 @@ import androidx.navigation.navArgument
 import com.example.msp_app.core.designsystem.component.MspThemeRevealHost
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.core.designsystem.theme.rememberMspReducedMotion
+import com.example.msp_app.feature.garantias.ui.components.rememberPedirUbicacion
 
 /**
  * La captura de garantías v2: la pantalla que `:app` registra.
@@ -260,6 +261,8 @@ private fun RutaDeAbrirFolio(
     onVerFolio: (String) -> Unit,
     viewModel: AbrirFolioViewModel = hiltViewModel()
 ) {
+    val pedirUbicacion = rememberPedirUbicacion { viewModel.pedirUbicacion() }
+    LaunchedEffect(Unit) { pedirUbicacion() }
     LaunchedEffect(clienteId, ventaId, ventaFolio, clienteNombre, ventaFecha, sinVenta) {
         when {
             clienteId > 0 && sinVenta -> viewModel.abrirSinVentaDeCliente(clienteId, clienteNombre)
@@ -293,7 +296,8 @@ private fun RutaDeAbrirFolio(
         onRecargarVentas = viewModel::recargarVentas,
         onVerFolio = onVerFolio,
         onSinVenta = viewModel::elegirSinVenta,
-        onElegirLaVentaLocal = viewModel::elegirLaVentaLocal
+        onElegirLaVentaLocal = viewModel::elegirLaVentaLocal,
+        onPedirUbicacion = pedirUbicacion
     )
 }
 
@@ -307,6 +311,7 @@ private fun RutaDeDetalleDeFolio(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.cargar() }
+    val pedirUbicacion = rememberPedirUbicacion { viewModel.pedirUbicacionDeVinculacion() }
     // Descartar un `abrir` rechazado borra el folio del teléfono: no queda
     // nada que pintar y se vuelve a la bandeja.
     if (state.folioDescartado) {
@@ -321,7 +326,11 @@ private fun RutaDeDetalleDeFolio(
         onRecargar = viewModel::cargar,
         onAtras = onAtras,
         vinculacion = AccionesDeVinculacion(
-            onAbrir = viewModel::abrirVinculacion,
+            onAbrir = {
+                viewModel.abrirVinculacion()
+                pedirUbicacion()
+            },
+            onPedirUbicacion = pedirUbicacion,
             onCerrar = viewModel::cerrarVinculacion,
             onElegirVenta = viewModel::elegirVentaParaVincular,
             onVincular = viewModel::vincular
@@ -347,6 +356,8 @@ private fun RutaDeRecoleccion(
         if (ok) viewModel.fotoTomada() else viewModel.fotoCancelada()
     }
     LaunchedEffect(Unit) { viewModel.cargar() }
+    val pedirUbicacion = rememberPedirUbicacion { viewModel.pedirUbicacion() }
+    LaunchedEffect(Unit) { pedirUbicacion() }
     val destino = state.destinoDeFoto
     if (destino != null) {
         LaunchedEffect(destino) { camara.launch(Uri.parse(destino)) }
@@ -363,7 +374,7 @@ private fun RutaDeRecoleccion(
         onAccion = viewModel::elegirAccion,
         onTomarFoto = viewModel::tomarFoto,
         onQuitarFoto = viewModel::quitarFoto,
-        onPedirUbicacion = viewModel::pedirUbicacion,
+        onPedirUbicacion = pedirUbicacion,
         onGuardar = viewModel::guardar,
         onAtras = onAtras
     )
@@ -383,6 +394,8 @@ private fun RutaDeEntrega(
     viewModel: EntregaViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pedirUbicacion = rememberPedirUbicacion { viewModel.pedirUbicacion() }
+    LaunchedEffect(Unit) { pedirUbicacion() }
     val guardado = state.guardado
     if (guardado) {
         LaunchedEffect(guardado) {
@@ -392,7 +405,7 @@ private fun RutaDeEntrega(
     }
     EntregaContenido(
         state = state,
-        onPedirUbicacion = viewModel::pedirUbicacion,
+        onPedirUbicacion = pedirUbicacion,
         onGuardar = viewModel::guardar,
         onNoSePudoEntregar = onNoSePudoEntregar,
         onAtras = onAtras
@@ -406,6 +419,8 @@ private fun RutaDeNoSePudoEntregar(
     viewModel: NoSePudoEntregarViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pedirUbicacion = rememberPedirUbicacion { viewModel.pedirUbicacion() }
+    LaunchedEffect(Unit) { pedirUbicacion() }
     val registrado = state.registrado
     if (registrado) {
         LaunchedEffect(registrado) {
@@ -419,6 +434,7 @@ private fun RutaDeNoSePudoEntregar(
         onMotivo = viewModel::elegirMotivo,
         onNota = viewModel::cambiarNota,
         onRegistrar = viewModel::registrar,
-        onAtras = onAtras
+        onAtras = onAtras,
+        onPedirUbicacion = pedirUbicacion
     )
 }

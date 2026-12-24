@@ -47,6 +47,10 @@ interface GarantiaFotoDao {
     @Query("SELECT COUNT(*) FROM garantia_fotos_pendientes WHERE ESTADO = 'pendiente'")
     suspend fun pendientesCount(): Int
 
+    /** Lo mismo que [pendientesCount], observado: emite en cada cambio de la tabla. */
+    @Query("SELECT COUNT(*) FROM garantia_fotos_pendientes WHERE ESTADO = 'pendiente'")
+    fun observarPendientes(): kotlinx.coroutines.flow.Flow<Int>
+
     /** El servidor confirmó la imagen: recién ahora puede borrarse el archivo. */
     @Query(
         "UPDATE garantia_fotos_pendientes " +

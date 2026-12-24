@@ -31,7 +31,11 @@ interface CuerposDeComandoPort {
     fun apertura(apertura: AperturaDeGarantia, deviceCreatedAt: Instant): CuerpoDeComando
 
     /** El cuerpo de `POST /v2/garantias/{id}/articulos`. */
-    fun articulo(articulo: ArticuloNuevo, deviceCreatedAt: Instant): CuerpoDeComando
+    fun articulo(
+        articulo: ArticuloNuevo,
+        deviceCreatedAt: Instant,
+        ubicacion: Ubicacion? = null
+    ): CuerpoDeComando
 
     /**
      * Lee de vuelta la clave y la descripción de un cuerpo que armó [articulo],

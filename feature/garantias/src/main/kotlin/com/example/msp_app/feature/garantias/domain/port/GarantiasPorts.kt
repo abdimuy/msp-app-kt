@@ -301,6 +301,19 @@ interface UbicacionDeGarantiaPort {
     suspend fun ubicacionActual(): Ubicacion?
 }
 
+/** Tiempo máximo (ms) de la lectura fresca que se hace al guardar. */
+const val ESPERA_DE_LA_UBICACION_AL_GUARDAR_MS: Long = 10_000L
+
+/**
+ * La ubicación **de ese momento**, para la acción que se va a guardar: lee de
+ * nuevo (el GPS no necesita internet) y, si no contesta a tiempo, se queda con
+ * la que la pantalla ya tenía ([previa]). `null` sólo si no hay ninguna.
+ */
+suspend fun UbicacionDeGarantiaPort.alGuardar(previa: Ubicacion?): Ubicacion? =
+    kotlinx.coroutines.withTimeoutOrNull(ESPERA_DE_LA_UBICACION_AL_GUARDAR_MS) {
+        ubicacionActual()
+    } ?: previa
+
 /**
  * Escribe la firma del cliente en `filesDir` y la borra si el cobrador se
  * arrepiente.

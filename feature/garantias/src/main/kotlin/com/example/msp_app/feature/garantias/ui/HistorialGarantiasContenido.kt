@@ -109,7 +109,8 @@ private fun FilaHistorialFolio(folio: FolioRemoto, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ALTO_DE_FILA),
-        onClick = onClick
+        onClick = onClick,
+        conRelleno = false
     ) {
         Column(
             modifier = Modifier.padding(MspTheme.spacing.md),

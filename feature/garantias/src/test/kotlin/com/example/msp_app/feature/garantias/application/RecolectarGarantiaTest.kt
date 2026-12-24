@@ -179,6 +179,7 @@ class RecolectarGarantiaTest {
     }
 
     private fun recoleccion(): RecoleccionDeGarantia = RecoleccionDeGarantia(
+        ubicacion = GarantiasFixtures.UBICACION,
         folioRef = FOLIO,
         articuloRef = ARTICULO,
         etapaDestino = "recolectado",
@@ -206,5 +207,15 @@ class RecolectarGarantiaTest {
     private companion object {
         const val FOLIO = "folio-local-1"
         const val ARTICULO = "articulo-local-1"
+    }
+
+    @Test
+    fun `sin ubicacion la recoleccion no se encola`() = runTest {
+        val mundo = Mundo()
+
+        val resultado = mundo.recolectar.ejecutar(recoleccion().copy(ubicacion = null))
+
+        assertEquals(ResultadoDeCaptura.Bloqueado(FalloDeCaptura.SIN_UBICACION), resultado)
+        assertTrue(mundo.cola.encolados.isEmpty())
     }
 }

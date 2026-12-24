@@ -33,7 +33,7 @@ class RoomCambiosDeLaColaAdapterTest : RoomTestBase() {
             fotoDao = db.garantiaFotoDao(),
             reloj = reloj
         )
-        cambios = RoomCambiosDeLaColaAdapter(db.garantiaComandoDao())
+        cambios = RoomCambiosDeLaColaAdapter(db.garantiaComandoDao(), db.garantiaFotoDao())
     }
 
     @Test

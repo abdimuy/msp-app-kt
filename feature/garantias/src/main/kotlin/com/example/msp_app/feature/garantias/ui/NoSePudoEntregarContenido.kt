@@ -14,11 +14,14 @@ import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.AvisoFaltaUbicacion
 import com.example.msp_app.feature.garantias.ui.components.BarraDeAccion
 import com.example.msp_app.feature.garantias.ui.components.CampoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EncabezadoDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
+import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
+import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
 
 private val ALTO_MINIMO_FILA = 50.dp
 
@@ -37,7 +40,8 @@ fun NoSePudoEntregarContenido(
     onNota: (String) -> Unit,
     onRegistrar: () -> Unit,
     onAtras: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPedirUbicacion: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -78,6 +82,12 @@ fun NoSePudoEntregarContenido(
                     marcador = TextosDeGarantias.OPCIONAL,
                     lineas = 3
                 )
+                FilaDeUbicacion(
+                    ubicacion = state.ubicacion,
+                    pidiendo = state.pidiendoUbicacion,
+                    onReintentar = onPedirUbicacion,
+                    onAbrirAjustes = rememberAbrirAjustes()
+                )
                 Text(
                     text = TextosDeGarantias.PIE_NO_ENTREGADO,
                     style = MspTheme.type.caption,
@@ -95,6 +105,7 @@ fun NoSePudoEntregarContenido(
             }
         }
         BarraDeAccion {
+            AvisoFaltaUbicacion(falta = !state.pidiendoUbicacion && state.ubicacion == null)
             MspPrimaryFieldButton(
                 text = TextosDeGarantias.REGISTRAR,
                 onClick = onRegistrar,

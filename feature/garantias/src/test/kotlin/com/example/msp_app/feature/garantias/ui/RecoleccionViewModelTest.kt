@@ -353,8 +353,34 @@ class RecoleccionViewModelTest {
         assertTrue(mundo.cola.encolados.isEmpty())
     }
 
+    /** Como Entregar: el GPS se pide solo al abrir, sin que nadie toque la píldora. */
     @Test
-    fun `sin ubicacion la recoleccion se guarda igual`() = runTest(testDispatcher) {
+    fun `la ubicacion se pide sola al abrir la pantalla`() = runTest(testDispatcher) {
+        val mundo = viewModel()
+
+        advanceUntilIdle()
+
+        assertEquals(
+            Ubicacion(latitud = 19.4326, longitud = -99.1332),
+            mundo.vm.state.value.ubicacion
+        )
+    }
+
+    /** Control positivo: si el GPS no llega, no hay ubicación y la pantalla lo sabe. */
+    @Test
+    fun `si el gps no llega no hay ubicacion y no se esta pidiendo`() = runTest(testDispatcher) {
+        val mundo = viewModel(ubicacion = null)
+
+        advanceUntilIdle()
+
+        assertNull(mundo.vm.state.value.ubicacion)
+        assertFalse(mundo.vm.state.value.pidiendoUbicacion)
+    }
+
+    @Test
+    fun `sin ubicacion la recoleccion no se guarda y el boton esta bloqueado`() = runTest(
+        testDispatcher
+    ) {
         val mundo = viewModel(ubicacion = null)
 
         mundo.vm.cargar()
@@ -367,11 +393,10 @@ class RecoleccionViewModelTest {
         advanceUntilIdle()
 
         assertNull(mundo.vm.state.value.ubicacion)
-        assertTrue(mundo.vm.state.value.guardado)
-        assertEquals(
-            listOf(OperacionDeGarantia.AVANZAR_ARTICULO),
-            mundo.cola.encolados.map { it.operacion }
-        )
+        assertFalse(mundo.vm.state.value.sePuedeGuardar)
+        assertFalse(mundo.vm.state.value.guardado)
+        assertEquals(FalloDeCaptura.SIN_UBICACION, mundo.vm.state.value.fallo)
+        assertTrue("nada se encoló sin ubicación", mundo.cola.encolados.isEmpty())
     }
 
     @Test

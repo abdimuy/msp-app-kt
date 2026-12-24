@@ -129,6 +129,61 @@ internal object TextosDeGarantias {
     const val ERROR_AL_CARGAR_IMAGEN: String = "No se pudo cargar"
     const val ETAPA: String = "Etapa"
 
+    /** Lo que falta para poder marcar recolectado (el botón no se queda mudo). */
+    const val FALTA_UNA_FOTO: String = "Toma al menos una foto"
+    const val FALTA_UNA_ACCION: String = "Elige la acción"
+
+    private val ETAPAS = mapOf(
+        "registrado" to "Registrada",
+        "recolectado" to "Recolectado",
+        "en_taller" to "En taller",
+        "reparado_taller" to "Reparado en taller",
+        "dictamen_recibido" to "Dictamen recibido",
+        "listo_entrega" to "Listo para entregar",
+        "entregado" to "Entregado",
+        "cerrado" to "Cerrada",
+        "cancelado" to "Cancelada"
+    )
+
+    private val EVENTOS = mapOf(
+        "folio_abierto" to "Garantía registrada",
+        "folio_en_proceso" to "Garantía en proceso",
+        "folio_listo_entrega" to "Lista para entregar",
+        "articulo_agregado" to "Artículo agregado",
+        "articulo_movido" to "Artículo movido",
+        "etapa_avanzada" to "Avance del artículo",
+        "diagnostico_registrado" to "Diagnóstico registrado",
+        "dictamen_registrado" to "Dictamen registrado",
+        "cambio_autorizado" to "Cambio autorizado",
+        "desenlace_registrado" to "Desenlace registrado",
+        "devolucion_fallida" to "Devolución fallida",
+        "folio_entregado" to "Entregada al cliente",
+        "folio_cerrado" to "Garantía cerrada",
+        "folio_cancelado" to "Garantía cancelada",
+        "evidencia_adjuntada" to "Evidencia adjuntada",
+        "correccion" to "Corrección",
+        "nota" to "Nota",
+        "entrega_fallida" to "No se pudo entregar",
+        "venta_vinculada" to "Venta vinculada"
+    )
+
+    /**
+     * El título de una tarjeta de la línea de tiempo: la etiqueta del servidor, o
+     * un texto local por tipo. Nunca queda vacío.
+     */
+    fun tituloDelEvento(etiqueta: String?, tipo: String): String =
+        etiqueta?.takeIf { it.isNotBlank() }
+            ?: EVENTOS[tipo.trim()]
+            ?: tipo.trim().replace('_', ' ').replaceFirstChar { it.uppercase() }
+                .ifBlank { "Movimiento de la garantía" }
+
+    /** La etapa del servidor en español: del mapa, o el código sin guiones bajos. */
+    fun etapa(codigo: String): String {
+        val limpio = codigo.trim()
+        if (limpio.isEmpty()) return ""
+        return ETAPAS[limpio] ?: limpio.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+
     // ── Recolección ─────────────────────────────────────────────────────────
 
     const val FOTOS: String = "Fotos"
@@ -154,7 +209,6 @@ internal object TextosDeGarantias {
     const val UBICACION_TITULO: String = "Ubicación"
     const val UBICACION_LISTA: String = "Ubicación lista"
     const val PRECISION_PREFIJO: String = "Precisión"
-    const val SIN_UBICACION_AVISO: String = "Puedes guardar; la oficina lo verá"
     const val NOTA_SIN_FIRMA: String = "Sin firma, queda con hora y ubicación"
     const val NO_SE_PUDO_ENTREGAR: String = "No se pudo entregar"
     const val QUE_PASO: String = "¿Qué pasó?"
@@ -167,7 +221,10 @@ internal object TextosDeGarantias {
     const val PIE_NO_ENTREGADO: String = "El artículo regresa y la garantía sigue abierta"
     const val REGISTRAR: String = "Registrar"
     const val UBICACION_DE_LA_ENTREGA: String = "Ubicación de la entrega"
-    const val ESPERANDO_UBICACION: String = "Esperando ubicación"
+    const val ESPERANDO_UBICACION: String = "Buscando ubicación…"
+    const val FALTA_LA_UBICACION: String = "Falta la ubicación"
+    const val ABRIR_AJUSTES: String = "Abrir ajustes"
+    const val SIN_UBICACION_REINTENTAR: String = "Toca para intentar de nuevo"
     const val GUARDAR_ENTREGA: String = "Guardar entrega"
     const val GUARDANDO_ENTREGA: String = "Guardando entrega"
     const val ENTREGA_GUARDADA: String = "Entrega guardada"

@@ -80,6 +80,8 @@ class DetalleDeFolioViewModelTest {
         statusDeFallo: Int? = null,
         fallaImagen: Throwable? = null,
         fallaAlLeer: Boolean = false,
+        ubicacion: com.example.msp_app.feature.garantias.domain.model.Ubicacion? =
+            GarantiasFixtures.UBICACION,
         catalogo: CatalogoDeGarantias = CatalogoDeGarantias.SIN_CATALOGO,
         ventas: VentasDelClienteFalsas = VentasDelClienteFalsas(
             RespuestaDeVentas.ok(ContratoDeVentasDelCliente.cliente())
@@ -89,7 +91,8 @@ class DetalleDeFolioViewModelTest {
         val folios = FoliosFalsos(foliosIniciales.toMutableList()).apply { falla = fallaAlLeer }
         mundo.comandos += comandos
         val cola = ColaFalsa(mundo.comandos).also { mundo.cola = it }
-        val fotos = FotosFalsas(fotosIniciales.toMutableList())
+        mundo.fotos += fotosIniciales
+        val fotos = FotosFalsas(mundo.fotos)
         val remotas = mundo.remotas.apply {
             this.detalle = detalle
             this.imagenesPorId = imagenesPorId
@@ -123,6 +126,7 @@ class DetalleDeFolioViewModelTest {
             ),
             catalogo = CatalogoFalso(catalogo = catalogo),
             cambios = mundo.cambios,
+            ubicacionPort = UbicacionFalsa(ubicacion),
             savedStateHandle = SavedStateHandle(mapOf(GarantiasV2Rutas.ARG_FOLIO to folioRef)),
             io = testDispatcher
         )
@@ -136,7 +140,8 @@ class DetalleDeFolioViewModelTest {
         val comandos: MutableList<ComandoDeGarantia> = mutableListOf(),
         val cambios: CambiosFalsos = CambiosFalsos(),
         val remotas: RemotasFalsas = RemotasFalsas(),
-        val reintento: ReintentoFalso = ReintentoFalso()
+        val reintento: ReintentoFalso = ReintentoFalso(),
+        val fotos: MutableList<FotoPendienteDeGarantia> = mutableListOf()
     ) {
         /** La cola que arma [viewModel]: ahí se ve lo que se encoló. */
         lateinit var cola: ColaFalsa
@@ -179,6 +184,28 @@ class DetalleDeFolioViewModelTest {
             assertEquals(0, pintado.comandosPendientes)
             assertEquals(1, pintado.eventos.size)
             assertFalse("el refresco no tapa la pantalla con Cargando", vm.state.value.cargando)
+        }
+
+    @Test
+    fun `cuando la ultima foto sube el por enviar del detalle baja solo`() =
+        runTest(testDispatcher) {
+            val mundo = Mundo()
+            mundo.cambios.fotos.value = 1
+            val vm = viewModel(
+                foliosIniciales = listOf(folioAbierto()),
+                fotosIniciales = listOf(GarantiasFixtures.fotoPendiente()),
+                detalle = GarantiasFixtures.detalle(),
+                mundo = mundo
+            )
+            vm.cargar()
+            advanceUntilIdle()
+            assertEquals(1, checkNotNull(vm.state.value.detalle).fotosPendientes)
+
+            mundo.fotos.clear()
+            mundo.cambios.fotos.value = 0
+            advanceUntilIdle()
+
+            assertEquals(0, checkNotNull(vm.state.value.detalle).fotosPendientes)
         }
 
     @Test
@@ -873,6 +900,34 @@ class DetalleDeFolioViewModelTest {
             assertFalse(hoja.cargando)
             assertEquals(2, hoja.ventas.size)
         }
+
+    @Test
+    fun `sin ubicacion no se vincula la venta`() = runTest(testDispatcher) {
+        val mundo = Mundo()
+        val vm = viewModel(
+            foliosIniciales = listOf(folioPorVincular()),
+            detalle = detallePorVincular(),
+            ubicacion = null,
+            mundo = mundo
+        )
+        vm.cargar()
+        advanceUntilIdle()
+        vm.abrirVinculacion()
+        advanceUntilIdle()
+        val venta = checkNotNull(
+            vm.state.value.vinculacion
+        ).ventas.first { it.garantiaAbierta == null }
+        vm.elegirVentaParaVincular(venta.ventaId)
+
+        vm.vincular()
+        advanceUntilIdle()
+
+        assertEquals(
+            FalloDeCaptura.SIN_UBICACION,
+            checkNotNull(vm.state.value.vinculacion).falloDeCaptura
+        )
+        assertTrue("no se encoló nada", mundo.cola.encolados.isEmpty())
+    }
 
     @Test
     fun `el telefono no decide si el folio admite vincular sin la accion del servidor no se ofrece`() =
