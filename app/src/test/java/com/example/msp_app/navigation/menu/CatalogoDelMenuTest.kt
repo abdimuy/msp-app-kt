@@ -1,7 +1,9 @@
 package com.example.msp_app.navigation.menu
 
+import com.example.msp_app.BuildConfig
 import com.example.msp_app.core.navegacion.domain.model.ActivoEnElMenu
 import com.example.msp_app.data.models.auth.User
+import com.example.msp_app.feature.garantias.ui.GarantiasV2Rutas
 import com.example.msp_app.feature.pagos.ui.PagosRutas
 import com.example.msp_app.navigation.Screen
 import org.junit.Assert.assertEquals
@@ -16,6 +18,18 @@ import org.junit.Test
  * cabecera comparan contra el modelo real.
  */
 class CatalogoDelMenuTest {
+
+    @Test
+    fun `con las garantias nuevas el menu abre su bandeja y la marca como activa`() {
+        val esperada = if (BuildConfig.GARANTIAS_V2) GarantiasV2Rutas.BANDEJA else Screen.GuaranteeList.route
+        assertEquals(esperada, CatalogoDelMenu.entrada(IdsDelMenu.GARANTIAS)?.ruta)
+        if (BuildConfig.GARANTIAS_V2) {
+            assertEquals(
+                ActivoEnElMenu("GARANTIAS", IdsDelMenu.GARANTIAS),
+                CatalogoDelMenu.activoPara(GarantiasV2Rutas.ENTRADA)
+            )
+        }
+    }
 
     @Test
     fun `los cuatro modulos dan las diez opciones en el orden de hoy`() {

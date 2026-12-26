@@ -76,6 +76,9 @@ object GarantiasV2Rutas {
             "&$ARG_CLIENTE_NOMBRE={$ARG_CLIENTE_NOMBRE}&$ARG_VENTA_FECHA={$ARG_VENTA_FECHA}" +
             "&$ARG_SIN_VENTA={$ARG_SIN_VENTA}"
 
+    /** La bandeja (con "Nueva garantía"): [ENTRADA] sin argumentos. Es a donde lleva el menú. */
+    const val BANDEJA: String = "$INICIO/entrada"
+
     /** Valor de [ARG_CLIENTE] y [ARG_VENTA] cuando no vienen. */
     const val SIN_ID: Int = -1
 

@@ -1,5 +1,6 @@
 package com.example.msp_app.navigation.menu
 
+import com.example.msp_app.BuildConfig
 import com.example.msp_app.core.navegacion.application.ReglasDelMenu
 import com.example.msp_app.core.navegacion.domain.model.ActivoEnElMenu
 import com.example.msp_app.core.navegacion.domain.model.CabeceraDelMenu
@@ -8,6 +9,7 @@ import com.example.msp_app.core.navegacion.domain.model.EstadoDeEnvio
 import com.example.msp_app.core.navegacion.domain.model.IconoDelMenu
 import com.example.msp_app.core.navegacion.domain.model.SeccionDelMenu
 import com.example.msp_app.data.models.auth.User
+import com.example.msp_app.feature.garantias.ui.GarantiasV2Rutas
 import com.example.msp_app.feature.pagos.ui.PagosRutas
 import com.example.msp_app.navigation.Screen
 
@@ -97,7 +99,7 @@ internal object CatalogoDelMenu {
             IdsDelMenu.GARANTIAS,
             "Garantías",
             IconoDelMenu.GARANTIAS,
-            Screen.GuaranteeList.route,
+            rutaDeGarantias(),
             GARANTIAS
         )
     )
@@ -152,6 +154,14 @@ internal object CatalogoDelMenu {
         Screen.CreateGuarantee.route to GARANTIAS
     )
 
+    /**
+     * Con las garantías nuevas, el menú abre su bandeja: ahí está "Nueva garantía",
+     * que busca en el padrón completo del teléfono (el mismo de las ventas), sin
+     * entrar al detalle de un cliente ni de una venta. Sin ellas, la pantalla legada.
+     */
+    fun rutaDeGarantias(): String =
+        if (BuildConfig.GARANTIAS_V2) GarantiasV2Rutas.BANDEJA else Screen.GuaranteeList.route
+
     private fun entrada(
         id: String,
         etiqueta: String,
@@ -173,8 +183,10 @@ internal object CatalogoDelMenu {
 
     fun activoPara(ruta: String?): ActivoEnElMenu {
         if (ruta == null) return ActivoEnElMenu.NINGUNO
+        // El destino registrado es el patrón con argumentos; el menú navega a la bandeja.
+        val buscada = if (ruta == GarantiasV2Rutas.ENTRADA) GarantiasV2Rutas.BANDEJA else ruta
         ENTRADAS.firstOrNull {
-            it.ruta == ruta
+            it.ruta == buscada
         }?.let { return ActivoEnElMenu(it.seccionId, it.elemento.id) }
         return RUTAS_HIJAS[ruta]?.let { ActivoEnElMenu(it, null) } ?: ActivoEnElMenu.NINGUNO
     }

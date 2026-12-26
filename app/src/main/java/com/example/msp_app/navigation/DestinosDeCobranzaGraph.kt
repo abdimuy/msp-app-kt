@@ -451,8 +451,8 @@ fun NavGraphBuilder.destinosDeCobranza(navController: NavController, context: Co
     destinoDeTicketDeVisita(onAtras = { navController.popBackStack() })
 
     // Captura de garantías v2 (:feature:garantias). Sólo se registra en
-    // devlocal (`BuildConfig.GARANTIAS_V2`): la entrada GARANTIAS del menú
-    // sigue apuntando a la pantalla legada, que no se toca (brief D1).
+    // devlocal (`BuildConfig.GARANTIAS_V2`). Con la bandera, la entrada GARANTIAS
+    // del menú abre la bandeja de aquí (CatalogoDelMenu.rutaDeGarantias).
     if (BuildConfig.GARANTIAS_V2) {
         destinoDeGarantiasV2(
             onAtras = { navController.popBackStack() },

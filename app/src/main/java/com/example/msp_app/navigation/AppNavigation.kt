@@ -76,6 +76,7 @@ import com.example.msp_app.features.transfers.presentation.detail.TransferDetail
 import com.example.msp_app.features.transfers.presentation.list.TransfersListScreen
 import com.example.msp_app.features.transfers.presentation.list.TransfersListViewModel
 import com.example.msp_app.features.visit.screens.VisitTicketScreen
+import com.example.msp_app.navigation.menu.CatalogoDelMenu
 import com.example.msp_app.navigation.menu.MenuDeLaApp
 import com.example.msp_app.ui.theme.ThemeController
 import com.example.msp_app.workmanager.enqueueDiaDeCobro
@@ -435,7 +436,9 @@ fun AppNavigation() {
                                     modulos.contains("COBRO") -> Screen.Home.route
                                     modulos.contains("VENTAS") -> Screen.SaleHome.route
                                     modulos.contains("ALMACEN") -> Screen.TransfersList.route
-                                    modulos.contains("GARANTIAS") -> Screen.GuaranteeList.route
+                                    modulos.contains(
+                                        "GARANTIAS"
+                                    ) -> CatalogoDelMenu.rutaDeGarantias()
                                     else -> Screen.NoModules.route
                                 }
 
@@ -474,7 +477,7 @@ fun AppNavigation() {
                                 modulos.contains("COBRO") -> Screen.Home.route
                                 modulos.contains("VENTAS") -> Screen.SaleHome.route
                                 modulos.contains("ALMACEN") -> Screen.TransfersList.route
-                                modulos.contains("GARANTIAS") -> Screen.GuaranteeList.route
+                                modulos.contains("GARANTIAS") -> CatalogoDelMenu.rutaDeGarantias()
                                 else -> Screen.NoModules.route
                             }
                             navController.navigate(destination) {
