@@ -49,6 +49,7 @@ import org.junit.Test
  * - Cada artículo elegido se encola como su propio `agregar_articulo`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // una prueba por cada camino de abrir una garantía, con sus fakes.
 class AbrirFolioViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()

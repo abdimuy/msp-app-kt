@@ -52,7 +52,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val TAMANO_MINIATURA_FOTO = 96.dp
-private val TAMANO_ICONO_UBICACION = 32.dp
 private val TAMANO_BOTON_QUITAR = 28.dp
 
 /**
@@ -336,9 +335,9 @@ private fun miniaturaDe(bytes: ByteArray): ImageBitmap? {
                 ExifInterface.ORIENTATION_NORMAL
             )
         ) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            ExifInterface.ORIENTATION_ROTATE_90 -> GIRO_90_GRADOS
+            ExifInterface.ORIENTATION_ROTATE_180 -> GIRO_180_GRADOS
+            ExifInterface.ORIENTATION_ROTATE_270 -> GIRO_270_GRADOS
             else -> 0f
         }
     }.getOrDefault(0f)
@@ -359,3 +358,6 @@ private fun miniaturaDe(bytes: ByteArray): ImageBitmap? {
 }
 
 private const val LADO_MINIATURA_PX = 256
+private const val GIRO_90_GRADOS = 90f
+private const val GIRO_180_GRADOS = 180f
+private const val GIRO_270_GRADOS = 270f

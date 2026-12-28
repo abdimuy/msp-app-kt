@@ -291,6 +291,7 @@ data class DineroDeLaCuenta(
  * superior (spec §2.2.1); el default no envuelve nada, para montar la ruta en
  * una prueba de este módulo sin saber que existe un menú.
  */
+@Suppress("LongParameterList") // salidas de la pantalla y lo que `:app` le inyecta.
 fun NavGraphBuilder.destinoDeDetalleCliente(
     onAtras: () -> Unit,
     onAbrirVenta: (Int) -> Unit,

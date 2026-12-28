@@ -516,7 +516,6 @@ private fun RowScope.CeldaDelMenu(
             abierto = abierto,
             sinMovimiento = sinMovimiento,
             distintivo = menu.distintivoDeMas,
-            aSuPalabra = aSuPalabra,
             onClick = onClick,
             modifier = (if (aSuPalabra) Modifier else Modifier.weight(1f))
                 .testTag(MENU_DEL_DOCK_TAG)
@@ -632,7 +631,6 @@ private fun BotonMasDelDock(
     abierto: Boolean,
     sinMovimiento: Boolean,
     distintivo: Pair<Boolean, String>?,
-    aSuPalabra: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {

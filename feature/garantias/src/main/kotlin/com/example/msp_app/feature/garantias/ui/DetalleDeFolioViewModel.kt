@@ -111,9 +111,9 @@ data class VinculacionUiState(
  * leer el folio —también del servidor— sin tapar lo ya pintado con "Cargando".
  */
 @HiltViewModel
-@Suppress(
-    "LongParameterList"
-) // lectura, red, catálogo, salidas, vinculación, cola, argumento y dispatcher.
+// Parámetros: lectura, red, catálogo, salidas, vinculación, cola, argumento y
+// dispatcher. Funciones: una por acción que la pantalla del detalle ofrece.
+@Suppress("LongParameterList", "TooManyFunctions")
 class DetalleDeFolioViewModel @Inject constructor(
     private val leerDetalle: LeerDetalleDeFolio,
     private val remotas: GarantiasRemotasPort,

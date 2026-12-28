@@ -37,7 +37,6 @@ import com.example.msp_app.feature.garantias.ui.components.TarjetaDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
 
 private val ALTO_BOTON_SECUNDARIO = 50.dp
-private val TAMANO_ICONO_ESTADO = 32.dp
 
 /**
  * El contenido de la entrega sin firma (`app-entregar.png` y `app-entregar-sin-gps.png`).

@@ -237,6 +237,7 @@ fun NavGraphBuilder.destinoDeGarantiasV2(onAtras: () -> Unit, onRegistrada: () -
 }
 
 /** Traduce los argumentos de [GarantiasV2Rutas.ENTRADA] a dónde arrancar. */
+@Suppress("LongParameterList") // un parámetro por argumento de la ruta ENTRADA.
 internal fun entradaDe(
     clienteId: Int,
     ventaId: Int,

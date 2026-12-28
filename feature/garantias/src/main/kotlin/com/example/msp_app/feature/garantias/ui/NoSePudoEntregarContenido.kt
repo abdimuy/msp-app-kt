@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.example.msp_app.core.designsystem.component.MspPrimaryFieldButton
 import com.example.msp_app.core.designsystem.theme.MspTheme
 import com.example.msp_app.feature.garantias.ui.components.AvisoDeGarantia
@@ -22,8 +21,6 @@ import com.example.msp_app.feature.garantias.ui.components.EtiquetaDeSeccion
 import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import com.example.msp_app.feature.garantias.ui.components.OpcionDeGarantia
 import com.example.msp_app.feature.garantias.ui.components.rememberAbrirAjustes
-
-private val ALTO_MINIMO_FILA = 50.dp
 
 /**
  * Pantalla "No se pudo entregar" (`app-noentregado.png`).

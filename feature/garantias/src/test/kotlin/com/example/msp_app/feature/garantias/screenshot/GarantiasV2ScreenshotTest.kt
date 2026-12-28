@@ -41,6 +41,7 @@ import com.example.msp_app.feature.garantias.ui.components.FilaDeUbicacion
 import java.io.ByteArrayOutputStream
 import org.junit.Test
 
+@Suppress("LargeClass") // una captura por pantalla y estado de las garantías nuevas.
 class GarantiasV2ScreenshotTest : GarantiasScreenshotTest() {
 
     private val instante = java.time.Instant.parse("2026-11-13T10:00:00Z")

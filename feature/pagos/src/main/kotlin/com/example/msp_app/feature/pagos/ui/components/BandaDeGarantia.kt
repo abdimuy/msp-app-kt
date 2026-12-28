@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // la banda y sus piezas: una función por estado que pinta.
+
 package com.example.msp_app.feature.pagos.ui.components
 
 import androidx.compose.foundation.background

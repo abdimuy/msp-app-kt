@@ -7,7 +7,6 @@ import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
-import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
@@ -51,9 +50,10 @@ data class GarantiaDeUnaVenta(val rotulo: String, val referencia: String)
 class GarantiasDelClienteViewModel @Inject constructor(
     private val folios: FoliosSeguidosPort,
     private val leerVentas: LeerVentasDelCliente,
-    @GarantiasIoDispatcher private val io: CoroutineDispatcher,
-    @GarantiasReloj private val reloj: AppClock = AppClock.System
+    @GarantiasIoDispatcher private val io: CoroutineDispatcher
 ) : ViewModel() {
+
+    private val reloj: AppClock = AppClock.System
 
     private val mutable = MutableStateFlow(GarantiasDelCliente())
     val state: StateFlow<GarantiasDelCliente> = mutable.asStateFlow()
