@@ -2,6 +2,7 @@ package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.feature.garantias.application.AbrirFolioDeGarantia
 import com.example.msp_app.feature.garantias.application.FalloDeCaptura
 import com.example.msp_app.feature.garantias.application.FalloDeVentas
@@ -9,6 +10,7 @@ import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.ResultadoDeCaptura
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.AperturaDeGarantia
 import com.example.msp_app.feature.garantias.domain.model.ArticuloNuevo
@@ -176,7 +178,8 @@ class AbrirFolioViewModel @Inject constructor(
     private val leerVentas: LeerVentasDelCliente,
     private val folios: FoliosSeguidosPort,
     private val ubicacionPort: UbicacionDeGarantiaPort,
-    @GarantiasIoDispatcher private val io: CoroutineDispatcher
+    @GarantiasIoDispatcher private val io: CoroutineDispatcher,
+    @GarantiasReloj private val reloj: AppClock = AppClock.System
 ) : ViewModel() {
 
     private val mutable = MutableStateFlow(AbrirFolioUiState())
@@ -488,7 +491,7 @@ class AbrirFolioViewModel @Inject constructor(
             if (mutable.value.clienteElegido?.clienteId != clienteId) return@launch
             mutable.value = when (leidas) {
                 is VentasLeidas.Listas -> {
-                    ventasLeidasEn = java.time.Instant.now()
+                    ventasLeidasEn = reloj.now()
                     conVentas(leidas.cliente, ventaPreferida, ventaFolio)
                 }
                 is VentasLeidas.Fallo -> mutable.value.copy(

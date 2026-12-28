@@ -2,10 +2,12 @@ package com.example.msp_app.feature.garantias.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.msp_app.core.common.time.AppClock
 import com.example.msp_app.feature.garantias.application.FalloDeVentas
 import com.example.msp_app.feature.garantias.application.LeerVentasDelCliente
 import com.example.msp_app.feature.garantias.application.VentasLeidas
 import com.example.msp_app.feature.garantias.di.GarantiasIoDispatcher
+import com.example.msp_app.feature.garantias.di.GarantiasReloj
 import com.example.msp_app.feature.garantias.domain.UnaGarantiaPorVenta
 import com.example.msp_app.feature.garantias.domain.model.ClienteConVentas
 import com.example.msp_app.feature.garantias.domain.model.EstadoLocalDeFolio
@@ -49,7 +51,8 @@ data class GarantiaDeUnaVenta(val rotulo: String, val referencia: String)
 class GarantiasDelClienteViewModel @Inject constructor(
     private val folios: FoliosSeguidosPort,
     private val leerVentas: LeerVentasDelCliente,
-    @GarantiasIoDispatcher private val io: CoroutineDispatcher
+    @GarantiasIoDispatcher private val io: CoroutineDispatcher,
+    @GarantiasReloj private val reloj: AppClock = AppClock.System
 ) : ViewModel() {
 
     private val mutable = MutableStateFlow(GarantiasDelCliente())
@@ -81,7 +84,7 @@ class GarantiasDelClienteViewModel @Inject constructor(
             }
             val cliente = listas?.cliente ?: guardada?.cliente ?: return@launch
             // Una lectura guardada vale por cuando se bajó, no por ahora.
-            val leidaEn = guardada?.leidaEn ?: java.time.Instant.now()
+            val leidaEn = guardada?.leidaEn ?: reloj.now()
             val delServidor = cliente.ventas.filter { it.garantiaAbierta != null }
             val deServidor = delServidor.associate { venta ->
                 val abierta = checkNotNull(venta.garantiaAbierta)
