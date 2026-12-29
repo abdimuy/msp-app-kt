@@ -178,9 +178,11 @@ android {
             // visitas pasan al Go, sin envío dual: el worker elige uno u otro.
             buildConfigField("boolean", "PAGOS_USE_V2", "true")
             buildConfigField("boolean", "VISITAS_USE_V2", "true")
-            // La captura de garantías v2 no se enciende fuera de devlocal: el
-            // brief la quiere alcanzable sólo en el sabor local.
-            buildConfigField("boolean", "GARANTIAS_V2", "false")
+            // Garantías v2 encendida en producción desde 2.22.0 (28-dic-2026):
+            // el API Go con garantías ya corre en apidev.loclx.io. Las
+            // garantías del sistema legado pendientes en el teléfono se siguen
+            // enviando: sus sincronizadores no dependen de esta bandera.
+            buildConfigField("boolean", "GARANTIAS_V2", "true")
         }
     }
 
