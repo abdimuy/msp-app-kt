@@ -30,6 +30,11 @@
              midió; un teléfono nuevo se vuelve a autorizar. -->
         <exclude domain="sharedpref" path="device_protection.xml"/>
         <exclude domain="sharedpref" path="visitas_capacidades.xml"/>
+        <!-- Garantías v2 (2.22.1): fotos, firmas del cliente y lecturas viven en
+             filesDir/garantias/ y sólo valen junto a la base, que no se respalda.
+             garantias_v2_trabajador cuenta los fallos de la cola de ESA base. -->
+        <exclude domain="file" path="garantias"/>
+        <exclude domain="sharedpref" path="garantias_v2_trabajador.xml"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="."/>
@@ -49,5 +54,10 @@
              midió; un teléfono nuevo se vuelve a autorizar. -->
         <exclude domain="sharedpref" path="device_protection.xml"/>
         <exclude domain="sharedpref" path="visitas_capacidades.xml"/>
+        <!-- Garantías v2 (2.22.1): fotos, firmas del cliente y lecturas viven en
+             filesDir/garantias/ y sólo valen junto a la base, que no se respalda.
+             garantias_v2_trabajador cuenta los fallos de la cola de ESA base. -->
+        <exclude domain="file" path="garantias"/>
+        <exclude domain="sharedpref" path="garantias_v2_trabajador.xml"/>
     </device-transfer>
 </data-extraction-rules>

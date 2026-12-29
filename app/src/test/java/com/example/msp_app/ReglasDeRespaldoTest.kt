@@ -114,6 +114,23 @@ class ReglasDeRespaldoTest {
         exigeEnLasTresSecciones(setOf("sharedpref:device_protection.xml"))
     }
 
+    /**
+     * Garantías v2 (encendida en prod desde 2.22.0): fotos, firmas del cliente y
+     * lecturas viven en `filesDir/garantias/` (`DirectorioDeGarantias.CARPETA_RAIZ`).
+     * Son datos de clientes y sólo valen junto a la base, que no se respalda.
+     * `garantias_v2_trabajador.xml` (`PendingGarantiasV2Worker`) cuenta los fallos
+     * de la cola de ESA base; restaurado en otro aparato no significa nada.
+     */
+    @Test
+    fun `garantias v2 fotos firmas y estado de la cola no se respaldan ni se transfieren`() {
+        exigeEnLasTresSecciones(
+            setOf(
+                "file:garantias",
+                "sharedpref:garantias_v2_trabajador.xml"
+            )
+        )
+    }
+
     private fun sesionesDeFirebaseAuth(): Set<String> {
         val b64 = Base64.getUrlEncoder().withoutPadding()
         fun clave(texto: String) = b64.encodeToString(texto.toByteArray(Charsets.UTF_8))

@@ -21,4 +21,9 @@
     <exclude domain="sharedpref" path="device_protection.xml"/>
     <!-- P2 Tarea 15 (E-APP-097): ver data_extraction_rules.xml. -->
     <exclude domain="sharedpref" path="visitas_capacidades.xml"/>
+    <!-- Garantías v2 (2.22.1): fotos, firmas del cliente y lecturas viven en
+         filesDir/garantias/ y sólo valen junto a la base, que no se respalda.
+         garantias_v2_trabajador cuenta los fallos de la cola de ESA base. -->
+    <exclude domain="file" path="garantias"/>
+    <exclude domain="sharedpref" path="garantias_v2_trabajador.xml"/>
 </full-backup-content>
